@@ -1,64 +1,44 @@
 /**
- * TimelinePocket: the top timeline strip directly under the TopBar.
- * Reconstructed component (the AI Studio export shipped without this file):
- * transport, scrubbable playhead with beat grid, keyframe markers for the
- * current selection, and the opener for the full motion sheet.
+ * TimelinePocket: the minimal thermal transport pill, top-center under the TopBar.
+ * Rebuilt to the approved mockup v4 spec: play, timecode, one 2px thermal-gradient
+ * scrub bar with a glowing orange playhead. No tick ruler, no keyframe diamonds,
+ * no native range input.
  */
-import React, { useMemo } from 'react';
+import React, { useRef } from 'react';
 import { Pause, Play, Repeat, SlidersHorizontal } from 'lucide-react';
-import { MotionState, SceneNode } from '../types';
+import { MotionState } from '../types';
 
 interface TimelinePocketProps {
-  nodes: SceneNode[];
-  selectedIds: string[];
   motion: MotionState;
   sheetOpen: boolean;
   onMotionChange: (patch: Partial<MotionState>) => void;
-  onSelectIds: (ids: string[]) => void;
-  onUpdateNode: (id: string, patch: Partial<SceneNode>, commit?: boolean) => void;
   onOpenMotionSheet: () => void;
   onAnnounce: (msg: string) => void;
 }
 
 export const TimelinePocket: React.FC<TimelinePocketProps> = ({
-  nodes,
-  selectedIds,
   motion,
   sheetOpen,
   onMotionChange,
-  onSelectIds,
-  onUpdateNode,
   onOpenMotionSheet,
   onAnnounce,
 }) => {
-  const beatTimes = useMemo(
-    () =>
-      Array.from({ length: Math.floor(motion.durationMs / (60000 / motion.bpm)) + 1 }).map(
-        (_, i) => Math.round(i * (60000 / motion.bpm))
-      ),
-    [motion.durationMs, motion.bpm]
-  );
+  const scrubRef = useRef<HTMLDivElement>(null);
+  const scrubbingRef = useRef(false);
 
-  // Keyframe markers across every animated property of the selection.
-  const markers = useMemo(() => {
-    const out: { id: string; nodeId: string; nodeName: string; timeMs: number }[] = [];
-    const scope = selectedIds.length > 0 ? selectedIds : nodes.map((n) => n.id);
-    nodes
-      .filter((n) => scope.includes(n.id))
-      .forEach((n) => {
-        const ts = new Set<number>();
-        Object.values(n.keyframes || {}).forEach((track) =>
-          track?.forEach((kf) => ts.add(kf.timeMs))
-        );
-        ts.forEach((t) =>
-          out.push({ id: `${n.id}-${t}`, nodeId: n.id, nodeName: n.name, timeMs: t })
-        );
-      });
-    return out.sort((a, b) => a.timeMs - b.timeMs);
-  }, [nodes, selectedIds]);
-
-  // The strip yields its space while a full-height sheet is open.
   if (sheetOpen) return null;
+
+  const durationMs = Math.max(1, motion.durationMs);
+  const pct = Math.min(100, Math.max(0, (motion.currentTimeMs / durationMs) * 100));
+
+  const setFromClientX = (clientX: number) => {
+    const el = scrubRef.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    if (r.width <= 0) return;
+    const p = Math.min(1, Math.max(0, (clientX - r.left) / r.width));
+    onMotionChange({ isPlaying: false, currentTimeMs: Math.round(p * motion.durationMs) });
+  };
 
   const togglePlay = () => {
     const next = !motion.isPlaying;
@@ -66,22 +46,27 @@ export const TimelinePocket: React.FC<TimelinePocketProps> = ({
     onAnnounce(next ? 'Playing timeline' : 'Paused timeline');
   };
 
-  const pct = motion.durationMs > 0 ? (motion.currentTimeMs / motion.durationMs) * 100 : 0;
+  const nudge = (deltaMs: number) => {
+    onMotionChange({
+      isPlaying: false,
+      currentTimeMs: Math.min(motion.durationMs, Math.max(0, motion.currentTimeMs + deltaMs)),
+    });
+  };
 
   return (
     <section
       aria-label="Timeline"
-      className="relative z-20 px-2.5 py-2 bg-[#0D0D0F]/95 backdrop-blur border-b border-white/10"
-      style={{ marginTop: "calc(52px + env(safe-area-inset-top, 0px))" }}
+      className="relative z-20 flex justify-center px-3 pt-2.5 pointer-events-none"
+      style={{ marginTop: 'calc(52px + env(safe-area-inset-top, 0px))' }}
     >
-      <div className="flex items-center gap-2">
+      <div className="pointer-events-auto flex items-center gap-1 h-[46px] px-1.5 rounded-full bg-[#0D0D0F]/90 ring-1 ring-white/10 shadow-[0_8px_28px_rgba(0,0,0,0.45)] backdrop-blur-md">
         <button
           type="button"
           onClick={togglePlay}
           aria-label={motion.isPlaying ? 'Pause timeline' : 'Play timeline'}
-          className="min-h-[44px] min-w-[44px] rounded-xl bg-[#EB631B] text-[#13151A] flex items-center justify-center focus-ring"
+          className="min-h-[36px] min-w-[36px] rounded-full bg-[#EB631B] text-[#13151A] flex items-center justify-center focus-ring"
         >
-          {motion.isPlaying ? <Pause size={16} /> : <Play size={16} />}
+          {motion.isPlaying ? <Pause size={14} /> : <Play size={14} />}
         </button>
 
         <button
@@ -92,68 +77,76 @@ export const TimelinePocket: React.FC<TimelinePocketProps> = ({
           }}
           aria-label={`Loop ${motion.loop ? 'on' : 'off'}`}
           aria-pressed={motion.loop}
-          className={`min-h-[40px] min-w-[40px] rounded-lg flex items-center justify-center focus-ring ${
-            motion.loop ? 'bg-white/20 text-[#F4EFE6]' : 'bg-white/10 text-zinc-400'
+          className={`min-h-[28px] min-w-[28px] rounded-full flex items-center justify-center focus-ring ${
+            motion.loop ? 'bg-[#FFB454]/15 text-[#FFB454]' : 'text-zinc-500'
           }`}
         >
-          <Repeat size={15} />
+          <Repeat size={13} />
         </button>
 
-        <div className="flex-1 min-w-0">
-          <div className="relative h-7" role="presentation">
-            {beatTimes.map((bt) => (
-              <button
-                key={bt}
-                type="button"
-                aria-label={`Jump to beat ${bt}ms`}
-                onClick={() => onMotionChange({ currentTimeMs: bt })}
-                className="absolute top-0 w-[3px] h-2 rounded-full bg-white/25 hover:bg-[#FF8A00]"
-                style={{
-                  left: `calc(${(bt / motion.durationMs) * 100}% - 1.5px)`,
-                }}
-              />
-            ))}
-            {markers.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                aria-label={`Keyframe of ${m.nodeName} at ${(m.timeMs / 1000).toFixed(2)}s`}
-                onClick={() => {
-                  onMotionChange({ isPlaying: false, currentTimeMs: m.timeMs });
-                  onAnnounce(`At keyframe ${(m.timeMs / 1000).toFixed(2)}s`);
-                }}
-                className={`absolute top-1 w-2.5 h-2.5 -ml-1.5 rounded-full border focus-ring ${
-                  Math.abs(m.timeMs - motion.currentTimeMs) < 40
-                    ? 'bg-[#EB631B] border-[#EB631B]'
-                    : 'bg-[#F4EFE6] border-black/40'
-                }`}
-                style={{ left: `${(m.timeMs / motion.durationMs) * 100}%` }}
-              />
-            ))}
-            <div
-              aria-hidden
-              className="absolute top-2 h-[3px] w-6 rounded-full bg-[#EB631B]"
-              style={{ left: `calc(${pct}% - 12px)` }}
-            />
-          </div>
-          <input
-            type="range"
-            min={0}
-            max={motion.durationMs}
-            step={motion.beatSnap ? Math.round(60000 / motion.bpm) : 20}
-            value={motion.currentTimeMs}
-            onChange={(e) =>
-              onMotionChange({
-                isPlaying: false,
-                currentTimeMs: parseFloat(e.target.value),
-              })
+        {/* One 2px thermal scrub bar: dim track, brighter filled portion, glowing playhead */}
+        <div
+          ref={scrubRef}
+          role="slider"
+          tabIndex={0}
+          aria-label="Timeline playhead"
+          aria-valuemin={0}
+          aria-valuemax={motion.durationMs}
+          aria-valuenow={Math.round(motion.currentTimeMs)}
+          onPointerDown={(e) => {
+            scrubbingRef.current = true;
+            try {
+              (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+            } catch {
+              // Synthetic pointerId (probe environments): fine, pointerup still arrives here.
             }
-            aria-label="Timeline playhead"
-            className="w-full accent-[#EB631B] h-5 -mt-1"
+            setFromClientX(e.clientX);
+          }}
+          onPointerMove={(e) => {
+            if (scrubbingRef.current) setFromClientX(e.clientX);
+          }}
+          onPointerUp={() => {
+            scrubbingRef.current = false;
+          }}
+          onPointerCancel={() => {
+            scrubbingRef.current = false;
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowLeft') nudge(-100);
+            else if (e.key === 'ArrowRight') nudge(100);
+            else if (e.key === 'Home') onMotionChange({ isPlaying: false, currentTimeMs: 0 });
+            else if (e.key === 'End') onMotionChange({ isPlaying: false, currentTimeMs: motion.durationMs });
+            else return;
+            e.preventDefault();
+          }}
+          className="relative flex-1 min-w-[96px] max-w-[150px] h-8 cursor-pointer touch-none focus-ring"
+        >
+          <div
+            aria-hidden
+            className="absolute left-0 right-0 top-1/2 -translate-y-1/2 h-[2px] rounded-full"
+            style={{ background: 'linear-gradient(90deg, #4C7DFF, #8B5CF6, #FFB454)', opacity: 0.22 }}
+          />
+          <div
+            aria-hidden
+            className="absolute left-0 top-1/2 -translate-y-1/2 h-[2px] rounded-full"
+            style={{
+              width: `${pct}%`,
+              background: 'linear-gradient(90deg, #4C7DFF, #8B5CF6, #FFB454)',
+            }}
+          />
+          <div
+            aria-hidden
+            className="absolute top-1/2 -translate-y-1/2 w-[7px] h-[7px] rounded-full"
+            style={{
+              left: `${pct}%`,
+              marginLeft: -3.5,
+              background: '#FF8A00',
+              boxShadow: '0 0 10px 2px rgba(255,138,0,0.55)',
+            }}
           />
         </div>
 
-        <span className="font-mono-tabular text-[11px] text-zinc-400 whitespace-nowrap">
+        <span className="font-mono-tabular text-[11px] text-zinc-400 whitespace-nowrap pr-0.5">
           {(motion.currentTimeMs / 1000).toFixed(2)}/{(motion.durationMs / 1000).toFixed(2)}s
         </span>
 
@@ -164,9 +157,9 @@ export const TimelinePocket: React.FC<TimelinePocketProps> = ({
             onAnnounce('Opened motion sheet');
           }}
           aria-label="Open motion sheet"
-          className="min-h-[44px] min-w-[44px] rounded-xl bg-white/10 text-[#F4EFE6] flex items-center justify-center focus-ring"
+          className="min-h-[28px] min-w-[28px] rounded-full text-zinc-500 flex items-center justify-center focus-ring"
         >
-          <SlidersHorizontal size={16} />
+          <SlidersHorizontal size={13} />
         </button>
       </div>
     </section>

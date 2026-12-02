@@ -1,5 +1,6 @@
-/* Ink Studio offline shell: cache-first, runtime-populated. */
-const CACHE = 'ink-studio-v1';
+/* Ink Studio offline shell. Navigations are network-first so every deploy
+   reaches the phone on the next reload; hashed assets are cache-first. */
+const CACHE = 'ink-studio-v2';
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', './index.html'])).then(() => self.skipWaiting()));
 });
@@ -11,6 +12,23 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET' || req.url.startsWith('chrome-extension://')) return;
+  if (req.mode === 'navigate') {
+    e.respondWith(
+      fetch(req)
+        .then((res) => {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put('./index.html', copy));
+          return res;
+        })
+        .catch(() =>
+          caches
+            .open(CACHE)
+            .then((c) => c.match('./index.html'))
+            .then((hit) => hit || Response.error())
+        )
+    );
+    return;
+  }
   e.respondWith(
     caches.open(CACHE).then(async (cache) => {
       const hit = await cache.match(req, { ignoreSearch: true });
@@ -20,10 +38,6 @@ self.addEventListener('fetch', (e) => {
         if (res && (res.status === 200 || res.type === 'opaque')) cache.put(req, res.clone());
         return res;
       } catch (err) {
-        if (req.mode === 'navigate') {
-          const shell = await cache.match('./index.html');
-          if (shell) return shell;
-        }
         throw err;
       }
     })

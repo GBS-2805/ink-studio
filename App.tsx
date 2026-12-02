@@ -471,13 +471,9 @@ export const App: React.FC = () => {
 
       {/* Top Timeline Strip directly under TopBar */}
       <TimelinePocket
-        nodes={nodes}
-        selectedIds={selectedIds}
         motion={motion}
         sheetOpen={activeSheet !== null}
         onMotionChange={(patch) => setMotion((prev) => ({ ...prev, ...patch }))}
-        onSelectIds={setSelectedIds}
-        onUpdateNode={handleUpdateNode}
         onOpenMotionSheet={() => setActiveSheet('motion')}
         onAnnounce={announce}
       />
