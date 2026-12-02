@@ -2,7 +2,7 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowUp,
@@ -205,6 +205,19 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
     )
   );
   const [copiedFlag, setCopiedFlag] = useState(false);
+  // Swallow the ghost click that the same finger-tap dispatches right after the sheet mounts:
+  // the wheel's pointerup opens the panel, then the browser's click event lands on whatever
+  // sheet button sits under the finger and fires it (pen tool bug). Ignore clicks for 300ms.
+  const openedAtRef = useRef(0);
+  useEffect(() => {
+    if (activeTab) openedAtRef.current = performance.now();
+  }, [activeTab]);
+  const swallowJustOpenedClick = (e: React.MouseEvent) => {
+    if (performance.now() - openedAtRef.current < 300) {
+      e.stopPropagation();
+      e.preventDefault();
+    }
+  };
 
   if (!activeTab) return null;
 
@@ -276,6 +289,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
   return (
     <aside
       aria-label="Studio panel"
+      onClickCapture={swallowJustOpenedClick}
       className="fixed bottom-0 inset-x-0 md:inset-x-auto md:right-4 md:bottom-4 md:top-16 md:w-96 z-40 bg-white/95 dark:bg-[#161619]/95 backdrop-blur-lg border-t md:border border-slate-200 dark:border-white/10 text-[#13151A] dark:text-[#F4EFE6] rounded-t-3xl md:rounded-2xl shadow-2xl flex flex-col max-h-[68vh] md:max-h-none pb-safe"
     >
       {/* Mobile Drag Handle */}
