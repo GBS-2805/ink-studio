@@ -1,65 +1,72 @@
 /**
- * Google Fonts loader for the studio's type controls.
- * Reconstructed service module: loads any Google Font on demand and builds
- * CSS font stacks that fall back to the app's base stacks.
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
  */
 
-export interface CuratedGoogleFont {
+export interface GoogleFontOption {
   family: string;
-  /** Tailwind/text utility weight used to preview the tile, informational. */
-  note: string;
+  category: 'sans-serif' | 'serif' | 'monospace' | 'display';
 }
 
-/** The curated carousel shown in the inspector's Google Fonts section. */
-export const CURATED_GOOGLE_FONTS: CuratedGoogleFont[] = [
-  { family: 'Plus Jakarta Sans', note: 'app default' },
-  { family: 'DM Sans', note: 'neutral' },
-  { family: 'Fraunces', note: 'display serif' },
-  { family: 'Oswald', note: 'condensed' },
-  { family: 'JetBrains Mono', note: 'mono' },
+export const CURATED_GOOGLE_FONTS: GoogleFontOption[] = [
+  { family: 'Plus Jakarta Sans', category: 'sans-serif' },
+  { family: 'JetBrains Mono', category: 'monospace' },
+  { family: 'DM Sans', category: 'sans-serif' },
+  { family: 'Oswald', category: 'display' },
+  { family: 'Fraunces', category: 'serif' },
+  { family: 'Syne', category: 'display' },
+  { family: 'Playfair Display', category: 'serif' },
+  { family: 'Bricolage Grotesque', category: 'sans-serif' },
+  { family: 'Space Mono', category: 'monospace' },
+  { family: 'Instrument Serif', category: 'serif' },
 ];
 
-const FALLBACK_STACKS: Record<string, string> = {
-  sans: "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif",
-  mono: "'JetBrains Mono', ui-monospace, SFMono-Regular, monospace",
-};
+const loadedFamilies = new Set<string>([
+  'Plus Jakarta Sans',
+  'JetBrains Mono',
+  'DM Sans',
+  'Oswald',
+  'Fraunces',
+]);
 
-const loadedFamilies = new Set<string>();
-
-/** Google Fonts CSS2 request for one family with the weights the app uses. */
-function fontRequestUrl(family: string): string {
-  const q = family.trim().replace(/\s+/g, '+');
-  return `https://fonts.googleapis.com/css2?family=${encodeURIComponent(q).replace(/%20/g, '+')}:wght@400;500;600;700&display=swap`;
+export function sanitizeGoogleFontFamily(raw: string): string {
+  return raw.replace(/[^a-zA-Z0-9 \-]/g, '').replace(/\s+/g, ' ').trim().slice(0, 64);
 }
 
 /**
- * Injects the stylesheet for `family` (once) and returns the family name,
- * so callers can assign the returned value straight to a node's fontFamily.
+ * Dynamically injects a Google Fonts CSS2 stylesheet into <head> so any Google Font
+ * entered by the user renders live on the SVG canvas and cards.
  */
-export function ensureGoogleFontLoaded(family: string): string {
-  const clean = (family || '').trim();
+export function ensureGoogleFontLoaded(family?: string): string {
+  if (!family) return 'Plus Jakarta Sans';
+  const clean = sanitizeGoogleFontFamily(family);
   if (!clean) return 'Plus Jakarta Sans';
-  const key = clean.toLowerCase();
-  if (!loadedFamilies.has(key)) {
-    const link = document.createElement('link');
-    link.rel = 'stylesheet';
-    link.href = fontRequestUrl(clean);
-    document.head.appendChild(link);
-    loadedFamilies.add(key);
+
+  if (typeof document !== 'undefined' && !loadedFamilies.has(clean)) {
+    loadedFamilies.add(clean);
+    const id = `gf-${clean.toLowerCase().replace(/\s+/g, '-')}`;
+    if (!document.getElementById(id)) {
+      const link = document.createElement('link');
+      link.id = id;
+      link.rel = 'stylesheet';
+      link.href = `https://fonts.googleapis.com/css2?family=${encodeURIComponent(clean).replace(
+        /%20/g,
+        '+'
+      )}:wght@400;500;600;700&display=swap`;
+      document.head.appendChild(link);
+    }
   }
   return clean;
 }
 
-/**
- * CSS font-family stack for a loaded family. `kind` picks the base stack the
- * request should fall back to when the family is not (yet) loaded.
- */
-export function getFontCssStack(
-  family: string | undefined,
-  kind: 'sans' | 'mono' = 'sans'
-): string {
-  const base = FALLBACK_STACKS[kind] || FALLBACK_STACKS.sans;
-  const clean = (family || '').trim();
-  if (!clean) return base;
-  return `'${clean.replace(/'/g, "\\'")}', ${base}`;
+export function getFontCssStack(family?: string, fallback: 'sans' | 'mono' = 'sans'): string {
+  const clean = family ? sanitizeGoogleFontFamily(family) : '';
+  if (!clean) {
+    return fallback === 'mono'
+      ? "'JetBrains Mono', ui-monospace, monospace"
+      : "'Plus Jakarta Sans', -apple-system, sans-serif";
+  }
+  const curated = CURATED_GOOGLE_FONTS.find((f) => f.family.toLowerCase() === clean.toLowerCase());
+  const generic = curated?.category || (fallback === 'mono' ? 'monospace' : 'sans-serif');
+  return `'${clean}', ${generic}`;
 }
