@@ -614,12 +614,7 @@ export const App: React.FC = () => {
         items={leftWheelItems}
         reducedMotion={reducedMotion}
         onSelect={(itemId) => {
-          const tab = itemId as 'shapes' | 'kits' | 'images' | 'figma';
-          const label = tab === 'figma' ? 'Plug-ins' : tab;
-          setActiveAsset(tab);
-          announce(`Asset: ${label} (double-tap to open)`);
-        }}
-        onDoubleSelect={(itemId) => {
+          // Single tap opens the sheet for that asset (tap again to close). No double-tap.
           const tab = itemId as 'shapes' | 'kits' | 'images' | 'figma';
           const label = tab === 'figma' ? 'Plug-ins' : tab;
           setActiveAsset(tab);
