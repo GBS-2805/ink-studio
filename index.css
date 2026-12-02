@@ -1,0 +1,59 @@
+:root {
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
+  --sar: env(safe-area-inset-right, 0px);
+
+  --studio-bg: #ECEEF2;
+  --studio-surface: #FFFFFF;
+  --studio-ink: #13151A;
+  --studio-muted: #64748B;
+  --studio-accent: #EB631B;
+}
+
+html.dark {
+  --studio-bg: #0D0D0F;
+  --studio-surface: #18181B;
+  --studio-ink: #F4EFE6;
+  --studio-muted: #71717A;
+  --studio-accent: #EB631B;
+}
+
+.font-mono-tabular {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.pt-safe {
+  padding-top: var(--sat);
+}
+
+.pb-safe {
+  padding-bottom: var(--sab);
+}
+
+/* Focus-visible ring for keyboard & switch accessibility */
+.focus-ring:focus-visible {
+  outline: 2px solid #EB631B;
+  outline-offset: 2px;
+}
+
+/* Custom hairline scrollbars for sheets */
+.studio-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+.studio-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.studio-scroll::-webkit-scrollbar-thumb {
+  background: rgba(128, 128, 140, 0.25);
+  border-radius: 9999px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

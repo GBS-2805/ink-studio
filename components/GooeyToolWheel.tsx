@@ -1,0 +1,879 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { LucideIcon } from 'lucide-react';
+
+export interface WheelItem {
+  id: string;
+  label: string;
+  icon: LucideIcon;
+  active?: boolean;
+  accent?: boolean;
+}
+
+interface GooeyToolWheelProps {
+  id: string;
+  side: 'left' | 'right';
+  title: string;
+  caption?: string;
+  captionActionLabel?: string;
+  onCaptionAction?: () => void;
+  items: WheelItem[];
+  reducedMotion: boolean;
+  onSelect: (id: string) => void;
+  onDoubleSelect?: (id: string) => void;
+  onSnapSelect?: (id: string) => void;
+}
+
+const MAX_BLOBS = 20;
+
+const VERT_SRC = `
+attribute vec2 a_pos;
+varying vec2 v_uv;
+void main() {
+  v_uv = a_pos * 0.5 + 0.5;
+  gl_Position = vec4(a_pos, 0.0, 1.0);
+}
+`;
+
+// True Bencho Heat-Word Gradient Physics (from Screenshot_20261130_113226_Freebuff):
+// - Resting / outside reveal disc: clean matte neutral grey
+// - Entering reveal disc (medium heat): cobalt/cyan-blue interior + yellow-gold transition + pink-coral outer contour
+// - Peak heat under magnetic crest: red-orange incandescent interior + amber + blue halo + pink-magenta outer edge
+const FRAG_SRC = `
+precision highp float;
+varying vec2 v_uv;
+
+uniform vec2 u_resolution;
+uniform int u_count;
+uniform vec4 u_blobs[${MAX_BLOBS}]; // xy = canvas px (top-left origin), z = sigma, w = weight
+uniform vec3 u_hot;                 // xy = active reveal center px, z = reveal disc radius
+uniform float u_heatOn;             // 0..1 reveal power
+uniform float u_time;
+
+float evalField(vec2 p) {
+  float f = 0.0;
+  for (int i = 0; i < ${MAX_BLOBS}; i++) {
+    if (i >= u_count) break;
+    vec4 b = u_blobs[i];
+    vec2 d = p - b.xy;
+    float r2 = dot(d, d);
+    float s2 = 2.0 * b.z * b.z;
+    f += b.w * exp(-r2 / s2);
+  }
+  return f;
+}
+
+vec3 benchoContourPhysics(float bodyDepth, float reveal) {
+  // 1. Interior core temperature depends on reveal power:
+  //    - medium reveal (0.2..0.55): cobalt blue -> sky cyan
+  //    - high reveal (0.6..1.0): warms into golden-amber -> fiery red-orange core
+  vec3 cCobalt   = vec3(0.16, 0.42, 0.90);
+  vec3 cCyan     = vec3(0.35, 0.72, 0.92);
+  vec3 cGold     = vec3(0.98, 0.78, 0.24);
+  vec3 cRedHot   = vec3(0.98, 0.27, 0.11);
+
+  vec3 coolCore = mix(cCyan, cCobalt, smoothstep(0.35, 0.92, bodyDepth));
+  vec3 hotCore  = mix(cGold, cRedHot, smoothstep(0.55, 0.96, reveal));
+  vec3 interior = mix(coolCore, hotCore, smoothstep(0.38, 0.76, reveal));
+
+  // 2. Contour gradient from outer alpha edge inward toward interior:
+  //    outermost edge = coral-magenta (#F53D6E)
+  //    sub-rim        = warm red-orange -> amber-gold (#FCCD3A)
+  //    inner body     = interior (blue at medium heat, red-orange at hot center)
+  vec3 cOuterPink = vec3(0.95, 0.25, 0.48);
+  vec3 cSubCoral  = vec3(0.98, 0.42, 0.20);
+  vec3 cSubGold   = vec3(0.98, 0.82, 0.28);
+
+  if (bodyDepth < 0.16) {
+    return mix(cOuterPink, cSubCoral, smoothstep(0.0, 0.16, bodyDepth));
+  } else if (bodyDepth < 0.36) {
+    return mix(cSubCoral, cSubGold, smoothstep(0.16, 0.36, bodyDepth));
+  } else if (bodyDepth < 0.62) {
+    return mix(cSubGold, interior, smoothstep(0.36, 0.62, bodyDepth));
+  } else {
+    return interior;
+  }
+}
+
+void main() {
+  vec2 px = vec2(v_uv.x, 1.0 - v_uv.y) * u_resolution;
+  float field = evalField(px);
+
+  float edge = 0.40;
+  float alpha = smoothstep(edge - 0.042, edge + 0.042, field);
+  if (alpha <= 0.004) {
+    gl_FragColor = vec4(0.0);
+    return;
+  }
+
+  // Normalized interior depth (0 at silhouette edge, 1 deep inside puddle/orb)
+  float bodyDepth = clamp((field - edge) / 0.38, 0.0, 1.0);
+
+  // Clean matte neutral grey outside the thermal reveal disc
+  vec3 cMatteEdge = vec3(0.38, 0.40, 0.45);
+  vec3 cMatteCore = vec3(0.50, 0.52, 0.57);
+  vec3 cooledMatte = mix(cMatteEdge, cMatteCore, smoothstep(0.0, 0.75, bodyDepth));
+
+  // Circular thermal reveal disc centered on active orb / crest
+  vec2 dh = px - u_hot.xy;
+  float rHot = max(16.0, u_hot.z);
+  float distH = length(dh);
+  float disc = exp(-(distH * distH) / (2.0 * rHot * rHot));
+  float breath = 1.0 + 0.02 * sin(u_time * 2.2 + dh.x * 0.06);
+  float reveal = clamp(disc * u_heatOn * breath, 0.0, 1.0);
+
+  vec3 thermalCol = benchoContourPhysics(bodyDepth, reveal);
+  // Smooth reveal threshold so parts outside the disc stay plain matte grey
+  float revealMask = smoothstep(0.05, 0.34, reveal);
+  vec3 finalCol = mix(cooledMatte, thermalCol, revealMask);
+
+  gl_FragColor = vec4(finalCol * alpha, alpha);
+}
+`;
+
+function shadeCpuPixel(
+  field: number,
+  edge: number,
+  reveal: number
+): [number, number, number] {
+  const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+  const ss = (e0: number, e1: number, x: number) => {
+    const v = clamp01((x - e0) / (e1 - e0));
+    return v * v * (3 - 2 * v);
+  };
+  const mix3 = (a: [number, number, number], b: [number, number, number], k: number): [number, number, number] => [
+    a[0] + (b[0] - a[0]) * k,
+    a[1] + (b[1] - a[1]) * k,
+    a[2] + (b[2] - a[2]) * k,
+  ];
+
+  const bodyDepth = clamp01((field - edge) / 0.38);
+  const cooledMatte = mix3([97, 102, 115], [128, 133, 145], ss(0, 0.75, bodyDepth));
+
+  if (reveal < 0.05) return cooledMatte;
+
+  const coolCore = mix3([89, 184, 235], [41, 107, 230], ss(0.35, 0.92, bodyDepth));
+  const hotCore = mix3([250, 199, 61], [250, 69, 28], ss(0.55, 0.96, reveal));
+  const interior = mix3(coolCore, hotCore, ss(0.38, 0.76, reveal));
+
+  let therm: [number, number, number];
+  if (bodyDepth < 0.16) therm = mix3([242, 64, 122], [250, 107, 51], ss(0, 0.16, bodyDepth));
+  else if (bodyDepth < 0.36) therm = mix3([250, 107, 51], [250, 209, 71], ss(0.16, 0.36, bodyDepth));
+  else if (bodyDepth < 0.62) therm = mix3([250, 209, 71], interior, ss(0.36, 0.62, bodyDepth));
+  else therm = interior;
+
+  return mix3(cooledMatte, therm, ss(0.05, 0.34, reveal));
+}
+
+function wrapAngleDeg(a: number): number {
+  return (((a + 180) % 360) + 360) % 360 - 180;
+}
+
+export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
+  side,
+  title,
+  caption,
+  captionActionLabel,
+  onCaptionAction,
+  items,
+  reducedMotion,
+  onSelect,
+  onDoubleSelect,
+  onSnapSelect,
+}) => {
+  // Endless 8-slot circular wheel when <= 5 items so 4-item Assets/Tools wheels
+  // always display 3 neighboring melting orbs cleanly inside the corner puddle.
+  const slots = useMemo(() => {
+    if (items.length > 0 && items.length <= 5) {
+      return [...items, ...items];
+    }
+    return items;
+  }, [items]);
+
+  const width = 136;
+  const height = 112;
+  const pivotX = side === 'left' ? 26 : width - 26;
+  const pivotY = 102;
+  const orbitRadius = 60;
+  const magneticCrestDeg = side === 'left' ? -56 : -124;
+
+  const findNearestMatchingSlot = (list: WheelItem[], curOffset: number) => {
+    const activeIds = new Set(list.filter((i) => i.active).map((i) => i.id));
+    if (activeIds.size === 0) return -1;
+    let bestIdx = -1;
+    let bestAbsDiff = 999;
+    list.forEach((slot, idx) => {
+      if (!activeIds.has(slot.id)) return;
+      const desired = magneticCrestDeg - (idx / list.length) * 360;
+      const d = Math.abs(wrapAngleDeg(desired - curOffset));
+      if (d < bestAbsDiff) {
+        bestAbsDiff = d;
+        bestIdx = idx;
+      }
+    });
+    return bestIdx;
+  };
+
+  const computeInitialOffset = () => {
+    const firstActive = slots.findIndex((s) => s.active);
+    const idx = Math.max(0, firstActive);
+    return magneticCrestDeg - (idx / Math.max(1, slots.length)) * 360;
+  };
+
+  const [visibleMask, setVisibleMask] = useState<boolean[]>(() => slots.map(() => false));
+
+  const angleOffsetRef = useRef<number>(computeInitialOffset());
+  const slotsRef = useRef(slots);
+  const onSnapSelectRef = useRef(onSnapSelect);
+  const velocityRef = useRef(0);
+  const draggingRef = useRef(false);
+  const movedRef = useRef(false);
+  const wasDraggedRef = useRef(false);
+  const pointerCapturedRef = useRef(false);
+  const pointerDownXYRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const lastAngleRef = useRef(0);
+  const lastTimeRef = useRef(0);
+  const snapTargetOffsetRef = useRef<number | null>(null);
+  const lastLockedItemIdRef = useRef<string | null>(null);
+  const lastClickRef = useRef<{ id: string; time: number; x: number; y: number }>({
+    id: '',
+    time: 0,
+    x: 0,
+    y: 0,
+  });
+  const downSlotRef = useRef<{ idx: number; id: string } | null>(null);
+  const handledByPointerRef = useRef<number>(0);
+  const heatLevelRef = useRef<number>(slots.some((s) => s.active) ? 1 : 0);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const btnRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const prevVisKeyRef = useRef<string>('');
+  const latestPosRef = useRef<{ x: number; y: number; visible: boolean }[]>(
+    slots.map(() => ({ x: pivotX, y: pivotY, visible: false }))
+  );
+
+  useEffect(() => {
+    slotsRef.current = slots;
+    const idx = findNearestMatchingSlot(slots, angleOffsetRef.current);
+    if (idx >= 0) {
+      lastLockedItemIdRef.current = slots[idx].id;
+      const desired = magneticCrestDeg - (idx / slots.length) * 360;
+      const diff = wrapAngleDeg(desired - angleOffsetRef.current);
+      if (!draggingRef.current && Math.abs(diff) > 1.0) {
+        snapTargetOffsetRef.current = angleOffsetRef.current + diff;
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slots]);
+
+  useEffect(() => {
+    onSnapSelectRef.current = onSnapSelect;
+  }, [onSnapSelect]);
+
+  const computeBlobState = (nowMs: number, curAngleDeg: number, vel: number) => {
+    const t = reducedMotion ? 0 : nowMs * 0.001;
+    const list = slotsRef.current;
+
+    const blobs: { x: number; y: number; sigma: number; weight: number }[] = [];
+    const iconPositions: { x: number; y: number; visible: boolean }[] = [];
+
+    // 1. Corner Reservoir Puddle
+    const anchorX = side === 'left' ? 25 : width - 25;
+    const anchorY = height - 6;
+    const anchorBreath = reducedMotion ? 0 : Math.sin(t * 1.1) * 1.0;
+    blobs.push({
+      x: anchorX + (side === 'left' ? anchorBreath : -anchorBreath),
+      y: anchorY - Math.abs(anchorBreath) * 0.35,
+      sigma: 22.0,
+      weight: 0.94,
+    });
+
+    // Nearest slot to the outer magnetic selection crest
+    let nearestIdx = 0;
+    let nearestDistDeg = 999;
+    list.forEach((_, idx) => {
+      const thetaDeg = (idx / list.length) * 360 + curAngleDeg;
+      const d = wrapAngleDeg(magneticCrestDeg - thetaDeg);
+      if (Math.abs(d) < Math.abs(nearestDistDeg)) {
+        nearestDistDeg = d;
+        nearestIdx = idx;
+      }
+    });
+
+    // Also locate the closest visible ACTIVE slot so thermal NEVER gets lost mid-snap
+    let activeIdx = -1;
+    let activeBestAbs = 999;
+    list.forEach((slot, idx) => {
+      if (!slot.active) return;
+      const thetaDeg = (idx / list.length) * 360 + curAngleDeg;
+      const d = Math.abs(wrapAngleDeg(magneticCrestDeg - thetaDeg));
+      if (d < activeBestAbs) {
+        activeBestAbs = d;
+        activeIdx = idx;
+      }
+    });
+
+    const visiblePoints: { x: number; y: number; isCrest: boolean }[] = [];
+    const crestX = pivotX + Math.cos((magneticCrestDeg * Math.PI) / 180) * orbitRadius;
+    const crestY = pivotY + Math.sin((magneticCrestDeg * Math.PI) / 180) * orbitRadius;
+
+    let hotX = crestX;
+    let hotY = crestY;
+    let nearestX = crestX;
+    let nearestY = crestY;
+    let activeSpotFound = false;
+
+    list.forEach((slot, idx) => {
+      const theta = ((idx / list.length) * 360 + curAngleDeg) * (Math.PI / 180);
+
+      const wx = reducedMotion ? 0 : Math.sin(t * 1.25 + idx * 1.7) * 1.0;
+      const wy = reducedMotion ? 0 : Math.cos(t * 1.05 + idx * 2.1) * 1.0;
+
+      const bx = pivotX + Math.cos(theta) * orbitRadius + wx;
+      const by = pivotY + Math.sin(theta) * orbitRadius + wy;
+
+      const inWindow = bx >= -14 && bx <= width + 14 && by >= 4 && by <= height + 16;
+      const visible = bx >= 8 && bx <= width - 8 && by >= 18 && by <= height - 8;
+      iconPositions.push({ x: bx, y: by, visible });
+
+      if (inWindow) {
+        const isNearest = idx === nearestIdx;
+        const crestWeight = isNearest ? Math.max(0, 1 - Math.abs(nearestDistDeg) / 18) : 0;
+        const activeWeight = slot.active ? 0.14 : 0;
+        blobs.push({
+          x: bx,
+          y: by,
+          sigma: 14.8 + crestWeight * 3.8 + activeWeight * 6,
+          weight: 0.94 + crestWeight * 0.22,
+        });
+        if (visible) {
+          visiblePoints.push({ x: bx, y: by, isCrest: isNearest });
+        }
+        if (isNearest) {
+          nearestX = crestX * 0.25 + bx * 0.75;
+          nearestY = crestY * 0.25 + by * 0.75;
+        }
+        if (idx === activeIdx) {
+          hotX = bx;
+          hotY = by;
+          activeSpotFound = true;
+        }
+      }
+    });
+
+    if (!activeSpotFound || (draggingRef.current && movedRef.current)) {
+      hotX = nearestX;
+      hotY = nearestY;
+    }
+
+    // 2. Silky Viscous Tendril Bridges between genuinely adjacent visible orbs
+    const speedNorm = Math.min(1, Math.abs(vel) / 6.0);
+    const trailShiftRad = -vel * 0.032;
+    for (let i = 0; i < visiblePoints.length; i++) {
+      for (let j = i + 1; j < visiblePoints.length; j++) {
+        const a = visiblePoints[i];
+        const b = visiblePoints[j];
+        const distAB = Math.hypot(b.x - a.x, b.y - a.y);
+        if (distAB < 72 && blobs.length < MAX_BLOBS - 3) {
+          const mx = (a.x + b.x) * 0.5 + (reducedMotion ? 0 : Math.sin(t * 1.8 + i + j) * 1.1);
+          const my = (a.y + b.y) * 0.5 + (reducedMotion ? 0 : Math.cos(t * 1.5 + i + j) * 1.1);
+          blobs.push({
+            x: mx,
+            y: my,
+            sigma: 11.4 + speedNorm * 3.4,
+            weight: 0.58 + speedNorm * 0.24,
+          });
+        }
+      }
+    }
+
+    // Bridge between magnetic crest orb & corner puddle
+    if (blobs.length < MAX_BLOBS - 2) {
+      const pullX = anchorX * 0.46 + hotX * 0.54 + trailShiftRad * 16;
+      const pullY = anchorY * 0.46 + hotY * 0.54;
+      blobs.push({
+        x: pullX,
+        y: pullY,
+        sigma: 14.5 + speedNorm * 2.4,
+        weight: 0.74,
+      });
+    }
+
+    if (!reducedMotion && blobs.length < MAX_BLOBS) {
+      const satAngle = ((magneticCrestDeg + (side === 'left' ? 28 : -28) + Math.sin(t * 0.85) * 10) * Math.PI) / 180;
+      blobs.push({
+        x: pivotX + Math.cos(satAngle) * (orbitRadius - 20),
+        y: pivotY + Math.sin(satAngle) * (orbitRadius - 20),
+        sigma: 8.8,
+        weight: 0.60,
+      });
+    }
+
+    // Guaranteed Thermal Retention:
+    // Whenever ANY tool/asset on this wheel is active, heat stays locked at 1.0 and follows that orb.
+    // While actively dragging an inactive wheel, reveal warms under the crest so you see the blue->gold->pink scan.
+    const hasAnyActive = activeIdx >= 0;
+    const lockProximity = Math.max(0, 1 - Math.abs(nearestDistDeg) / 16);
+    const targetHeat = hasAnyActive
+      ? 1.0
+      : draggingRef.current && movedRef.current
+      ? 0.58 + 0.34 * lockProximity
+      : 0.0;
+
+    heatLevelRef.current += (targetHeat - heatLevelRef.current) * (reducedMotion ? 1 : 0.24);
+
+    return {
+      blobs,
+      iconPositions,
+      hot: { x: hotX, y: hotY, radius: 33.0 },
+      heatOn: heatLevelRef.current,
+      time: t,
+    };
+  };
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = width * dpr;
+    canvas.height = height * dpr;
+
+    let gl: WebGLRenderingContext | null = null;
+    let program: WebGLProgram | null = null;
+    let uRes: WebGLUniformLocation | null = null;
+    let uCount: WebGLUniformLocation | null = null;
+    let uBlobs: WebGLUniformLocation | null = null;
+    let uHot: WebGLUniformLocation | null = null;
+    let uHeatOn: WebGLUniformLocation | null = null;
+    let uTime: WebGLUniformLocation | null = null;
+
+    try {
+      gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: true });
+      if (gl) {
+        const compile = (type: number, src: string) => {
+          const sh = gl!.createShader(type)!;
+          gl!.shaderSource(sh, src);
+          gl!.compileShader(sh);
+          if (!gl!.getShaderParameter(sh, gl!.COMPILE_STATUS)) {
+            throw new Error(gl!.getShaderInfoLog(sh) || 'shader err');
+          }
+          return sh;
+        };
+        const vs = compile(gl.VERTEX_SHADER, VERT_SRC);
+        const fs = compile(gl.FRAGMENT_SHADER, FRAG_SRC);
+        program = gl.createProgram()!;
+        gl.attachShader(program, vs);
+        gl.attachShader(program, fs);
+        gl.linkProgram(program);
+        if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+          throw new Error(gl.getProgramInfoLog(program) || 'program link err');
+        }
+        gl.useProgram(program);
+
+        const buf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+        gl.bufferData(
+          gl.ARRAY_BUFFER,
+          new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]),
+          gl.STATIC_DRAW
+        );
+        const loc = gl.getAttribLocation(program, 'a_pos');
+        gl.enableVertexAttribArray(loc);
+        gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+        uRes = gl.getUniformLocation(program, 'u_resolution');
+        uCount = gl.getUniformLocation(program, 'u_count');
+        uBlobs = gl.getUniformLocation(program, 'u_blobs[0]');
+        uHot = gl.getUniformLocation(program, 'u_hot');
+        uHeatOn = gl.getUniformLocation(program, 'u_heatOn');
+        uTime = gl.getUniformLocation(program, 'u_time');
+      }
+    } catch {
+      gl = null;
+    }
+
+    let ctx2d: CanvasRenderingContext2D | null = null;
+    let offscreen: HTMLCanvasElement | null = null;
+    let offCtx: CanvasRenderingContext2D | null = null;
+    const cpuW = 74;
+    const cpuH = 52;
+    if (!gl) {
+      ctx2d = canvas.getContext('2d');
+      offscreen = document.createElement('canvas');
+      offscreen.width = cpuW;
+      offscreen.height = cpuH;
+      offCtx = offscreen.getContext('2d');
+    }
+
+    let rafId = 0;
+
+    const renderFrame = (now: number) => {
+      if (!draggingRef.current) {
+        if (snapTargetOffsetRef.current !== null) {
+          const diff = snapTargetOffsetRef.current - angleOffsetRef.current;
+          if (Math.abs(diff) < 0.2) {
+            angleOffsetRef.current = snapTargetOffsetRef.current;
+            snapTargetOffsetRef.current = null;
+          } else {
+            angleOffsetRef.current += diff * (reducedMotion ? 1 : 0.28);
+          }
+          velocityRef.current = 0;
+        } else {
+          if (!reducedMotion && Math.abs(velocityRef.current) > 0.08) {
+            angleOffsetRef.current += velocityRef.current;
+            velocityRef.current *= 0.85;
+          } else {
+            velocityRef.current = 0;
+          }
+
+          if (Math.abs(velocityRef.current) < 2.4 || reducedMotion) {
+            const list = slotsRef.current;
+            let bestDiff = 999;
+            let bestIdx = 0;
+            list.forEach((_, idx) => {
+              const thetaDeg = (idx / list.length) * 360 + angleOffsetRef.current;
+              const d = wrapAngleDeg(magneticCrestDeg - thetaDeg);
+              if (Math.abs(d) < Math.abs(bestDiff)) {
+                bestDiff = d;
+                bestIdx = idx;
+              }
+            });
+
+            if (Math.abs(bestDiff) > 0.18) {
+              const pullStrength = reducedMotion ? 1 : 0.26;
+              angleOffsetRef.current += bestDiff * pullStrength;
+            } else {
+              angleOffsetRef.current += bestDiff;
+            }
+
+            if (Math.abs(bestDiff) < 2.4 && wasDraggedRef.current) {
+              const lockedItem = list[bestIdx];
+              if (lockedItem && lastLockedItemIdRef.current !== lockedItem.id) {
+                lastLockedItemIdRef.current = lockedItem.id;
+                wasDraggedRef.current = false;
+                if (onSnapSelectRef.current) {
+                  onSnapSelectRef.current(lockedItem.id);
+                }
+              }
+            }
+          }
+        }
+      }
+
+      const { blobs, iconPositions, hot, heatOn, time } = computeBlobState(
+        now,
+        angleOffsetRef.current,
+        velocityRef.current
+      );
+      latestPosRef.current = iconPositions;
+
+      const visKey = iconPositions.map((p) => (p.visible ? '1' : '0')).join('');
+      if (visKey !== prevVisKeyRef.current) {
+        prevVisKeyRef.current = visKey;
+        setVisibleMask(iconPositions.map((p) => p.visible));
+      }
+
+      for (let i = 0; i < iconPositions.length; i++) {
+        const el = btnRefs.current[i];
+        const p = iconPositions[i];
+        if (el && p.visible) {
+          el.style.transform = `translate3d(${(p.x - 22).toFixed(1)}px, ${(p.y - 22).toFixed(1)}px, 0)`;
+        }
+      }
+
+      if (gl && program) {
+        gl.viewport(0, 0, canvas.width, canvas.height);
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.uniform2f(uRes, width, height);
+        const count = Math.min(blobs.length, MAX_BLOBS);
+        gl.uniform1i(uCount, count);
+        const flat = new Float32Array(MAX_BLOBS * 4);
+        for (let i = 0; i < count; i++) {
+          flat[i * 4 + 0] = blobs[i].x;
+          flat[i * 4 + 1] = blobs[i].y;
+          flat[i * 4 + 2] = blobs[i].sigma;
+          flat[i * 4 + 3] = blobs[i].weight;
+        }
+        gl.uniform4fv(uBlobs, flat);
+        gl.uniform3f(uHot, hot.x, hot.y, hot.radius);
+        gl.uniform1f(uHeatOn, heatOn);
+        gl.uniform1f(uTime, time);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      } else if (ctx2d && offCtx && offscreen) {
+        const img = offCtx.createImageData(cpuW, cpuH);
+        const data = img.data;
+        const sx = width / cpuW;
+        const sy = height / cpuH;
+        const edge = 0.40;
+
+        const fieldAt = (x: number, y: number) => {
+          let f = 0;
+          for (let i = 0; i < blobs.length; i++) {
+            const b = blobs[i];
+            const dx = x - b.x;
+            const dy = y - b.y;
+            f += b.weight * Math.exp(-(dx * dx + dy * dy) / (2 * b.sigma * b.sigma));
+          }
+          return f;
+        };
+
+        for (let py = 0; py < cpuH; py++) {
+          const y = (py + 0.5) * sy;
+          for (let px = 0; px < cpuW; px++) {
+            const x = (px + 0.5) * sx;
+            const field = fieldAt(x, y);
+            const idx = (py * cpuW + px) * 4;
+            const aNorm = Math.max(0, Math.min(1, (field - (edge - 0.042)) / 0.084));
+            const alpha = aNorm * aNorm * (3 - 2 * aNorm);
+            if (alpha > 0.01) {
+              const dxH = x - hot.x;
+              const dyH = y - hot.y;
+              const distH = Math.hypot(dxH, dyH);
+              const disc = Math.exp(-(distH * distH) / (2 * hot.radius * hot.radius));
+              const reveal = Math.max(0, Math.min(1, disc * heatOn));
+              const [r, g, b] = shadeCpuPixel(field, edge, reveal);
+              data[idx] = Math.round(r);
+              data[idx + 1] = Math.round(g);
+              data[idx + 2] = Math.round(b);
+              data[idx + 3] = Math.round(alpha * 255);
+            }
+          }
+        }
+        offCtx.putImageData(img, 0, 0);
+        ctx2d.clearRect(0, 0, canvas.width, canvas.height);
+        ctx2d.imageSmoothingEnabled = true;
+        ctx2d.drawImage(offscreen, 0, 0, canvas.width, canvas.height);
+      }
+
+      rafId = requestAnimationFrame(renderFrame);
+    };
+
+    rafId = requestAnimationFrame(renderFrame);
+    return () => cancelAnimationFrame(rafId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reducedMotion, slots.length]);
+
+  const computePointerAngle = (clientX: number, clientY: number) => {
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (!rect) return 0;
+    const cx = rect.left + pivotX;
+    const cy = rect.top + pivotY;
+    return (Math.atan2(clientY - cy, clientX - cx) * 180) / Math.PI;
+  };
+
+  const findTappedSlot = (clientX: number, clientY: number): { idx: number; id: string } | null => {
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (!rect) return null;
+    const lx = clientX - rect.left;
+    const ly = clientY - rect.top;
+    const list = slotsRef.current;
+    const positions = latestPosRef.current;
+    let bestIdx = -1;
+    let bestDist = 42;
+    for (let i = 0; i < list.length; i++) {
+      const p = positions[i];
+      if (!p || !p.visible) continue;
+      const d = Math.hypot(lx - p.x, ly - p.y);
+      if (d < bestDist) {
+        bestDist = d;
+        bestIdx = i;
+      }
+    }
+    if (bestIdx >= 0 && list[bestIdx]) {
+      return { idx: bestIdx, id: list[bestIdx].id };
+    }
+    return null;
+  };
+
+  const triggerSlotTap = (idx: number, itemId: string, clientX: number, clientY: number) => {
+    lastLockedItemIdRef.current = itemId;
+    const list = slotsRef.current;
+    const desired = magneticCrestDeg - (idx / Math.max(1, list.length)) * 360;
+    const diff = wrapAngleDeg(desired - angleOffsetRef.current);
+    if (Math.abs(diff) > 1.0) {
+      snapTargetOffsetRef.current = angleOffsetRef.current + diff;
+    }
+
+    const now = performance.now();
+    const tapDist = Math.hypot(clientX - lastClickRef.current.x, clientY - lastClickRef.current.y);
+    const withinWindow = now - lastClickRef.current.time < 480;
+    const isDouble =
+      Boolean(onDoubleSelect) &&
+      withinWindow &&
+      (lastClickRef.current.id === itemId || (tapDist < 40 && Boolean(lastClickRef.current.id)));
+
+    if (isDouble) {
+      const targetId = lastClickRef.current.id || itemId;
+      lastClickRef.current = { id: '', time: 0, x: 0, y: 0 };
+      onDoubleSelect!(targetId);
+    } else {
+      lastClickRef.current = { id: itemId, time: now, x: clientX, y: clientY };
+      onSelect(itemId);
+    }
+  };
+
+  const handlePointerDown = (e: React.PointerEvent) => {
+    draggingRef.current = true;
+    movedRef.current = false;
+    wasDraggedRef.current = false;
+    pointerCapturedRef.current = false;
+    pointerDownXYRef.current = { x: e.clientX, y: e.clientY };
+    downSlotRef.current = findTappedSlot(e.clientX, e.clientY);
+    snapTargetOffsetRef.current = null;
+    lastLockedItemIdRef.current = null;
+    velocityRef.current = 0;
+    lastAngleRef.current = computePointerAngle(e.clientX, e.clientY);
+    lastTimeRef.current = performance.now();
+  };
+
+  const handlePointerMove = (e: React.PointerEvent) => {
+    if (!draggingRef.current) return;
+    const travel = Math.hypot(
+      e.clientX - pointerDownXYRef.current.x,
+      e.clientY - pointerDownXYRef.current.y
+    );
+    if (!movedRef.current) {
+      if (travel < 12) return;
+      movedRef.current = true;
+      wasDraggedRef.current = true;
+      if (!pointerCapturedRef.current) {
+        try {
+          (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+          pointerCapturedRef.current = true;
+        } catch {
+          // Ignore
+        }
+      }
+      lastAngleRef.current = computePointerAngle(e.clientX, e.clientY);
+      lastTimeRef.current = performance.now();
+      return;
+    }
+
+    const nextAngle = computePointerAngle(e.clientX, e.clientY);
+    let delta = nextAngle - lastAngleRef.current;
+    if (delta > 180) delta -= 360;
+    if (delta < -180) delta += 360;
+    const now = performance.now();
+    const dt = Math.max(8, now - lastTimeRef.current);
+    velocityRef.current = (delta / dt) * 16;
+    lastAngleRef.current = nextAngle;
+    lastTimeRef.current = now;
+    angleOffsetRef.current += delta;
+  };
+
+  const handlePointerUp = (e: React.PointerEvent) => {
+    const wasDragging = draggingRef.current;
+    const didMove = movedRef.current;
+    draggingRef.current = false;
+    if (pointerCapturedRef.current) {
+      try {
+        (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
+      } catch {
+        // Ignore
+      }
+      pointerCapturedRef.current = false;
+    }
+
+    if (wasDragging && !didMove && e.type === 'pointerup') {
+      const hit = findTappedSlot(e.clientX, e.clientY) || downSlotRef.current;
+      if (hit) {
+        handledByPointerRef.current = performance.now();
+        triggerSlotTap(hit.idx, hit.id, e.clientX, e.clientY);
+      }
+    }
+    downSlotRef.current = null;
+  };
+
+  return (
+    <div
+      ref={containerRef}
+      style={{ width, height }}
+      className={`fixed bottom-0 pb-safe z-30 select-none touch-none overflow-hidden ${
+        side === 'left' ? 'left-0' : 'right-0'
+      }`}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerUp}
+      aria-label={`${title} magnetic thermal wheel`}
+    >
+      {/* Subtle Corner Header inside Wheel Section (ASSETS / TOOLS) */}
+      {caption && (
+        <div
+          className={`absolute top-0.5 z-10 flex items-center gap-1.5 ${
+            side === 'left' ? 'left-2.5' : 'right-2.5 pointer-events-none'
+          }`}
+        >
+          <span className="pointer-events-none text-[9px] font-mono-tabular font-semibold tracking-[0.2em] uppercase text-slate-500 dark:text-zinc-400/90">
+            {caption}
+          </span>
+          {onCaptionAction && captionActionLabel && (
+            <button
+              type="button"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                onCaptionAction();
+              }}
+              className="px-1.5 py-0.5 rounded-md bg-white/85 dark:bg-[#1E1E22]/90 border border-slate-200 dark:border-white/15 text-[9px] font-mono-tabular font-bold uppercase tracking-wider text-[#EB631B] shadow-sm hover:bg-[#EB631B] hover:text-[#13151A] transition-colors focus-ring"
+            >
+              {captionActionLabel}
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Bencho Heat-Word Thermal Contour Shader */}
+      <canvas
+        ref={canvasRef}
+        className="pointer-events-none absolute inset-0 w-full h-full"
+        aria-hidden="true"
+      />
+
+      {/* Interactive 44px Hit Targets for Visible Orbs */}
+      {slots.map((item, idx) => {
+        if (!visibleMask[idx]) return null;
+        const pos = latestPosRef.current[idx] || { x: pivotX, y: pivotY };
+        const Icon = item.icon;
+        return (
+          <button
+            key={`${item.id}-${idx}`}
+            ref={(el) => {
+              btnRefs.current[idx] = el;
+            }}
+            type="button"
+            aria-label={item.label}
+            aria-pressed={item.active}
+            title={item.label}
+            onClick={(e) => {
+              e.stopPropagation();
+              // Pointer taps & double-taps are handled directly in handlePointerUp for reliable mobile touch response.
+              // Keep onClick as fallback for keyboard activation (Enter/Space) or assistive clicks.
+              if (performance.now() - handledByPointerRef.current < 500) return;
+              if (!movedRef.current) {
+                triggerSlotTap(idx, item.id, e.clientX || pos.x, e.clientY || pos.y);
+              }
+            }}
+            style={{
+              left: 0,
+              top: 0,
+              transform: `translate3d(${(pos.x - 22).toFixed(1)}px, ${(pos.y - 22).toFixed(1)}px, 0)`,
+            }}
+            className={`absolute min-w-[44px] min-h-[44px] w-11 h-11 rounded-full flex items-center justify-center focus-ring will-change-transform ${
+              item.active
+                ? 'text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.75)]'
+                : 'text-[#ECEEF4] drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)]'
+            }`}
+          >
+            <Icon size={17} strokeWidth={item.active ? 2.5 : 2.15} />
+          </button>
+        );
+      })}
+    </div>
+  );
+};

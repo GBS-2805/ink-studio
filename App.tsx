@@ -1,0 +1,748 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Copy,
+  FileCode,
+  Image as ImageIcon,
+  LayoutGrid,
+  MousePointer,
+  MousePointer2,
+  Pencil,
+  PenTool,
+  Pipette,
+  Redo2,
+  Shapes,
+  Trash2,
+  Type,
+  Undo2,
+} from 'lucide-react';
+import {
+  Artboard,
+  BooleanOp,
+  CanvasViewport,
+  DesignTokens,
+  EditorSnapshot,
+  GridMode,
+  MotionState,
+  SceneNode,
+  SheetTab,
+  ToolId,
+} from './types';
+import {
+  applyTokensToScene,
+  ARTBOARD_PRESETS,
+  COLOR_SYSTEMS,
+  createInitialScene,
+  KIT_CATALOG,
+  STARTER_TOKENS,
+} from './services/kitsData';
+import { clamp, performBooleanOp, uid } from './services/vectorMath';
+import { VectorCanvas } from './components/VectorCanvas';
+import { GooeyToolWheel, WheelItem } from './components/GooeyToolWheel';
+import { TopBar } from './components/TopBar';
+import { StudioSheet } from './components/StudioSheet';
+import { TimelinePocket } from './components/TimelinePocket';
+
+const MAX_HISTORY = 100;
+
+export const App: React.FC = () => {
+  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  const [tokens, setTokens] = useState<DesignTokens>(COLOR_SYSTEMS[0]);
+  const [artboard, setArtboard] = useState<Artboard>(ARTBOARD_PRESETS[0]);
+  const [nodes, setNodes] = useState<SceneNode[]>(() => createInitialScene(STARTER_TOKENS));
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+
+  const [activeTool, setActiveTool] = useState<ToolId>('select');
+  const [activeAsset, setActiveAsset] = useState<'shapes' | 'kits' | 'images' | 'figma'>('shapes');
+  const [activeSheet, setActiveSheet] = useState<SheetTab>(null);
+  const [activeColor, setActiveColor] = useState<string>(COLOR_SYSTEMS[0].primary);
+
+  const openStudioSheet = useCallback((tab: SheetTab) => {
+    if (tab === 'shapes' || tab === 'kits' || tab === 'images' || tab === 'figma') {
+      setActiveAsset(tab);
+    }
+    setActiveSheet(tab);
+  }, []);
+
+  const toggleStudioSheet = useCallback((tab: Exclude<SheetTab, null>) => {
+    if (tab === 'shapes' || tab === 'kits' || tab === 'images' || tab === 'figma') {
+      setActiveAsset(tab);
+    }
+    setActiveSheet((curr) => (curr === tab ? null : tab));
+  }, []);
+
+  const [gridMode, setGridMode] = useState<GridMode>('dots');
+  const [snapToGrid, setSnapToGrid] = useState(true);
+  const [snapToPixel, setSnapToPixel] = useState(true);
+  const [smartGuides, setSmartGuides] = useState(true);
+
+  const [viewport, setViewport] = useState<CanvasViewport>({
+    panX: 0,
+    panY: 16,
+    zoom: 1,
+    rotation: 0,
+  });
+
+  const [motion, setMotion] = useState<MotionState>({
+    isPlaying: false,
+    currentTimeMs: 0,
+    durationMs: 2400,
+    bpm: 120,
+    beatSnap: false,
+    cutOnMotion: false,
+    loop: true,
+  });
+
+  // Sync Tailwind class-based dark mode on <html>
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === 'dark') {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+  }, [theme]);
+
+  // Accessibility: prefers-reduced-motion gating
+  const [reducedMotion, setReducedMotion] = useState<boolean>(() =>
+    typeof window !== 'undefined'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      : false
+  );
+
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onChange = (e: MediaQueryListEvent) => setReducedMotion(e.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  // Live aria-live announcement
+  const [announcement, setAnnouncement] = useState<string>('');
+  const announceTimerRef = useRef<number | null>(null);
+  const announce = useCallback((msg: string) => {
+    setAnnouncement(msg);
+    if (announceTimerRef.current) window.clearTimeout(announceTimerRef.current);
+    announceTimerRef.current = window.setTimeout(() => {
+      setAnnouncement('');
+    }, 2600);
+  }, []);
+
+  // 100-deep Undo / Redo History
+  const undoStackRef = useRef<EditorSnapshot[]>([]);
+  const redoStackRef = useRef<EditorSnapshot[]>([]);
+  const [historyTick, setHistoryTick] = useState(0);
+
+  const snapshotCurrent = useCallback((): EditorSnapshot => ({
+    nodes: JSON.parse(JSON.stringify(nodes)),
+    selectedIds: [...selectedIds],
+    artboard: { ...artboard },
+    tokens: { ...tokens },
+  }), [nodes, selectedIds, artboard, tokens]);
+
+  const commitNodes = useCallback(
+    (nextNodes: SceneNode[], label?: string) => {
+      undoStackRef.current.push(snapshotCurrent());
+      if (undoStackRef.current.length > MAX_HISTORY) {
+        undoStackRef.current.shift();
+      }
+      redoStackRef.current = [];
+      setNodes(nextNodes);
+      setHistoryTick((t) => t + 1);
+      if (label) announce(label);
+    },
+    [snapshotCurrent, announce]
+  );
+
+  const handleUndo = useCallback(() => {
+    const prev = undoStackRef.current.pop();
+    if (!prev) return;
+    redoStackRef.current.push(snapshotCurrent());
+    setNodes(prev.nodes);
+    setSelectedIds(prev.selectedIds);
+    setArtboard(prev.artboard);
+    setTokens(prev.tokens);
+    setHistoryTick((t) => t + 1);
+    announce('Undid last action');
+  }, [snapshotCurrent, announce]);
+
+  const handleRedo = useCallback(() => {
+    const next = redoStackRef.current.pop();
+    if (!next) return;
+    undoStackRef.current.push(snapshotCurrent());
+    setNodes(next.nodes);
+    setSelectedIds(next.selectedIds);
+    setArtboard(next.artboard);
+    setTokens(next.tokens);
+    setHistoryTick((t) => t + 1);
+    announce('Redid action');
+  }, [snapshotCurrent, announce]);
+
+  const handleDuplicate = useCallback(() => {
+    if (selectedIds.length === 0) return;
+    const clones: SceneNode[] = [];
+    const newIds: string[] = [];
+    nodes.forEach((n) => {
+      if (selectedIds.includes(n.id)) {
+        const cloneId = uid(n.type);
+        clones.push({
+          ...JSON.parse(JSON.stringify(n)),
+          id: cloneId,
+          name: `${n.name} Copy`,
+          x: n.x + 16,
+          y: n.y + 16,
+        });
+        newIds.push(cloneId);
+      }
+    });
+    commitNodes([...nodes, ...clones], `Duplicated ${clones.length} object(s)`);
+    setSelectedIds(newIds);
+  }, [selectedIds, nodes, commitNodes]);
+
+  const handleDelete = useCallback(() => {
+    if (selectedIds.length === 0) return;
+    const count = selectedIds.length;
+    const next = nodes.filter((n) => !selectedIds.includes(n.id));
+    setSelectedIds([]);
+    commitNodes(next, `Deleted ${count} object(s)`);
+  }, [selectedIds, nodes, commitNodes]);
+
+  const handleUpdateNode = useCallback(
+    (id: string, patch: Partial<SceneNode>, commit = false) => {
+      const next = nodes.map((n) => (n.id === id ? { ...n, ...patch } : n));
+      if (commit) {
+        commitNodes(next);
+      } else {
+        setNodes(next);
+      }
+    },
+    [nodes, commitNodes]
+  );
+
+  const handleBooleanOp = useCallback(
+    (op: BooleanOp) => {
+      if (selectedIds.length < 2) {
+        announce('Select at least 2 overlapping shapes for Pathfinder');
+        return;
+      }
+      const selectedList = nodes.filter((n) => selectedIds.includes(n.id));
+      let acc = selectedList[0];
+      for (let i = 1; i < selectedList.length; i++) {
+        const merged = performBooleanOp(acc, selectedList[i], op);
+        if (!merged) {
+          announce(`Pathfinder ${op} produced an empty path`);
+          return;
+        }
+        acc = merged;
+      }
+      const remaining = nodes.filter((n) => !selectedIds.includes(n.id));
+      const next = [...remaining, acc];
+      setSelectedIds([acc.id]);
+      commitNodes(next, `Pathfinder ${op} applied`);
+    },
+    [selectedIds, nodes, commitNodes, announce]
+  );
+
+  const handleApplyTokens = useCallback(
+    (nextTokens: DesignTokens) => {
+      setTokens(nextTokens);
+      setActiveColor(nextTokens.primary);
+      const rethemed = applyTokensToScene(nodes, nextTokens);
+      commitNodes(rethemed, `Applied ${nextTokens.name} tokens`);
+    },
+    [nodes, commitNodes]
+  );
+
+  const handleDropKit = useCallback(
+    (kitId: string) => {
+      const kit = KIT_CATALOG.find((k) => k.id === kitId);
+      if (!kit) return;
+      const center = { x: artboard.width / 2, y: artboard.height / 2 };
+      const created = kit.buildNodes(tokens, center);
+      commitNodes([...nodes, ...created], `Added ${kit.name} to board`);
+      setSelectedIds(created.map((c) => c.id));
+      if (window.innerWidth < 768) {
+        setActiveSheet(null);
+      }
+    },
+    [artboard, tokens, nodes, commitNodes]
+  );
+
+  const handleZoomToFit = useCallback(() => {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight - 120;
+    const fitZoom = clamp(Math.min((vw - 24) / artboard.width, (vh - 40) / artboard.height), 0.45, 2.2);
+    setViewport({ panX: 0, panY: 0, zoom: fitZoom, rotation: 0 });
+    announce('Zoomed to fit board');
+  }, [artboard.width, artboard.height, announce]);
+
+  const handleZoomToSelection = useCallback(() => {
+    const sel = nodes.filter((n) => selectedIds.includes(n.id));
+    if (sel.length === 0) {
+      handleZoomToFit();
+      return;
+    }
+    let minX = Infinity,
+      minY = Infinity,
+      maxX = -Infinity,
+      maxY = -Infinity;
+    for (const n of sel) {
+      minX = Math.min(minX, n.x);
+      minY = Math.min(minY, n.y);
+      maxX = Math.max(maxX, n.x + n.width);
+      maxY = Math.max(maxY, n.y + n.height);
+    }
+    const bw = Math.max(40, maxX - minX);
+    const bh = Math.max(40, maxY - minY);
+    const cx = (minX + maxX) / 2 - artboard.width / 2;
+    const cy = (minY + maxY) / 2 - artboard.height / 2;
+    const targetZoom = clamp(Math.min((window.innerWidth * 0.65) / bw, (window.innerHeight * 0.55) / bh), 0.5, 3);
+    setViewport({
+      panX: -cx * targetZoom,
+      panY: -cy * targetZoom,
+      zoom: targetZoom,
+      rotation: 0,
+    });
+    announce('Zoomed to selection');
+  }, [nodes, selectedIds, artboard.width, artboard.height, handleZoomToFit, announce]);
+
+  // Fit artboard nicely on initial mount
+  useEffect(() => {
+    handleZoomToFit();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // 60fps Motion Engine Playback Loop
+  useEffect(() => {
+    if (!motion.isPlaying) return;
+    let rafId = 0;
+    let last = performance.now();
+    const tick = (now: number) => {
+      const dt = now - last;
+      last = now;
+      setMotion((prev) => {
+        if (!prev.isPlaying) return prev;
+        let nextTime = prev.currentTimeMs + (reducedMotion ? dt * 0.25 : dt);
+        if (prev.cutOnMotion) {
+          const step = 1000 / 12;
+          nextTime = Math.floor(nextTime / step) * step + (dt > step ? 0 : dt);
+        }
+        if (nextTime >= prev.durationMs) {
+          nextTime = prev.loop ? nextTime % prev.durationMs : prev.durationMs;
+        }
+        return { ...prev, currentTimeMs: nextTime };
+      });
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [motion.isPlaying, reducedMotion]);
+
+  // Secondary Keyboard Shortcuts
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) handleRedo();
+        else handleUndo();
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        handleRedo();
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        handleDuplicate();
+      } else if (e.key === 'Delete' || e.key === 'Backspace') {
+        handleDelete();
+      } else if (e.key.toLowerCase() === 'v') {
+        setActiveTool('select');
+      } else if (e.key.toLowerCase() === 'a') {
+        setActiveTool('direct_select');
+      } else if (e.key.toLowerCase() === 'p') {
+        setActiveTool('pen');
+      } else if (e.key.toLowerCase() === 'r') {
+        setActiveTool('rect');
+      } else if (e.key.toLowerCase() === 'o') {
+        setActiveTool('ellipse');
+      } else if (e.key.toLowerCase() === 'l') {
+        setActiveTool('line');
+      } else if (e.key.toLowerCase() === 't') {
+        setActiveTool('text');
+      } else if (e.key.toLowerCase() === 'i') {
+        setActiveTool('eyedropper');
+      } else if (e.key.toLowerCase() === 'h') {
+        setActiveTool('hand');
+      } else if (e.key === ' ') {
+        e.preventDefault();
+        setMotion((m) => ({ ...m, isPlaying: !m.isPlaying }));
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [handleUndo, handleRedo, handleDuplicate, handleDelete]);
+
+  // LEFT Corner Thermal Wheel: ASSETS (Shapes, Kits, Images, Plug-ins)
+  const isDrawingShape = ['rect', 'ellipse', 'polygon', 'star', 'line', 'blob', 'card'].includes(activeTool);
+  const effectiveAsset =
+    activeSheet === 'shapes' || activeSheet === 'kits' || activeSheet === 'images' || activeSheet === 'figma'
+      ? activeSheet
+      : isDrawingShape
+      ? 'shapes'
+      : activeAsset;
+
+  const leftWheelItems: WheelItem[] = useMemo(
+    () => [
+      { id: 'shapes', label: 'Shapes', icon: Shapes, active: effectiveAsset === 'shapes' },
+      { id: 'kits', label: 'Kits', icon: LayoutGrid, active: effectiveAsset === 'kits' },
+      { id: 'images', label: 'Images', icon: ImageIcon, active: effectiveAsset === 'images' },
+      { id: 'figma', label: 'Plug-ins', icon: FileCode, active: effectiveAsset === 'figma' },
+    ],
+    [effectiveAsset]
+  );
+
+  // RIGHT Corner Thermal Wheel: TOOLS (Select <-> Direct Select on double-tap, Pen, Text, Color Picker)
+  const isSelectOrDirect = activeTool === 'select' || activeTool === 'direct_select';
+  const rightWheelItems: WheelItem[] = useMemo(
+    () => [
+      {
+        id: 'select_mode',
+        label:
+          activeTool === 'direct_select'
+            ? 'Direct Select (double-tap for Select)'
+            : 'Select (double-tap for Direct Select)',
+        icon: activeTool === 'direct_select' ? MousePointer2 : MousePointer,
+        active: isSelectOrDirect,
+      },
+      {
+        id: 'pen',
+        label: 'Pen Tool',
+        icon: PenTool,
+        active: activeTool === 'pen' || activeTool === 'curvature_pen',
+        accent: true,
+      },
+      { id: 'text', label: 'Text', icon: Type, active: activeTool === 'text' },
+      { id: 'eyedropper', label: 'Color Picker', icon: Pipette, active: activeTool === 'eyedropper' },
+    ],
+    [activeTool, isSelectOrDirect]
+  );
+
+  const canUndo = undoStackRef.current.length > 0 || historyTick < 0;
+  const canRedo = redoStackRef.current.length > 0;
+
+  return (
+    <div className="relative w-full h-full overflow-hidden bg-[#ECEEF2] dark:bg-[#0D0D0F] text-[#13151A] dark:text-[#F4EFE6]">
+      {/* Floating Top Utility Bar */}
+      <TopBar
+        artboard={artboard}
+        theme={theme}
+        hasSelection={selectedIds.length > 0}
+        zoom={viewport.zoom}
+        gridMode={gridMode}
+        onSelectArtboard={(ab) => {
+          setArtboard(ab);
+          announce(`Switched board to ${ab.name}`);
+        }}
+        onToggleTheme={() => {
+          setTheme((prev) => {
+            const next = prev === 'dark' ? 'light' : 'dark';
+            announce(`Switched to ${next} mode`);
+            return next;
+          });
+        }}
+        onOpenSheet={(tab) => {
+          if (tab) toggleStudioSheet(tab);
+          else setActiveSheet(null);
+        }}
+        onZoomFit={handleZoomToFit}
+        onDuplicate={handleDuplicate}
+        onDelete={handleDelete}
+        onCycleGrid={() => {
+          const order: GridMode[] = ['dots', 'lines', 'isometric', 'none'];
+          const next = order[(order.indexOf(gridMode) + 1) % order.length];
+          setGridMode(next);
+          announce(`Grid: ${next}`);
+        }}
+      />
+
+      {/* Top Timeline Strip directly under TopBar */}
+      <TimelinePocket
+        nodes={nodes}
+        selectedIds={selectedIds}
+        motion={motion}
+        sheetOpen={activeSheet !== null}
+        onMotionChange={(patch) => setMotion((prev) => ({ ...prev, ...patch }))}
+        onSelectIds={setSelectedIds}
+        onUpdateNode={handleUpdateNode}
+        onOpenMotionSheet={() => setActiveSheet('motion')}
+        onAnnounce={announce}
+      />
+
+      {/* Full-Viewport Infinite Dotted SVG Canvas */}
+      <main className="w-full h-full">
+        <VectorCanvas
+          nodes={nodes}
+          selectedIds={selectedIds}
+          artboard={artboard}
+          viewport={viewport}
+          activeTool={activeTool}
+          gridMode={gridMode}
+          snapToGrid={snapToGrid}
+          snapToPixel={snapToPixel}
+          smartGuidesEnabled={smartGuides}
+          currentTimeMs={motion.currentTimeMs}
+          isPlaying={motion.isPlaying}
+          activeColor={activeColor}
+          reducedMotion={reducedMotion}
+          theme={theme}
+          onViewportChange={setViewport}
+          onSelectIds={setSelectedIds}
+          onCommitNodes={commitNodes}
+          onLiveUpdateNodes={setNodes}
+          onToolReturnSelect={() => setActiveTool('select')}
+          onSampleColor={(hex) => {
+            setActiveColor(hex);
+            if (selectedIds.length > 0) {
+              commitNodes(
+                nodes.map((n) => (selectedIds.includes(n.id) ? { ...n, fill: hex } : n)),
+                `Applied color ${hex}`
+              );
+            }
+          }}
+          onAnnounce={announce}
+          onZoomToSelection={handleZoomToSelection}
+          onOpenEditSheet={() => setActiveSheet('inspector')}
+        />
+      </main>
+
+      {/* Floating Selection Edit Pill (cleanly above bottom Undo/Redo pocket) */}
+      {selectedIds.length > 0 && activeSheet === null && (() => {
+        const firstSel = nodes.find((n) => n.id === selectedIds[0]);
+        const editLabel =
+          selectedIds.length > 1
+            ? `Edit ${selectedIds.length} Items`
+            : firstSel
+            ? `Edit ${firstSel.type.charAt(0).toUpperCase() + firstSel.type.slice(1)}`
+            : 'Edit Item';
+        return (
+          <div className="fixed bottom-[72px] left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 px-1.5 py-1 rounded-full bg-white/95 dark:bg-[#161619]/95 backdrop-blur-md border border-slate-200 dark:border-white/15 shadow-xl">
+            <button
+              type="button"
+              onClick={() => setActiveSheet('inspector')}
+              className="min-h-[38px] px-4 rounded-full bg-[#EB631B] text-[#13151A] text-xs font-bold flex items-center gap-1.5 active:scale-[0.97] transition-transform whitespace-nowrap focus-ring"
+            >
+              <Pencil size={13} strokeWidth={2.4} />
+              <span>{editLabel}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleDuplicate}
+              aria-label="Duplicate selection"
+              title="Duplicate"
+              className="min-w-[38px] min-h-[38px] rounded-full flex items-center justify-center text-[#13151A] dark:text-[#F4EFE6] hover:bg-black/5 dark:hover:bg-white/10 focus-ring"
+            >
+              <Copy size={14} />
+            </button>
+            <button
+              type="button"
+              onClick={handleDelete}
+              aria-label="Delete selection"
+              title="Delete"
+              className="min-w-[38px] min-h-[38px] rounded-full flex items-center justify-center text-rose-500 hover:bg-rose-500/10 focus-ring"
+            >
+              <Trash2 size={14} />
+            </button>
+          </div>
+        );
+      })()}
+
+      {/* Live Status Cue when present */}
+      {announcement && activeSheet === null && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`pointer-events-none fixed ${
+            selectedIds.length > 0 ? 'bottom-[126px]' : 'bottom-[72px]'
+          } left-1/2 -translate-x-1/2 z-20 px-3`}
+        >
+          <div className="px-3 py-1 rounded-full bg-white/85 dark:bg-[#161618]/90 border border-slate-200 dark:border-white/10 text-[10px] font-medium tracking-wider uppercase text-slate-600 dark:text-zinc-300 backdrop-blur-md whitespace-nowrap shadow-sm">
+            {announcement}
+          </div>
+        </div>
+      )}
+
+      {/* Bottom Center Thumb Pocket: Undo / Redo nestled cleanly between Left & Right Wheels */}
+      <div className="fixed bottom-3.5 left-1/2 -translate-x-1/2 pb-safe z-30 flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={handleUndo}
+          disabled={!canUndo}
+          aria-label="Undo"
+          title="Undo"
+          className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white/90 dark:bg-[#161618]/90 backdrop-blur-md border border-slate-200 dark:border-white/10 text-[#13151A] dark:text-[#F4EFE6] flex items-center justify-center disabled:opacity-35 shadow-lg focus-ring"
+        >
+          <Undo2 size={16} />
+        </button>
+        <button
+          type="button"
+          onClick={handleRedo}
+          disabled={!canRedo}
+          aria-label="Redo"
+          title="Redo"
+          className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white/90 dark:bg-[#161618]/90 backdrop-blur-md border border-slate-200 dark:border-white/10 text-[#13151A] dark:text-[#F4EFE6] flex items-center justify-center disabled:opacity-35 shadow-lg focus-ring"
+        >
+          <Redo2 size={16} />
+        </button>
+      </div>
+
+      {/* Left Corner Thermal Wheel: ASSETS (Shapes, Kits, Images, Plug-ins) — 100% same wheel mechanics as Right Tools wheel */}
+      <GooeyToolWheel
+        id="assets"
+        side="left"
+        title="Assets"
+        caption="ASSETS"
+        captionActionLabel={
+          effectiveAsset === 'figma'
+            ? 'Plug-ins ↗'
+            : `${effectiveAsset.charAt(0).toUpperCase() + effectiveAsset.slice(1)} ↗`
+        }
+        onCaptionAction={() => openStudioSheet(effectiveAsset)}
+        items={leftWheelItems}
+        reducedMotion={reducedMotion}
+        onSelect={(itemId) => {
+          const tab = itemId as 'shapes' | 'kits' | 'images' | 'figma';
+          const label = tab === 'figma' ? 'Plug-ins' : tab;
+          setActiveAsset(tab);
+          announce(`Asset: ${label} (double-tap to open)`);
+        }}
+        onDoubleSelect={(itemId) => {
+          const tab = itemId as 'shapes' | 'kits' | 'images' | 'figma';
+          const label = tab === 'figma' ? 'Plug-ins' : tab;
+          setActiveAsset(tab);
+          toggleStudioSheet(tab);
+          announce(activeSheet === tab ? `Closed ${label}` : `Opened ${label}`);
+        }}
+        onSnapSelect={(itemId) => {
+          const tab = itemId as 'shapes' | 'kits' | 'images' | 'figma';
+          const label = tab === 'figma' ? 'Plug-ins' : tab;
+          setActiveAsset(tab);
+          announce(`Asset locked: ${label}`);
+        }}
+      />
+
+      {/* Right Corner Thermal Wheel: TOOLS (Select/Direct Select double-tap, Pen, Text, Color Picker) */}
+      <GooeyToolWheel
+        id="tools"
+        side="right"
+        title="Tools"
+        caption="TOOLS"
+        items={rightWheelItems}
+        reducedMotion={reducedMotion}
+        onSelect={(itemId) => {
+          if (itemId === 'select_mode') {
+            setActiveTool((curr) => {
+              if (curr === 'select' || curr === 'direct_select') return curr;
+              announce('Tool: Select (double-tap for Direct Select)');
+              return 'select';
+            });
+            return;
+          }
+          const t = itemId as ToolId;
+          setActiveTool((curr) => {
+            const next = curr === t ? 'select' : t;
+            announce(`Tool: ${next.replace('_', ' ')}`);
+            return next;
+          });
+        }}
+        onDoubleSelect={(itemId) => {
+          if (itemId === 'select_mode') {
+            setActiveTool((curr) => {
+              const next: ToolId = curr === 'direct_select' ? 'select' : 'direct_select';
+              announce(
+                next === 'direct_select'
+                  ? 'Direct Select: pull vertices & Bezier handles'
+                  : 'Select mode'
+              );
+              return next;
+            });
+          } else if (itemId === 'pen') {
+            setActiveTool((curr) => {
+              const next: ToolId = curr === 'curvature_pen' ? 'pen' : 'curvature_pen';
+              announce(next === 'curvature_pen' ? 'Curvature Pen mode' : 'Pen tool mode');
+              return next;
+            });
+          }
+        }}
+        onSnapSelect={(itemId) => {
+          if (itemId === 'select_mode') {
+            setActiveTool((curr) => {
+              const next: ToolId = curr === 'direct_select' ? 'direct_select' : 'select';
+              announce(next === 'direct_select' ? 'Direct Select active' : 'Select active');
+              return next;
+            });
+          } else {
+            const t = itemId as ToolId;
+            setActiveTool(t);
+            announce(`Tool locked: ${t.replace('_', ' ')}`);
+          }
+        }}
+      />
+
+      {/* Responsive Slide-Up Bottom Sheet / Desktop Drawer (Contextual per item + Asset browsers) */}
+      <StudioSheet
+        activeTab={activeSheet}
+        activeTool={activeTool}
+        activeColor={activeColor}
+        nodes={nodes}
+        selectedIds={selectedIds}
+        artboard={artboard}
+        tokens={tokens}
+        gridMode={gridMode}
+        snapToGrid={snapToGrid}
+        snapToPixel={snapToPixel}
+        smartGuides={smartGuides}
+        motion={motion}
+        onChangeTab={setActiveSheet}
+        onSelectTool={(t) => {
+          setActiveTool(t);
+        }}
+        onUpdateNode={handleUpdateNode}
+        onCommitNodes={commitNodes}
+        onSelectIds={setSelectedIds}
+        onBooleanOp={handleBooleanOp}
+        onSetGridMode={(m) => {
+          setGridMode(m);
+          announce(`Grid: ${m}`);
+        }}
+        onToggleSnapGrid={() => {
+          setSnapToGrid((v) => !v);
+          announce(`Snap to grid ${!snapToGrid ? 'enabled' : 'disabled'}`);
+        }}
+        onToggleSnapPixel={() => {
+          setSnapToPixel((v) => !v);
+          announce(`Snap to pixel ${!snapToPixel ? 'enabled' : 'disabled'}`);
+        }}
+        onToggleSmartGuides={() => {
+          setSmartGuides((v) => !v);
+          announce(`Smart guides ${!smartGuides ? 'enabled' : 'disabled'}`);
+        }}
+        onChangeArtboard={(ab) => {
+          setArtboard(ab);
+          announce(`Artboard set to ${ab.name}`);
+        }}
+        onApplyTokens={handleApplyTokens}
+        onDropKit={handleDropKit}
+        onMotionChange={(patch) => setMotion((prev) => ({ ...prev, ...patch }))}
+        onDuplicate={handleDuplicate}
+        onDelete={handleDelete}
+        onAnnounce={announce}
+      />
+    </div>
+  );
+};
+
+export default App;

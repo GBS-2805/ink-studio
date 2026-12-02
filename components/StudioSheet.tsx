@@ -1,0 +1,2460 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+import React, { useEffect, useState } from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  Circle,
+  Code2,
+  Copy,
+  Download,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  FileJson,
+  Flame,
+  FlipHorizontal,
+  FlipVertical,
+  Hexagon,
+  Link2,
+  Loader2,
+  Lock,
+  Minus,
+  Pause,
+  PenTool,
+  Play,
+  Plus,
+  RotateCw,
+  Sliders,
+  Sparkles,
+  Square,
+  Star,
+  Trash2,
+  Unlock,
+  Upload,
+  Waves,
+  X,
+} from 'lucide-react';
+import {
+  Artboard,
+  BlendMode,
+  BooleanOp,
+  DesignTokens,
+  EasingType,
+  GridMode,
+  InstalledPlugin,
+  KeyframeProperty,
+  MotionAtomType,
+  MotionState,
+  SceneNode,
+  SheetTab,
+  ToolId,
+} from '../types';
+import {
+  ARTBOARD_PRESETS,
+  COLOR_SYSTEMS,
+  KIT_CATALOG,
+  KitCategory,
+  MOTION_ATOMS,
+} from '../services/kitsData';
+import {
+  applyKineticPreset,
+  applySpringBreathingPreset,
+  exportGsapCode,
+  exportLottieJson,
+  KineticPresetId,
+} from '../services/motionEngine';
+import {
+  exportFigmaPluginPackage,
+  importFigmaJson,
+  importSvgString,
+  runFigmaPluginShim,
+} from '../services/figmaBridge';
+import {
+  CURATED_GOOGLE_FONTS,
+  ensureGoogleFontLoaded,
+  getFontCssStack,
+} from '../services/googleFonts';
+import { buildRegularPolygonAnchors, nodeToAnchors, uid } from '../services/vectorMath';
+
+interface StudioSheetProps {
+  activeTab: SheetTab;
+  activeTool: ToolId;
+  activeColor: string;
+  nodes: SceneNode[];
+  selectedIds: string[];
+  artboard: Artboard;
+  tokens: DesignTokens;
+  gridMode: GridMode;
+  snapToGrid: boolean;
+  snapToPixel: boolean;
+  smartGuides: boolean;
+  motion: MotionState;
+  onChangeTab: (tab: SheetTab) => void;
+  onSelectTool: (tool: ToolId) => void;
+  onUpdateNode: (id: string, patch: Partial<SceneNode>, commit?: boolean) => void;
+  onCommitNodes: (nodes: SceneNode[], label?: string) => void;
+  onSelectIds: (ids: string[]) => void;
+  onBooleanOp: (op: BooleanOp) => void;
+  onSetGridMode: (mode: GridMode) => void;
+  onToggleSnapGrid: () => void;
+  onToggleSnapPixel: () => void;
+  onToggleSmartGuides: () => void;
+  onChangeArtboard: (ab: Artboard) => void;
+  onApplyTokens: (tokens: DesignTokens) => void;
+  onDropKit: (kitId: string) => void;
+  onMotionChange: (patch: Partial<MotionState>) => void;
+  onDuplicate?: () => void;
+  onDelete?: () => void;
+  onAnnounce: (msg: string) => void;
+}
+
+const SWATCHES = ['#13151A', '#18181B', '#F4EFE6', '#EB631B', '#F59E0B', '#2563EB', '#059669', '#FFFFFF'];
+
+export const StudioSheet: React.FC<StudioSheetProps> = ({
+  activeTab,
+  activeTool,
+  activeColor,
+  nodes,
+  selectedIds,
+  artboard,
+  tokens,
+  gridMode,
+  snapToGrid,
+  snapToPixel,
+  smartGuides,
+  motion,
+  onChangeTab,
+  onSelectTool,
+  onUpdateNode,
+  onCommitNodes,
+  onSelectIds,
+  onBooleanOp,
+  onSetGridMode,
+  onToggleSnapGrid,
+  onToggleSnapPixel,
+  onToggleSmartGuides,
+  onChangeArtboard,
+  onApplyTokens,
+  onDropKit,
+  onMotionChange,
+  onDuplicate,
+  onDelete,
+  onAnnounce,
+}) => {
+  const [selectedEasing, setSelectedEasing] = useState<EasingType>('spring');
+  const [kitFilter, setKitFilter] = useState<'all' | KitCategory>('all');
+  const [customFontInput, setCustomFontInput] = useState('');
+  const [imageUrlInput, setImageUrlInput] = useState('');
+  const [polygonCreateSides, setPolygonCreateSides] = useState(6);
+  const [pluginUrlInput, setPluginUrlInput] = useState('');
+  const [fetchingPlugin, setFetchingPlugin] = useState(false);
+  const [pluginError, setPluginError] = useState<string | null>(null);
+  const [activePluginUi, setActivePluginUi] = useState<InstalledPlugin | null>(null);
+  const [installedPlugins, setInstalledPlugins] = useState<InstalledPlugin[]>(() => {
+    try {
+      const saved = localStorage.getItem('ink-studio-plugins-v1');
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('ink-studio-plugins-v1', JSON.stringify(installedPlugins));
+    } catch {}
+  }, [installedPlugins]);
+
+  const [exportOutput, setExportOutput] = useState<{ title: string; code: string; filename: string } | null>(null);
+  const [figmaInput, setFigmaInput] = useState(
+    JSON.stringify(
+      {
+        name: 'Figma Hero Card',
+        type: 'FRAME',
+        width: 390,
+        height: 700,
+        children: [
+          {
+            name: 'Hero Button',
+            type: 'RECTANGLE',
+            x: 75,
+            y: 120,
+            width: 240,
+            height: 64,
+            cornerRadius: 8,
+            fills: [{ type: 'SOLID', color: { r: 0.92, g: 0.39, b: 0.11 } }],
+          },
+          {
+            name: 'Imported Heading',
+            type: 'TEXT',
+            x: 75,
+            y: 210,
+            width: 240,
+            height: 40,
+            characters: 'From Figma JSON',
+            style: { fontSize: 24, fontWeight: 700 },
+            fills: [{ type: 'SOLID', color: { r: 0.96, g: 0.94, b: 0.9 } }],
+          },
+        ],
+      },
+      null,
+      2
+    )
+  );
+  const [copiedFlag, setCopiedFlag] = useState(false);
+
+  if (!activeTab) return null;
+
+  const selectedNode = nodes.find((n) => n.id === selectedIds[0]) || null;
+
+  const copyText = (text: string, label: string) => {
+    navigator.clipboard.writeText(text).then(() => {
+      setCopiedFlag(true);
+      onAnnounce(`Copied ${label}`);
+      setTimeout(() => setCopiedFlag(false), 1600);
+    });
+  };
+
+  const downloadFile = (content: string, filename: string) => {
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+    onAnnounce(`Downloaded ${filename}`);
+  };
+
+  const toggleAtomOnSelected = (atom: MotionAtomType) => {
+    if (!selectedNode) {
+      onAnnounce('Select an object first to attach a motion preset');
+      return;
+    }
+    const exists = selectedNode.effects.includes(atom);
+    const nextEffects = exists
+      ? selectedNode.effects.filter((e) => e !== atom)
+      : [...selectedNode.effects, atom];
+    onUpdateNode(selectedNode.id, { effects: nextEffects }, true);
+    onAnnounce(`${exists ? 'Removed' : 'Applied'} ${atom} preset`);
+  };
+
+  const addKeyframeAtPlayhead = (prop: KeyframeProperty) => {
+    if (!selectedNode) return;
+    const t = Math.round(motion.currentTimeMs);
+    const existing = selectedNode.keyframes[prop] || [];
+    let val = 1;
+    let morphAnchors = undefined;
+    if (prop === 'x') val = selectedNode.x;
+    if (prop === 'y') val = selectedNode.y;
+    if (prop === 'scale') val = 1;
+    if (prop === 'rotation') val = selectedNode.rotation;
+    if (prop === 'opacity') val = selectedNode.opacity;
+    if (prop === 'morph') {
+      morphAnchors = nodeToAnchors(selectedNode).anchors;
+    }
+
+    const filtered = existing.filter((k) => Math.abs(k.timeMs - t) > 25);
+    const nextTrack = [...filtered, { id: uid('kf'), timeMs: t, value: val, easing: selectedEasing, morphAnchors }].sort(
+      (a, b) => a.timeMs - b.timeMs
+    );
+    onUpdateNode(
+      selectedNode.id,
+      { keyframes: { ...selectedNode.keyframes, [prop]: nextTrack } },
+      true
+    );
+    onAnnounce(`Added ${prop} keyframe at ${(t / 1000).toFixed(2)}s`);
+  };
+
+  const beatTimes = Array.from({ length: Math.floor(motion.durationMs / (60000 / motion.bpm)) + 1 }).map(
+    (_, i) => Math.round(i * (60000 / motion.bpm))
+  );
+
+  return (
+    <aside
+      aria-label="Studio panel"
+      className="fixed bottom-0 inset-x-0 md:inset-x-auto md:right-4 md:bottom-4 md:top-16 md:w-96 z-40 bg-white/95 dark:bg-[#161619]/95 backdrop-blur-lg border-t md:border border-slate-200 dark:border-white/10 text-[#13151A] dark:text-[#F4EFE6] rounded-t-3xl md:rounded-2xl shadow-2xl flex flex-col max-h-[68vh] md:max-h-none pb-safe"
+    >
+      {/* Mobile Drag Handle */}
+      <div className="md:hidden w-10 h-1.5 bg-slate-300 dark:bg-zinc-700 rounded-full mx-auto mt-2.5 mb-1 shrink-0" />
+
+      {/* Sheet Header + Tabs */}
+      <div className="px-3 pt-2 pb-2 border-b border-slate-200 dark:border-white/10 flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-1 overflow-x-auto studio-scroll">
+          {(
+            [
+              [
+                'inspector',
+                selectedIds.length === 1 && selectedNode
+                  ? 'Edit Item'
+                  : selectedIds.length >= 2
+                  ? `${selectedIds.length} Selected`
+                  : 'Board',
+              ],
+              ['shapes', 'Shapes'],
+              ['kits', 'Kits'],
+              ['images', 'Images'],
+              ['figma', 'Plug-ins'],
+              ['layers', 'Layers'],
+              ['motion', 'Motion'],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => onChangeTab(id)}
+              className={`min-h-[40px] px-3 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors focus-ring ${
+                activeTab === id
+                  ? 'bg-[#EB631B] text-[#13151A]'
+                  : 'text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-white/5'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          onClick={() => onChangeTab(null)}
+          aria-label="Close panel"
+          className="min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-slate-500 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-white/5 shrink-0 focus-ring"
+        >
+          <X size={18} />
+        </button>
+      </div>
+
+      {/* Scrollable Sheet Body */}
+      <div className="flex-1 overflow-y-auto studio-scroll p-4 space-y-5">
+        {/* ================= PER-ITEM CONTEXTUAL EDITOR TAB ================= */}
+        {activeTab === 'inspector' && (
+          <>
+            {/* STATE 1: Nothing selected -> Canvas Board & Grid settings only */}
+            {selectedIds.length === 0 && (
+              <div className="space-y-4">
+                <section className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xs font-semibold font-mono-tabular uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                      Board &amp; Grid
+                    </h3>
+                    <span className="text-[11px] font-mono-tabular text-slate-400 dark:text-zinc-500">
+                      {artboard.width}×{artboard.height}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5 bg-slate-100 dark:bg-white/5 p-1 rounded-xl">
+                    {(['dots', 'lines', 'isometric', 'none'] as GridMode[]).map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => onSetGridMode(m)}
+                        className={`min-h-[40px] rounded-lg text-xs font-medium capitalize focus-ring ${
+                          gridMode === m
+                            ? 'bg-white dark:bg-[#27272A] text-[#13151A] dark:text-[#F4EFE6] shadow-sm'
+                            : 'text-slate-600 dark:text-zinc-400'
+                        }`}
+                      >
+                        {m === 'isometric' ? 'Iso' : m}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <button
+                      type="button"
+                      onClick={onToggleSnapGrid}
+                      className={`min-h-[44px] px-2 rounded-xl text-xs font-medium border focus-ring ${
+                        snapToGrid
+                          ? 'bg-orange-500/15 border-[#EB631B] text-[#EB631B]'
+                          : 'border-slate-200 dark:border-white/10 text-slate-600 dark:text-zinc-400'
+                      }`}
+                    >
+                      Snap Grid
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onToggleSnapPixel}
+                      className={`min-h-[44px] px-2 rounded-xl text-xs font-medium border focus-ring ${
+                        snapToPixel
+                          ? 'bg-orange-500/15 border-[#EB631B] text-[#EB631B]'
+                          : 'border-slate-200 dark:border-white/10 text-slate-600 dark:text-zinc-400'
+                      }`}
+                    >
+                      Snap Pixel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onToggleSmartGuides}
+                      className={`min-h-[44px] px-2 rounded-xl text-xs font-medium border focus-ring ${
+                        smartGuides
+                          ? 'bg-orange-500/15 border-[#EB631B] text-[#EB631B]'
+                          : 'border-slate-200 dark:border-white/10 text-slate-600 dark:text-zinc-400'
+                      }`}
+                    >
+                      Guides
+                    </button>
+                  </div>
+                </section>
+
+                <section className="space-y-2">
+                  <h3 className="text-xs font-semibold font-mono-tabular uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                    Artboard Frame
+                  </h3>
+                  <div className="grid grid-cols-3 gap-2">
+                    {ARTBOARD_PRESETS.map((ab) => (
+                      <button
+                        key={ab.id}
+                        type="button"
+                        onClick={() => onChangeArtboard(ab)}
+                        className={`min-h-[44px] px-2 rounded-xl border text-xs font-medium focus-ring ${
+                          artboard.id === ab.id
+                            ? 'border-[#EB631B] bg-[#EB631B] text-[#13151A] font-semibold'
+                            : 'border-slate-200 dark:border-white/10 text-slate-700 dark:text-zinc-300'
+                        }`}
+                      >
+                        {ab.name.split(' ')[0]}
+                      </button>
+                    ))}
+                  </div>
+                </section>
+
+                <div className="py-4 px-3 text-center text-xs text-slate-500 dark:text-zinc-400 border border-dashed border-slate-200 dark:border-white/15 rounded-xl">
+                  Tap any item on the board to display editing settings for that item only.
+                </div>
+              </div>
+            )}
+
+            {/* STATE 2: Multi-Selection (2+ items) -> Pathfinder Booleans & Group Opacity */}
+            {selectedIds.length >= 2 && (
+              <div className="space-y-4">
+                <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-white/10">
+                  <div>
+                    <div className="text-[10px] font-mono-tabular uppercase tracking-wider text-[#EB631B]">
+                      MULTI-SELECTION
+                    </div>
+                    <div className="text-sm font-bold text-[#13151A] dark:text-[#F4EFE6]">
+                      {selectedIds.length} Items Selected
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {onDuplicate && (
+                      <button
+                        type="button"
+                        onClick={onDuplicate}
+                        className="min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-white/10 text-xs font-semibold focus-ring"
+                      >
+                        Duplicate
+                      </button>
+                    )}
+                    {onDelete && (
+                      <button
+                        type="button"
+                        onClick={onDelete}
+                        className="min-h-[40px] px-3 rounded-xl border border-rose-500/30 text-rose-500 text-xs font-semibold focus-ring"
+                      >
+                        Delete
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <section className="space-y-2">
+                  <h3 className="text-xs font-semibold text-slate-500 dark:text-zinc-400">Pathfinder Booleans</h3>
+                  <div className="grid grid-cols-4 gap-2">
+                    {(['union', 'subtract', 'intersect', 'exclude'] as BooleanOp[]).map((op) => (
+                      <button
+                        key={op}
+                        type="button"
+                        onClick={() => onBooleanOp(op)}
+                        className="min-h-[44px] rounded-xl border border-slate-200 dark:border-white/10 text-xs font-semibold capitalize hover:bg-slate-50 dark:hover:bg-white/5 focus-ring"
+                      >
+                        {op}
+                      </button>
+                    ))}
+                  </div>
+                </section>
+
+                {selectedNode && (
+                  <section className="space-y-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-semibold text-slate-600 dark:text-zinc-300">Group Opacity</span>
+                      <span className="font-mono-tabular text-slate-500 dark:text-zinc-400">
+                        {Math.round(selectedNode.opacity * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0.05}
+                      max={1}
+                      step={0.05}
+                      value={selectedNode.opacity}
+                      onChange={(e) => {
+                        const val = parseFloat(e.target.value);
+                        onCommitNodes(
+                          nodes.map((n) => (selectedIds.includes(n.id) ? { ...n, opacity: val } : n)),
+                          'Updated group opacity'
+                        );
+                      }}
+                      className="w-full accent-[#EB631B]"
+                    />
+                  </section>
+                )}
+              </div>
+            )}
+
+            {/* STATE 3: Single Item Selected -> Strictly controls matching selectedNode.type */}
+            {selectedIds.length === 1 && selectedNode && (
+              <div className="space-y-4">
+                {/* Item Header + Quick Actions */}
+                <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-white/10 gap-2">
+                  <div className="min-w-0">
+                    <div className="text-[10px] font-mono-tabular uppercase tracking-wider text-[#EB631B]">
+                      {selectedNode.type} · {Math.round(selectedNode.width)}×{Math.round(selectedNode.height)}
+                    </div>
+                    <div className="text-sm font-bold text-[#13151A] dark:text-[#F4EFE6] truncate">
+                      {selectedNode.name}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {onDuplicate && (
+                      <button
+                        type="button"
+                        onClick={onDuplicate}
+                        aria-label="Duplicate item"
+                        title="Duplicate"
+                        className="min-w-[40px] min-h-[40px] rounded-xl border border-slate-200 dark:border-white/10 flex items-center justify-center focus-ring"
+                      >
+                        <Copy size={15} />
+                      </button>
+                    )}
+                    {onDelete && (
+                      <button
+                        type="button"
+                        onClick={onDelete}
+                        className="min-h-[40px] px-3 rounded-xl border border-rose-500/30 text-rose-500 text-xs font-semibold focus-ring"
+                      >
+                        Delete
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* DIMENSIONS (Width & Height for any item) */}
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-mono-tabular uppercase text-slate-500 dark:text-zinc-400">
+                      Width (px)
+                    </label>
+                    <input
+                      type="number"
+                      min={8}
+                      max={2400}
+                      value={Math.round(selectedNode.width)}
+                      onChange={(e) => {
+                        const w = Math.max(8, parseInt(e.target.value, 10) || 8);
+                        onUpdateNode(selectedNode.id, { width: w }, true);
+                      }}
+                      className="w-full min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#0D0D0F] px-3 text-xs font-mono-tabular text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-mono-tabular uppercase text-slate-500 dark:text-zinc-400">
+                      Height (px)
+                    </label>
+                    <input
+                      type="number"
+                      min={4}
+                      max={2400}
+                      value={Math.round(selectedNode.height)}
+                      onChange={(e) => {
+                        const h = Math.max(4, parseInt(e.target.value, 10) || 4);
+                        onUpdateNode(selectedNode.id, { height: h }, true);
+                      }}
+                      className="w-full min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#0D0D0F] px-3 text-xs font-mono-tabular text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
+                    />
+                  </div>
+                </div>
+
+                {/* TEXT-ONLY COPY */}
+                {selectedNode.type === 'text' && (
+                  <section className="space-y-2">
+                    <label className="text-xs font-semibold text-slate-500 dark:text-zinc-400">Text Content</label>
+                    <textarea
+                      rows={2}
+                      value={selectedNode.text || ''}
+                      onChange={(e) => onUpdateNode(selectedNode.id, { text: e.target.value }, true)}
+                      className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#0D0D0F] px-3 py-2 text-sm text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B] resize-none"
+                    />
+                  </section>
+                )}
+
+                {/* CARD-ONLY COPY */}
+                {selectedNode.type === 'card' && (
+                  <section className="space-y-2.5">
+                    {selectedNode.cardEyebrow !== undefined && (
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-mono-tabular uppercase text-slate-500 dark:text-zinc-400">
+                          Eyebrow Tag
+                        </label>
+                        <input
+                          type="text"
+                          value={selectedNode.cardEyebrow || ''}
+                          onChange={(e) => onUpdateNode(selectedNode.id, { cardEyebrow: e.target.value }, true)}
+                          className="w-full min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#0D0D0F] px-3 text-xs font-mono-tabular text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
+                        />
+                      </div>
+                    )}
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-semibold text-slate-500 dark:text-zinc-400">Title</label>
+                      <input
+                        type="text"
+                        value={selectedNode.cardTitle || ''}
+                        onChange={(e) => onUpdateNode(selectedNode.id, { cardTitle: e.target.value }, true)}
+                        className="w-full min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#0D0D0F] px-3 text-sm text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
+                      />
+                    </div>
+                    {selectedNode.cardSubtitle !== undefined && (
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-semibold text-slate-500 dark:text-zinc-400">Subtitle</label>
+                        <textarea
+                          rows={2}
+                          value={selectedNode.cardSubtitle || ''}
+                          onChange={(e) => onUpdateNode(selectedNode.id, { cardSubtitle: e.target.value }, true)}
+                          className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#0D0D0F] px-3 py-2 text-xs text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B] resize-none"
+                        />
+                      </div>
+                    )}
+                    {selectedNode.cardAction !== undefined && (
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-semibold text-slate-500 dark:text-zinc-400">Action Link</label>
+                        <input
+                          type="text"
+                          value={selectedNode.cardAction || ''}
+                          onChange={(e) => onUpdateNode(selectedNode.id, { cardAction: e.target.value }, true)}
+                          className="w-full min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#0D0D0F] px-3 text-xs font-mono-tabular text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
+                        />
+                      </div>
+                    )}
+                  </section>
+                )}
+
+                {/* GOOGLE FONTS, SIZE & WEIGHT (for both Text & Card items) */}
+                {(selectedNode.type === 'text' || selectedNode.type === 'card') && (
+                  <section className="space-y-3 pt-1 border-t border-slate-200 dark:border-white/10">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-xs font-semibold text-slate-500 dark:text-zinc-400">Google Fonts</h3>
+                      <span className="text-[11px] font-mono-tabular text-[#EB631B] truncate max-w-[160px]">
+                        {selectedNode.fontFamily || 'Plus Jakarta Sans'}
+                      </span>
+                    </div>
+
+                    {/* Curated Google Fonts Carousel */}
+                    <div className="flex items-center gap-1.5 overflow-x-auto pb-1 studio-scroll">
+                      {CURATED_GOOGLE_FONTS.map((gf) => {
+                        const isCurr =
+                          (selectedNode.fontFamily || 'Plus Jakarta Sans').toLowerCase() ===
+                          gf.family.toLowerCase();
+                        return (
+                          <button
+                            key={gf.family}
+                            type="button"
+                            onClick={() => {
+                              const loaded = ensureGoogleFontLoaded(gf.family);
+                              onUpdateNode(selectedNode.id, { fontFamily: loaded }, true);
+                            }}
+                            style={{ fontFamily: getFontCssStack(gf.family) }}
+                            className={`min-h-[38px] px-3 rounded-xl border text-xs whitespace-nowrap shrink-0 transition-colors focus-ring ${
+                              isCurr
+                                ? 'bg-[#EB631B] text-[#13151A] border-[#EB631B] font-bold'
+                                : 'border-slate-200 dark:border-white/10 text-slate-700 dark:text-zinc-200 hover:bg-slate-50 dark:hover:bg-white/5'
+                            }`}
+                          >
+                            {gf.family}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {/* Load Any Google Font by Name */}
+                    <div className="flex gap-1.5">
+                      <input
+                        type="text"
+                        placeholder="Load any Google Font (e.g. Bebas Neue)"
+                        value={customFontInput}
+                        onChange={(e) => setCustomFontInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && customFontInput.trim()) {
+                            const loaded = ensureGoogleFontLoaded(customFontInput);
+                            onUpdateNode(selectedNode.id, { fontFamily: loaded }, true);
+                            setCustomFontInput('');
+                            onAnnounce(`Loaded Google Font: ${loaded}`);
+                          }
+                        }}
+                        className="flex-1 min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#0D0D0F] px-3 text-xs text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!customFontInput.trim()) return;
+                          const loaded = ensureGoogleFontLoaded(customFontInput);
+                          onUpdateNode(selectedNode.id, { fontFamily: loaded }, true);
+                          setCustomFontInput('');
+                          onAnnounce(`Loaded Google Font: ${loaded}`);
+                        }}
+                        className="min-h-[40px] px-3 rounded-xl bg-slate-100 dark:bg-white/10 text-xs font-semibold text-[#13151A] dark:text-[#F4EFE6] focus-ring"
+                      >
+                        Load
+                      </button>
+                    </div>
+
+                    {/* Font Size Slider */}
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-xs">
+                        <span className="font-semibold text-slate-600 dark:text-zinc-300">
+                          {selectedNode.type === 'card' ? 'Title Size' : 'Font Size'}
+                        </span>
+                        <span className="font-mono-tabular text-slate-500 dark:text-zinc-400">
+                          {selectedNode.fontSize || (selectedNode.type === 'card' ? 18 : 24)}px
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={10}
+                        max={72}
+                        step={1}
+                        value={selectedNode.fontSize || (selectedNode.type === 'card' ? 18 : 24)}
+                        onChange={(e) =>
+                          onUpdateNode(selectedNode.id, { fontSize: parseInt(e.target.value, 10) }, true)
+                        }
+                        className="w-full accent-[#EB631B]"
+                      />
+                    </div>
+
+                    {/* Weight Buttons */}
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-semibold text-slate-600 dark:text-zinc-300">Weight</span>
+                      <div className="flex gap-1.5">
+                        {[400, 600, 700].map((w) => (
+                          <button
+                            key={w}
+                            type="button"
+                            onClick={() => onUpdateNode(selectedNode.id, { fontWeight: w }, true)}
+                            className={`min-h-[38px] px-3 rounded-lg font-mono-tabular border focus-ring ${
+                              (selectedNode.fontWeight || 700) === w
+                                ? 'bg-[#EB631B] text-[#13151A] border-[#EB631B] font-bold'
+                                : 'border-slate-200 dark:border-white/10 text-slate-600 dark:text-zinc-300'
+                            }`}
+                          >
+                            {w}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </section>
+                )}
+
+                {/* STAR-ONLY GEOMETRY */}
+                {selectedNode.type === 'star' && (
+                  <section className="space-y-3">
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-xs">
+                        <span className="font-semibold text-slate-600 dark:text-zinc-300">Star Points</span>
+                        <span className="font-mono-tabular text-slate-500 dark:text-zinc-400">
+                          {selectedNode.pointsCount || 5}
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={4}
+                        max={16}
+                        step={1}
+                        value={selectedNode.pointsCount || 5}
+                        onChange={(e) => {
+                          const pts = parseInt(e.target.value, 10);
+                          onUpdateNode(selectedNode.id, { pointsCount: pts, anchors: undefined }, true);
+                        }}
+                        className="w-full accent-[#EB631B]"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-xs">
+                        <span className="font-semibold text-slate-600 dark:text-zinc-300">Inner Radius Ratio</span>
+                        <span className="font-mono-tabular text-slate-500 dark:text-zinc-400">
+                          {Math.round((selectedNode.innerRadius || 0.45) * 100)}%
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0.2}
+                        max={0.85}
+                        step={0.05}
+                        value={selectedNode.innerRadius || 0.45}
+                        onChange={(e) => {
+                          const ratio = parseFloat(e.target.value);
+                          onUpdateNode(selectedNode.id, { innerRadius: ratio, anchors: undefined }, true);
+                        }}
+                        className="w-full accent-[#EB631B]"
+                      />
+                    </div>
+                  </section>
+                )}
+
+                {/* POLYGON-ONLY GEOMETRY (3–24 real vertices) */}
+                {selectedNode.type === 'polygon' && (
+                  <section className="space-y-1.5">
+                    <div className="flex justify-between text-xs">
+                      <span className="font-semibold text-slate-600 dark:text-zinc-300">Polygon Sides</span>
+                      <span className="font-mono-tabular text-slate-500 dark:text-zinc-400">
+                        {selectedNode.sides || 6} pts
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={3}
+                      max={24}
+                      step={1}
+                      value={selectedNode.sides || 6}
+                      onChange={(e) => {
+                        const sides = parseInt(e.target.value, 10);
+                        const nextAnchors = buildRegularPolygonAnchors(
+                          selectedNode.width,
+                          selectedNode.height,
+                          sides
+                        );
+                        onUpdateNode(
+                          selectedNode.id,
+                          { sides, anchors: nextAnchors, anchorsModified: false },
+                          true
+                        );
+                      }}
+                      className="w-full accent-[#EB631B]"
+                    />
+                  </section>
+                )}
+
+                {/* IMAGE SOURCE CONTROLS */}
+                {selectedNode.type === 'image' && (
+                  <section className="space-y-2 pt-1 border-t border-slate-200 dark:border-white/10">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-semibold text-slate-500 dark:text-zinc-400">Image Asset</span>
+                      <label className="min-h-[34px] px-2.5 rounded-lg bg-slate-100 dark:bg-white/10 text-xs font-semibold text-[#13151A] dark:text-[#F4EFE6] flex items-center gap-1 cursor-pointer">
+                        <Upload size={13} /> Replace
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (!file) return;
+                            const reader = new FileReader();
+                            reader.onload = () => {
+                              onUpdateNode(selectedNode.id, { imageUrl: String(reader.result || '') }, true);
+                              onAnnounce('Updated image asset');
+                            };
+                            reader.readAsDataURL(file);
+                          }}
+                        />
+                      </label>
+                    </div>
+                    <input
+                      type="url"
+                      placeholder="https://... or data:image/..."
+                      value={selectedNode.imageUrl || ''}
+                      onChange={(e) => onUpdateNode(selectedNode.id, { imageUrl: e.target.value }, true)}
+                      className="w-full min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#0D0D0F] px-3 text-xs text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
+                    />
+                  </section>
+                )}
+
+                {/* RECT / CARD / IMAGE CORNER RADIUS */}
+                {(selectedNode.type === 'rect' || selectedNode.type === 'card' || selectedNode.type === 'image') && (
+                  <section className="space-y-1">
+                    <div className="flex justify-between text-xs">
+                      <span className="font-semibold text-slate-600 dark:text-zinc-300">Corner Radius</span>
+                      <span className="font-mono-tabular text-slate-500 dark:text-zinc-400">
+                        {selectedNode.cornerRadius ?? 0}px
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={48}
+                      step={1}
+                      value={selectedNode.cornerRadius ?? 0}
+                      onChange={(e) =>
+                        onUpdateNode(selectedNode.id, { cornerRadius: parseInt(e.target.value, 10) }, true)
+                      }
+                      className="w-full accent-[#EB631B]"
+                    />
+                  </section>
+                )}
+
+                {/* COLOR PICKER + SWATCHES (Fill/Surface for shapes & cards, Ink for text, Stroke for lines) */}
+                {selectedNode.type !== 'image' && (
+                <section className="space-y-2.5 pt-1 border-t border-slate-200 dark:border-white/10">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xs font-semibold text-slate-500 dark:text-zinc-400">
+                      {selectedNode.type === 'line'
+                        ? 'Stroke Color'
+                        : selectedNode.type === 'card'
+                        ? 'Surface Color'
+                        : 'Fill Color'}
+                    </h3>
+                    {selectedNode.type !== 'line' && selectedNode.type !== 'text' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (typeof selectedNode.fill === 'string') {
+                            onUpdateNode(
+                              selectedNode.id,
+                              {
+                                fill: {
+                                  type: 'linear',
+                                  angle: 135,
+                                  stops: [
+                                    { offset: 0, color: selectedNode.fill },
+                                    { offset: 1, color: '#2563EB' },
+                                  ],
+                                },
+                              },
+                              true
+                            );
+                          } else {
+                            onUpdateNode(
+                              selectedNode.id,
+                              { fill: selectedNode.fill.stops[0].color },
+                              true
+                            );
+                          }
+                        }}
+                        className="min-h-[34px] px-2.5 rounded-lg bg-slate-100 dark:bg-white/10 text-xs font-semibold text-[#13151A] dark:text-[#F4EFE6] focus-ring"
+                      >
+                        {typeof selectedNode.fill === 'string' ? 'Make Gradient' : 'Solid Fill'}
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Native Color Picker + Swatches */}
+                  {(() => {
+                    const activeHex =
+                      selectedNode.type === 'line'
+                        ? selectedNode.stroke === 'transparent'
+                          ? '#EB631B'
+                          : selectedNode.stroke
+                        : selectedNode.type === 'text' && selectedNode.textColor
+                        ? selectedNode.textColor
+                        : typeof selectedNode.fill === 'string'
+                        ? selectedNode.fill
+                        : selectedNode.fill.stops[0].color;
+                    const applyPrimaryHex = (hex: string) => {
+                      if (selectedNode.type === 'line') {
+                        onUpdateNode(selectedNode.id, { stroke: hex }, true);
+                      } else if (selectedNode.type === 'text') {
+                        onUpdateNode(selectedNode.id, { fill: hex, textColor: hex }, true);
+                      } else if (typeof selectedNode.fill === 'string') {
+                        onUpdateNode(selectedNode.id, { fill: hex }, true);
+                      } else {
+                        onUpdateNode(
+                          selectedNode.id,
+                          {
+                            fill: {
+                              ...selectedNode.fill,
+                              stops: [{ offset: 0, color: hex }, selectedNode.fill.stops[1]],
+                            },
+                          },
+                          true
+                        );
+                      }
+                    };
+                    return (
+                      <div className="space-y-2">
+                        <div className="flex items-center gap-2">
+                          <label className="relative w-10 h-10 rounded-xl border border-slate-300 dark:border-white/15 overflow-hidden shrink-0 cursor-pointer">
+                            <input
+                              type="color"
+                              aria-label="Pick custom color"
+                              value={activeHex.startsWith('#') && activeHex.length === 7 ? activeHex : '#EB631B'}
+                              onChange={(e) => applyPrimaryHex(e.target.value)}
+                              className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                            />
+                            <span
+                              className="block w-full h-full"
+                              style={{ backgroundColor: activeHex }}
+                            />
+                          </label>
+                          <input
+                            type="text"
+                            aria-label="Hex color value"
+                            value={activeHex}
+                            onChange={(e) => applyPrimaryHex(e.target.value)}
+                            className="flex-1 min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#0D0D0F] px-3 text-xs font-mono-tabular uppercase text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
+                          />
+                        </div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          {SWATCHES.map((hex) => (
+                            <button
+                              key={hex}
+                              type="button"
+                              aria-label={`Set color ${hex}`}
+                              onClick={() => applyPrimaryHex(hex)}
+                              className="w-9 h-9 rounded-xl border border-slate-300 dark:border-white/15 focus-ring"
+                              style={{ backgroundColor: hex }}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })()}
+
+                  {/* Separate Ink / Text Color Picker for Cards */}
+                  {selectedNode.type === 'card' && (
+                    <div className="pt-2 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold text-slate-500 dark:text-zinc-400">Text Ink Color</span>
+                        {selectedNode.textColor && (
+                          <button
+                            type="button"
+                            onClick={() => onUpdateNode(selectedNode.id, { textColor: undefined }, true)}
+                            className="text-[11px] font-mono-tabular text-[#EB631B] hover:underline"
+                          >
+                            Reset Auto
+                          </button>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <label className="relative w-9 h-9 rounded-xl border border-slate-300 dark:border-white/15 overflow-hidden shrink-0 cursor-pointer">
+                          <input
+                            type="color"
+                            aria-label="Pick card ink color"
+                            value={selectedNode.textColor || '#FFFFFF'}
+                            onChange={(e) => onUpdateNode(selectedNode.id, { textColor: e.target.value }, true)}
+                            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                          />
+                          <span
+                            className="block w-full h-full"
+                            style={{ backgroundColor: selectedNode.textColor || '#FFFFFF' }}
+                          />
+                        </label>
+                        {['#111214', '#F4F4F5', '#FFFFFF', '#EB631B', '#F59E0B'].map((ink) => (
+                          <button
+                            key={ink}
+                            type="button"
+                            aria-label={`Set ink ${ink}`}
+                            onClick={() => onUpdateNode(selectedNode.id, { textColor: ink }, true)}
+                            className="w-9 h-9 rounded-xl border border-slate-300 dark:border-white/15 focus-ring"
+                            style={{ backgroundColor: ink }}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </section>
+                )}
+
+                {/* STROKE COLOR & WEIGHT (available for shapes, cards, lines, paths, blobs, and text) */}
+                <section className="space-y-2 pt-1 border-t border-slate-200 dark:border-white/10">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-slate-600 dark:text-zinc-300">Stroke Weight</span>
+                    <div className="flex items-center gap-2">
+                      {selectedNode.type !== 'line' && (
+                        <label className="relative w-7 h-7 rounded-lg border border-slate-300 dark:border-white/15 overflow-hidden cursor-pointer">
+                          <input
+                            type="color"
+                            aria-label="Pick stroke color"
+                            value={
+                              selectedNode.stroke && selectedNode.stroke !== 'transparent'
+                                ? selectedNode.stroke
+                                : '#EB631B'
+                            }
+                            onChange={(e) =>
+                              onUpdateNode(
+                                selectedNode.id,
+                                {
+                                  stroke: e.target.value,
+                                  strokeWidth: Math.max(1, selectedNode.strokeWidth || 2),
+                                },
+                                true
+                              )
+                            }
+                            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                          />
+                          <span
+                            className="block w-full h-full"
+                            style={{
+                              backgroundColor:
+                                selectedNode.stroke && selectedNode.stroke !== 'transparent'
+                                  ? selectedNode.stroke
+                                  : '#3F3F46',
+                            }}
+                          />
+                        </label>
+                      )}
+                      <span className="font-mono-tabular text-slate-500 dark:text-zinc-400">
+                        {selectedNode.strokeWidth}px
+                      </span>
+                    </div>
+                  </div>
+                  <input
+                    type="range"
+                    min={selectedNode.type === 'line' ? 1 : 0}
+                    max={16}
+                    step={1}
+                    value={selectedNode.strokeWidth}
+                    onChange={(e) => {
+                      const w = parseInt(e.target.value, 10);
+                      const patch: Partial<SceneNode> = { strokeWidth: w };
+                      if (w > 0 && selectedNode.stroke === 'transparent') {
+                        patch.stroke = '#EB631B';
+                      }
+                      onUpdateNode(selectedNode.id, patch, true);
+                    }}
+                    className="w-full accent-[#EB631B]"
+                  />
+                </section>
+
+                {/* TRANSFORM (only for geometric shapes, paths & blobs — omitted for cards/text clutter) */}
+                {(selectedNode.type === 'rect' ||
+                  selectedNode.type === 'polygon' ||
+                  selectedNode.type === 'star' ||
+                  selectedNode.type === 'line' ||
+                  selectedNode.type === 'path' ||
+                  selectedNode.type === 'blob') && (
+                  <section className="space-y-2">
+                    <h3 className="text-xs font-semibold text-slate-500 dark:text-zinc-400">Transform</h3>
+                    <div className="grid grid-cols-4 gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdateNode(selectedNode.id, { rotation: (selectedNode.rotation + 15) % 360 }, true)
+                        }
+                        className="min-h-[44px] rounded-xl border border-slate-200 dark:border-white/10 dark:text-[#F4EFE6] dark:hover:bg-white/5 text-xs font-medium flex items-center justify-center gap-1 focus-ring"
+                      >
+                        <RotateCw size={14} /> +15°
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdateNode(selectedNode.id, { scaleX: (selectedNode.scaleX || 1) * -1 }, true)
+                        }
+                        className="min-h-[44px] rounded-xl border border-slate-200 dark:border-white/10 dark:text-[#F4EFE6] dark:hover:bg-white/5 text-xs font-medium flex items-center justify-center gap-1 focus-ring"
+                      >
+                        <FlipHorizontal size={14} /> Flip X
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdateNode(selectedNode.id, { scaleY: (selectedNode.scaleY || 1) * -1 }, true)
+                        }
+                        className="min-h-[44px] rounded-xl border border-slate-200 dark:border-white/10 dark:text-[#F4EFE6] dark:hover:bg-white/5 text-xs font-medium flex items-center justify-center gap-1 focus-ring"
+                      >
+                        <FlipVertical size={14} /> Flip Y
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdateNode(selectedNode.id, { rotation: 0, scaleX: 1, scaleY: 1 }, true)
+                        }
+                        className="min-h-[44px] rounded-xl border border-slate-200 dark:border-white/10 dark:text-[#F4EFE6] dark:hover:bg-white/5 text-xs font-medium focus-ring"
+                      >
+                        Reset
+                      </button>
+                    </div>
+                  </section>
+                )}
+
+                {/* MOTION EFFECT ATOMS (only for blobs, paths & shapes) */}
+                {(selectedNode.type === 'blob' ||
+                  selectedNode.type === 'path' ||
+                  selectedNode.type === 'ellipse' ||
+                  selectedNode.type === 'star') && (
+                  <section className="space-y-2">
+                    <h3 className="text-xs font-semibold text-slate-500 dark:text-zinc-400">
+                      Liquid &amp; Thermal FX
+                    </h3>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {MOTION_ATOMS.map((atom) => {
+                        const active = selectedNode.effects.includes(atom.id);
+                        return (
+                          <button
+                            key={atom.id}
+                            type="button"
+                            onClick={() => toggleAtomOnSelected(atom.id)}
+                            className={`min-h-[42px] px-2 rounded-xl border text-[11px] font-semibold focus-ring ${
+                              active
+                                ? 'border-[#EB631B] bg-orange-500/15 text-[#EB631B]'
+                                : 'border-slate-200 dark:border-white/10 text-slate-600 dark:text-zinc-300'
+                            }`}
+                          >
+                            {atom.name.split(' ')[0]}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </section>
+                )}
+
+                {/* OPACITY (universal, plus Blend Mode for non-text) */}
+                <section className="space-y-3">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-slate-600 dark:text-zinc-300">Opacity</span>
+                    <span className="font-mono-tabular text-slate-500 dark:text-zinc-400">
+                      {Math.round(selectedNode.opacity * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0.05}
+                    max={1}
+                    step={0.05}
+                    value={selectedNode.opacity}
+                    onChange={(e) =>
+                      onUpdateNode(selectedNode.id, { opacity: parseFloat(e.target.value) }, true)
+                    }
+                    className="w-full accent-[#EB631B]"
+                  />
+
+                  {selectedNode.type !== 'text' && selectedNode.type !== 'card' && (
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-semibold text-slate-600 dark:text-zinc-300">Blend Mode</span>
+                      <select
+                        value={selectedNode.blendMode}
+                        onChange={(e) =>
+                          onUpdateNode(
+                            selectedNode.id,
+                            { blendMode: e.target.value as BlendMode },
+                            true
+                          )
+                        }
+                        className="min-h-[40px] rounded-xl border border-slate-200 dark:border-white/10 px-2.5 text-xs bg-white dark:bg-[#222226] text-[#13151A] dark:text-[#F4EFE6] focus-ring"
+                      >
+                        {(
+                          ['normal', 'multiply', 'screen', 'overlay', 'darken', 'lighten', 'difference'] as BlendMode[]
+                        ).map((bm) => (
+                          <option key={bm} value={bm}>
+                            {bm}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+                </section>
+              </div>
+            )}
+          </>
+        )}
+
+        {/* ================= SHAPES ASSET TAB (UNIFIED PATH PRIMITIVES) ================= */}
+        {activeTab === 'shapes' && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-semibold font-mono-tabular uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                Unified Vector Shapes
+              </h3>
+              <span className="text-[10px] font-mono-tabular text-[#EB631B]">REAL PATH NODES</span>
+            </div>
+
+            {/* Polygon Sides Pre-Selector */}
+            <div className="p-3 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-white/5 space-y-1.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-slate-600 dark:text-zinc-300">Polygon Default Sides</span>
+                <span className="font-mono-tabular text-[#EB631B] font-bold">{polygonCreateSides} pts</span>
+              </div>
+              <input
+                type="range"
+                min={3}
+                max={24}
+                step={1}
+                value={polygonCreateSides}
+                onChange={(e) => setPolygonCreateSides(parseInt(e.target.value, 10))}
+                className="w-full accent-[#EB631B]"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              {(
+                [
+                  { id: 'rect', label: 'Rectangle', meta: '4-pt path', icon: Square },
+                  { id: 'polygon', label: 'Polygon', meta: `${polygonCreateSides}-pt · scrub 3–24`, icon: Hexagon },
+                  { id: 'ellipse', label: 'Ellipse', meta: '4-pt cubic', icon: Circle },
+                  { id: 'star', label: 'Star', meta: '10-pt star', icon: Star },
+                  { id: 'line', label: 'Line', meta: '2-pt stroke', icon: Minus },
+                  { id: 'blob', label: 'Organic Blob', meta: 'Goo path', icon: Waves },
+                ] as const
+              ).map((item) => {
+                const Icon = item.icon;
+                const isActive = activeTool === item.id;
+                const dropShapeAtCenter = () => {
+                  const w = item.id === 'line' ? 160 : 112;
+                  const h = item.id === 'line' ? 4 : 112;
+                  const raw: SceneNode = {
+                    id: uid(item.id),
+                    name: item.label,
+                    type: item.id,
+                    x: Math.round(artboard.width / 2 - w / 2),
+                    y: Math.round(artboard.height / 2 - h / 2),
+                    width: w,
+                    height: h,
+                    rotation: 0,
+                    scaleX: 1,
+                    scaleY: 1,
+                    fill: item.id === 'line' ? 'transparent' : activeColor,
+                    stroke: item.id === 'line' ? activeColor : 'transparent',
+                    strokeWidth: item.id === 'line' ? 3 : 0,
+                    opacity: 1,
+                    blendMode: 'normal',
+                    visible: true,
+                    locked: false,
+                    cornerRadius: item.id === 'rect' ? 8 : 0,
+                    sides: item.id === 'polygon' ? polygonCreateSides : 6,
+                    pointsCount: 5,
+                    innerRadius: 0.45,
+                    closed: item.id !== 'line',
+                    effects: item.id === 'blob' ? ['metaball-goo'] : [],
+                    keyframes: {},
+                    staggerMs: 0,
+                  };
+                  const created: SceneNode = {
+                    ...raw,
+                    anchors: nodeToAnchors(raw).anchors,
+                  };
+                  onCommitNodes([...nodes, created], `Added ${item.label} to board`);
+                  onSelectIds([created.id]);
+                  onSelectTool('select');
+                  if (window.innerWidth < 768) onChangeTab(null);
+                };
+                return (
+                  <div
+                    key={item.id}
+                    className={`p-2.5 rounded-xl border flex flex-col gap-2 transition-colors ${
+                      isActive
+                        ? 'border-[#EB631B] bg-orange-500/10'
+                        : 'border-slate-200 dark:border-white/10 bg-white/60 dark:bg-white/5'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2">
+                      <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-white/10 flex items-center justify-center shrink-0">
+                        <Icon size={16} />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold truncate">{item.label}</div>
+                        <div className="text-[10px] font-mono-tabular text-slate-500 dark:text-zinc-400">
+                          {item.meta}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={dropShapeAtCenter}
+                        className="min-h-[36px] rounded-lg bg-[#EB631B] text-[#13151A] text-[11px] font-bold focus-ring"
+                      >
+                        Drop
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSelectTool(item.id);
+                          onChangeTab(null);
+                          onAnnounce(`Drag on board to draw ${item.label}`);
+                        }}
+                        className="min-h-[36px] rounded-lg border border-slate-200 dark:border-white/15 text-[11px] font-semibold focus-ring"
+                      >
+                        Draw
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                onSelectTool('pen');
+                onChangeTab(null);
+                onAnnounce('Pen tool active — tap points on canvas');
+              }}
+              className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-white/15 text-xs font-semibold flex items-center justify-center gap-2 hover:bg-slate-50 dark:hover:bg-white/5 focus-ring"
+            >
+              <PenTool size={15} /> Start Freehand Pen Path
+            </button>
+
+            <p className="text-[11px] text-slate-500 dark:text-zinc-400 leading-relaxed">
+              Every shape stores real path vertices underneath. Double-tap <strong className="text-[#13151A] dark:text-[#F4EFE6]">Select</strong> on the right wheel to switch to Direct Select and pull any vertex or handle.
+            </p>
+          </div>
+        )}
+
+        {/* ================= IMAGES ASSET TAB ================= */}
+        {activeTab === 'images' && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-semibold font-mono-tabular uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                Images &amp; Media
+              </h3>
+              <span className="text-[10px] font-mono-tabular text-[#EB631B]">UPLOAD · URL · PLACARDS</span>
+            </div>
+
+            {/* Upload Local Image */}
+            <label className="w-full min-h-[52px] rounded-xl border-2 border-dashed border-slate-300 dark:border-white/20 hover:border-[#EB631B] px-4 py-3 flex items-center justify-center gap-2 text-xs font-semibold cursor-pointer transition-colors">
+              <Upload size={16} className="text-[#EB631B]" />
+              <span>Upload PNG, JPG, WebP, or SVG</span>
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  const reader = new FileReader();
+                  reader.onload = () => {
+                    const dataUrl = String(reader.result || '');
+                    const img = new Image();
+                    img.onload = () => {
+                      const ratio = img.width / Math.max(1, img.height);
+                      const w = Math.min(260, artboard.width - 48);
+                      const h = Math.max(64, Math.round(w / Math.max(0.25, ratio)));
+                      const imgNode: SceneNode = {
+                        id: uid('img'),
+                        name: file.name.replace(/\.[^.]+$/, '') || 'Image',
+                        type: 'image',
+                        x: Math.round(artboard.width / 2 - w / 2),
+                        y: Math.round(artboard.height / 2 - h / 2),
+                        width: w,
+                        height: h,
+                        rotation: 0,
+                        scaleX: 1,
+                        scaleY: 1,
+                        fill: '#18181B',
+                        stroke: 'transparent',
+                        strokeWidth: 0,
+                        opacity: 1,
+                        blendMode: 'normal',
+                        visible: true,
+                        locked: false,
+                        cornerRadius: 12,
+                        imageUrl: dataUrl,
+                        effects: [],
+                        keyframes: {},
+                        staggerMs: 0,
+                      };
+                      onCommitNodes([...nodes, imgNode], `Added image: ${imgNode.name}`);
+                      onSelectIds([imgNode.id]);
+                      if (window.innerWidth < 768) onChangeTab(null);
+                    };
+                    img.src = dataUrl;
+                  };
+                  reader.readAsDataURL(file);
+                }}
+              />
+            </label>
+
+            {/* Paste Image URL */}
+            <div className="space-y-2">
+              <label className="text-xs font-semibold text-slate-500 dark:text-zinc-400">Insert Image from URL</label>
+              <div className="flex gap-1.5">
+                <input
+                  type="url"
+                  placeholder="https://images.unsplash.com/..."
+                  value={imageUrlInput}
+                  onChange={(e) => setImageUrlInput(e.target.value)}
+                  className="flex-1 min-h-[42px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#0D0D0F] px-3 text-xs text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
+                />
+                <button
+                  type="button"
+                  disabled={!imageUrlInput.trim()}
+                  onClick={() => {
+                    const url = imageUrlInput.trim();
+                    if (!url) return;
+                    const imgNode: SceneNode = {
+                      id: uid('img'),
+                      name: 'Linked Image',
+                      type: 'image',
+                      x: Math.round(artboard.width / 2 - 120),
+                      y: Math.round(artboard.height / 2 - 80),
+                      width: 240,
+                      height: 160,
+                      rotation: 0,
+                      scaleX: 1,
+                      scaleY: 1,
+                      fill: '#18181B',
+                      stroke: 'transparent',
+                      strokeWidth: 0,
+                      opacity: 1,
+                      blendMode: 'normal',
+                      visible: true,
+                      locked: false,
+                      cornerRadius: 12,
+                      imageUrl: url,
+                      effects: [],
+                      keyframes: {},
+                      staggerMs: 0,
+                    };
+                    onCommitNodes([...nodes, imgNode], 'Added image from URL');
+                    onSelectIds([imgNode.id]);
+                    setImageUrlInput('');
+                    if (window.innerWidth < 768) onChangeTab(null);
+                  }}
+                  className="min-h-[42px] px-3.5 rounded-xl bg-[#EB631B] text-[#13151A] text-xs font-bold disabled:opacity-40 focus-ring shrink-0"
+                >
+                  Insert
+                </button>
+              </div>
+            </div>
+
+            {/* Starter Procedural Graphic Plates */}
+            <section className="space-y-2 pt-1 border-t border-slate-200 dark:border-white/10">
+              <h4 className="text-xs font-semibold text-slate-500 dark:text-zinc-400">Starter Graphic Plates</h4>
+              <div className="grid grid-cols-3 gap-2">
+                {[
+                  {
+                    title: 'Thermal Bloom',
+                    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200"><defs><radialGradient id="g" cx="50%" cy="50%" r="55%"><stop offset="0%" stop-color="#FA451C"/><stop offset="45%" stop-color="#FAD147"/><stop offset="75%" stop-color="#59B8EB"/><stop offset="100%" stop-color="#13151A"/></radialGradient></defs><rect width="320" height="200" fill="url(#g)"/><circle cx="160" cy="100" r="46" fill="none" stroke="#fff" stroke-opacity="0.35" stroke-width="2"/></svg>`,
+                  },
+                  {
+                    title: 'Grid Blueprint',
+                    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200"><rect width="320" height="200" fill="#0F172A"/><path d="M0 40H320M0 80H320M0 120H320M0 160H320M40 0V200M80 0V200M120 0V200M160 0V200M200 0V200M240 0V200M280 0V200" stroke="#38BDF8" stroke-opacity="0.22"/><circle cx="160" cy="100" r="48" stroke="#EB631B" stroke-width="3" fill="none"/></svg>`,
+                  },
+                  {
+                    title: 'Studio Mono',
+                    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200"><rect width="320" height="200" fill="#18181B"/><rect x="36" y="34" width="248" height="132" rx="18" fill="#27272A" stroke="#F4EFE6" stroke-opacity="0.25"/><circle cx="96" cy="100" r="28" fill="#EB631B"/><rect x="144" y="82" width="108" height="12" rx="6" fill="#F4EFE6"/><rect x="144" y="106" width="76" height="10" rx="5" fill="#71717A"/></svg>`,
+                  },
+                ].map((plate) => {
+                  const dataUri = `data:image/svg+xml;utf8,${encodeURIComponent(plate.svg)}`;
+                  return (
+                    <button
+                      key={plate.title}
+                      type="button"
+                      onClick={() => {
+                        const imgNode: SceneNode = {
+                          id: uid('img'),
+                          name: plate.title,
+                          type: 'image',
+                          x: Math.round(artboard.width / 2 - 120),
+                          y: Math.round(artboard.height / 2 - 75),
+                          width: 240,
+                          height: 150,
+                          rotation: 0,
+                          scaleX: 1,
+                          scaleY: 1,
+                          fill: '#18181B',
+                          stroke: 'transparent',
+                          strokeWidth: 0,
+                          opacity: 1,
+                          blendMode: 'normal',
+                          visible: true,
+                          locked: false,
+                          cornerRadius: 12,
+                          imageUrl: dataUri,
+                          effects: [],
+                          keyframes: {},
+                          staggerMs: 0,
+                        };
+                        onCommitNodes([...nodes, imgNode], `Added ${plate.title}`);
+                        onSelectIds([imgNode.id]);
+                        if (window.innerWidth < 768) onChangeTab(null);
+                      }}
+                      className="rounded-xl border border-slate-200 dark:border-white/10 overflow-hidden bg-slate-900 flex flex-col text-left hover:border-[#EB631B] transition-colors focus-ring"
+                    >
+                      <img src={dataUri} alt={plate.title} className="w-full h-14 object-cover" />
+                      <span className="px-2 py-1.5 text-[10px] font-semibold text-zinc-200 truncate w-full">
+                        {plate.title}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* ================= LAYERS TAB ================= */}
+        {activeTab === 'layers' && (
+          <div className="space-y-4">
+            <section className="space-y-2">
+              <h3 className="text-xs font-semibold text-slate-500 dark:text-zinc-400">Artboard Frame</h3>
+              <div className="grid grid-cols-3 gap-2">
+                {ARTBOARD_PRESETS.map((ab) => (
+                  <button
+                    key={ab.id}
+                    type="button"
+                    onClick={() => onChangeArtboard(ab)}
+                    className={`min-h-[44px] px-2 rounded-xl border text-xs font-medium focus-ring ${
+                      artboard.id === ab.id
+                        ? 'border-[#EB631B] bg-[#EB631B] text-[#13151A] font-semibold'
+                        : 'border-slate-200 dark:border-white/10 text-slate-700 dark:text-zinc-300'
+                    }`}
+                  >
+                    {ab.name.split(' ')[0]}
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            <section className="space-y-2">
+              <h3 className="text-xs font-semibold text-slate-500 dark:text-zinc-400">Scene Stack ({nodes.length})</h3>
+              <div className="space-y-1.5">
+                {[...nodes].reverse().map((node, revIdx) => {
+                  const actualIdx = nodes.length - 1 - revIdx;
+                  const isSel = selectedIds.includes(node.id);
+                  return (
+                    <div
+                      key={node.id}
+                      className={`min-h-[52px] px-3 py-1.5 rounded-xl border flex items-center justify-between gap-2 ${
+                        isSel
+                          ? 'border-[#EB631B] bg-orange-500/10'
+                          : 'border-slate-200 dark:border-white/10 bg-white dark:bg-white/5'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onSelectIds([node.id])}
+                        className="flex-1 text-left min-w-0 py-1 focus-ring rounded"
+                      >
+                        <div className="text-xs font-semibold text-[#13151A] dark:text-[#F4EFE6] truncate">
+                          {node.name}
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-zinc-400 font-mono-tabular">
+                          {node.type} · {Math.round(node.opacity * 100)}% · {node.blendMode}
+                        </div>
+                      </button>
+
+                      <div className="flex items-center gap-0.5 shrink-0">
+                        <button
+                          type="button"
+                          aria-label="Move layer up"
+                          disabled={actualIdx >= nodes.length - 1}
+                          onClick={() => {
+                            const copy = [...nodes];
+                            const [item] = copy.splice(actualIdx, 1);
+                            copy.splice(actualIdx + 1, 0, item);
+                            onCommitNodes(copy, 'Reordered layers');
+                          }}
+                          className="min-w-[40px] min-h-[40px] rounded-lg flex items-center justify-center text-slate-600 dark:text-zinc-300 disabled:opacity-25 focus-ring"
+                        >
+                          <ArrowUp size={15} />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Move layer down"
+                          disabled={actualIdx <= 0}
+                          onClick={() => {
+                            const copy = [...nodes];
+                            const [item] = copy.splice(actualIdx, 1);
+                            copy.splice(actualIdx - 1, 0, item);
+                            onCommitNodes(copy, 'Reordered layers');
+                          }}
+                          className="min-w-[40px] min-h-[40px] rounded-lg flex items-center justify-center text-slate-600 dark:text-zinc-300 disabled:opacity-25 focus-ring"
+                        >
+                          <ArrowDown size={15} />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={node.visible ? 'Hide layer' : 'Show layer'}
+                          onClick={() => onUpdateNode(node.id, { visible: !node.visible }, true)}
+                          className="min-w-[40px] min-h-[40px] rounded-lg flex items-center justify-center text-slate-600 dark:text-zinc-300 focus-ring"
+                        >
+                          {node.visible ? <Eye size={15} /> : <EyeOff size={15} />}
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={node.locked ? 'Unlock layer' : 'Lock layer'}
+                          onClick={() => onUpdateNode(node.id, { locked: !node.locked }, true)}
+                          className="min-w-[40px] min-h-[40px] rounded-lg flex items-center justify-center text-slate-600 dark:text-zinc-300 focus-ring"
+                        >
+                          {node.locked ? <Lock size={15} /> : <Unlock size={15} />}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* ================= MOTION ENGINE TAB ================= */}
+        {activeTab === 'motion' && (
+          <div className="space-y-4">
+            {/* Transport & Scrubbable Playhead with Beat Grid */}
+            <section className="p-3 rounded-2xl bg-[#13151A] text-white space-y-3">
+              <div className="flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => onMotionChange({ isPlaying: !motion.isPlaying })}
+                  className="min-h-[44px] px-4 rounded-xl bg-[#FF4D1A] text-white text-xs font-semibold flex items-center gap-1.5 focus-ring"
+                >
+                  {motion.isPlaying ? <Pause size={15} /> : <Play size={15} />}
+                  {motion.isPlaying ? 'Pause' : 'Play'}
+                </button>
+                <span className="font-mono-tabular text-xs text-slate-300">
+                  {(motion.currentTimeMs / 1000).toFixed(2)}s / {(motion.durationMs / 1000).toFixed(2)}s
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onMotionChange({ cutOnMotion: !motion.cutOnMotion })}
+                  className={`min-h-[40px] px-2.5 rounded-lg text-xs font-medium focus-ring ${
+                    motion.cutOnMotion ? 'bg-blue-600 text-white' : 'bg-white/10 text-slate-300'
+                  }`}
+                >
+                  Cut-on-Motion
+                </button>
+              </div>
+
+              {/* Beat Grid + Playhead Scrubber */}
+              <div className="relative pt-2">
+                <div className="flex justify-between px-1 mb-1">
+                  {beatTimes.map((bt) => (
+                    <button
+                      key={bt}
+                      type="button"
+                      aria-label={`Jump to beat ${bt}ms`}
+                      onClick={() => onMotionChange({ currentTimeMs: bt })}
+                      className="w-2 h-3 rounded-full bg-white/25 hover:bg-[#FF8A00]"
+                    />
+                  ))}
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={motion.durationMs}
+                  step={motion.beatSnap ? Math.round(60000 / motion.bpm) : 20}
+                  value={motion.currentTimeMs}
+                  onChange={(e) =>
+                    onMotionChange({
+                      isPlaying: false,
+                      currentTimeMs: parseFloat(e.target.value),
+                    })
+                  }
+                  aria-label="Timeline playhead"
+                  className="w-full accent-[#FF4D1A]"
+                />
+              </div>
+
+              <div className="flex items-center justify-between text-xs text-slate-300">
+                <span>Beat Grid: {motion.bpm} BPM</span>
+                <button
+                  type="button"
+                  onClick={() => onMotionChange({ beatSnap: !motion.beatSnap })}
+                  className="px-2.5 py-1 rounded-lg bg-white/10 text-xs font-medium"
+                >
+                  Beat Snap: {motion.beatSnap ? 'On' : 'Off'}
+                </button>
+              </div>
+            </section>
+
+            {/* Easing Library & Stagger */}
+            <section className="space-y-2">
+              <h3 className="text-xs font-semibold text-slate-500 dark:text-zinc-400">Non-Linear Easing &amp; Stagger</h3>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(['spring', 'expo-out', 'quint-out', 'overshoot', 'elastic'] as EasingType[]).map(
+                  (ez) => (
+                    <button
+                      key={ez}
+                      type="button"
+                      onClick={() => setSelectedEasing(ez)}
+                      className={`min-h-[40px] rounded-xl border text-xs font-medium capitalize focus-ring ${
+                        selectedEasing === ez
+                          ? 'border-[#EB631B] bg-[#EB631B] text-[#13151A] font-semibold'
+                          : 'border-slate-200 dark:border-white/10 text-slate-700 dark:text-zinc-300'
+                      }`}
+                    >
+                      {ez}
+                    </button>
+                  )
+                )}
+              </div>
+              {selectedNode && (
+                <div className="flex items-center justify-between pt-1">
+                  <span className="text-xs text-slate-600 dark:text-zinc-400 font-medium">Stagger Preset</span>
+                  <div className="flex gap-1.5">
+                    {[0, 30, 50, 80].map((ms) => (
+                      <button
+                        key={ms}
+                        type="button"
+                        onClick={() => onUpdateNode(selectedNode.id, { staggerMs: ms }, true)}
+                        className={`min-h-[36px] px-2.5 rounded-lg text-xs font-mono-tabular border focus-ring ${
+                          selectedNode.staggerMs === ms
+                            ? 'bg-[#EB631B] text-[#13151A] border-[#EB631B] font-semibold'
+                            : 'border-slate-200 dark:border-white/10 text-slate-600 dark:text-zinc-400'
+                        }`}
+                      >
+                        {ms}ms
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </section>
+
+            {/* Keyframing & Presets */}
+            {selectedNode ? (
+              <section className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-semibold text-slate-500 dark:text-zinc-400">
+                    Keyframes · {selectedNode.name}
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const updated = applySpringBreathingPreset(selectedNode, selectedEasing);
+                      onCommitNodes(
+                        nodes.map((n) => (n.id === selectedNode.id ? updated : n)),
+                        'Applied Spring Breathing'
+                      );
+                      onMotionChange({ isPlaying: true });
+                      onAnnounce('Applied spring breathing keyframes');
+                    }}
+                    className="min-h-[38px] px-3 rounded-xl bg-[#EB631B] text-[#13151A] text-xs font-semibold flex items-center gap-1 focus-ring"
+                  >
+                    <Flame size={14} /> Spring Breath
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2">
+                  {(['x', 'y', 'scale', 'rotation', 'opacity', 'morph'] as KeyframeProperty[]).map(
+                    (prop) => {
+                      const count = selectedNode.keyframes[prop]?.length || 0;
+                      return (
+                        <button
+                          key={prop}
+                          type="button"
+                          onClick={() => addKeyframeAtPlayhead(prop)}
+                          className="min-h-[44px] px-2 rounded-xl border border-slate-200 dark:border-white/10 text-xs font-medium flex items-center justify-between focus-ring"
+                        >
+                          <span className="capitalize">{prop}</span>
+                          <span className="font-mono-tabular text-[11px] text-[#EB631B]">
+                            +{count}
+                          </span>
+                        </button>
+                      );
+                    }
+                  )}
+                </div>
+
+                {/* Kinetic Type & Motion Presets */}
+                <div className="space-y-1.5 pt-1">
+                  <h4 className="text-xs font-semibold text-slate-500 dark:text-zinc-400">Kinetic Presets</h4>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(
+                      [
+                        ['split-rise', 'Split Rise'],
+                        ['thermal-pulse', 'Thermal Pulse'],
+                        ['elastic-pop', 'Elastic Pop'],
+                        ['wave-stagger', 'Wave Stagger'],
+                      ] as [KineticPresetId, string][]
+                    ).map(([pid, label]) => (
+                      <button
+                        key={pid}
+                        type="button"
+                        onClick={() => {
+                          const updated = applyKineticPreset(selectedNode, pid);
+                          onCommitNodes(
+                            nodes.map((n) => (n.id === selectedNode.id ? updated : n)),
+                            `Applied ${label}`
+                          );
+                          onMotionChange({ isPlaying: true });
+                          onAnnounce(`Applied ${label} preset`);
+                        }}
+                        className="min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-white/10 text-xs font-medium text-left hover:bg-slate-50 dark:hover:bg-white/5 focus-ring"
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </section>
+            ) : (
+              <div className="py-4 text-center text-xs text-slate-500 dark:text-zinc-400 border border-dashed border-slate-200 dark:border-white/15 rounded-xl">
+                Select an object to add keyframes or apply spring breathing.
+              </div>
+            )}
+
+            {/* GSAP & Lottie Export */}
+            <section className="space-y-2 pt-1">
+              <h3 className="text-xs font-semibold text-slate-500 dark:text-zinc-400">Export Timeline</h3>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const code = exportGsapCode(nodes, motion.durationMs);
+                    setExportOutput({ title: 'GSAP 3 Timeline Code', code, filename: 'timeline.ts' });
+                    onAnnounce('Generated GSAP timeline code');
+                  }}
+                  className="min-h-[48px] px-3 rounded-xl bg-[#EB631B] text-[#13151A] text-xs font-semibold flex items-center justify-center gap-1.5 focus-ring"
+                >
+                  <Code2 size={15} /> Export GSAP
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const code = exportLottieJson(nodes, artboard, motion.durationMs);
+                    setExportOutput({ title: 'Lottie JSON (v5.7)', code, filename: 'animation.json' });
+                    onAnnounce('Generated Lottie JSON');
+                  }}
+                  className="min-h-[48px] px-3 rounded-xl border border-slate-300 dark:border-white/15 text-[#13151A] dark:text-[#F4EFE6] text-xs font-semibold flex items-center justify-center gap-1.5 focus-ring"
+                >
+                  <FileJson size={15} /> Export Lottie
+                </button>
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* ================= KITS & DESIGN TOKENS TAB (LANDINGKIT INDUSTRIAL) ================= */}
+        {activeTab === 'kits' && (
+          <div className="space-y-4">
+            {/* Industrial Color & Token Systems */}
+            <section className="space-y-2">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-semibold font-mono-tabular uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                  Industrial Tokens
+                </h3>
+                <span className="text-[10px] font-mono-tabular px-2 py-0.5 rounded bg-amber-500/15 text-amber-500">
+                  RADIUS {tokens.radius}PX
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {COLOR_SYSTEMS.map((sys) => (
+                  <button
+                    key={sys.name}
+                    type="button"
+                    onClick={() => onApplyTokens(sys)}
+                    className={`min-h-[52px] p-2.5 rounded border text-left flex items-center gap-2.5 focus-ring ${
+                      tokens.name === sys.name
+                        ? 'border-[#F59E0B] bg-amber-500/10'
+                        : 'border-slate-200 dark:border-white/10'
+                    }`}
+                  >
+                    <div className="flex -space-x-1 shrink-0">
+                      <span
+                        className="w-4 h-4 rounded-sm border border-white/30"
+                        style={{ backgroundColor: sys.surface }}
+                      />
+                      <span
+                        className="w-4 h-4 rounded-sm border border-white/30"
+                        style={{ backgroundColor: sys.primary }}
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-[#13151A] dark:text-[#F4EFE6] truncate">
+                        {sys.name}
+                      </div>
+                      <div className="text-[10px] font-mono-tabular text-slate-500 dark:text-zinc-400">
+                        {sys.radius}px corner
+                      </div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+
+              {/* Live Radius Token Slider */}
+              <div className="pt-2 space-y-1">
+                <div className="flex justify-between text-xs">
+                  <span className="font-medium text-slate-600 dark:text-zinc-400">Global Corner Radius</span>
+                  <span className="font-mono-tabular text-slate-500 dark:text-zinc-400">{tokens.radius}px</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={24}
+                  step={2}
+                  value={tokens.radius}
+                  onChange={(e) => onApplyTokens({ ...tokens, radius: parseInt(e.target.value, 10) })}
+                  className="w-full accent-[#F59E0B]"
+                />
+              </div>
+            </section>
+
+            {/* Category Tabs + Industrial Catalogue */}
+            <section className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-semibold font-mono-tabular uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                  LandingKit // Industrial
+                </h3>
+                <span className="text-[10px] font-mono-tabular text-slate-500 dark:text-zinc-500">
+                  ACME PLATFORM SPEC
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                {(
+                  [
+                    ['all', 'All'],
+                    ['hero', 'Hero & Split'],
+                    ['metrics', 'Metrics'],
+                    ['pricing', 'Pricing'],
+                    ['controls', 'Controls'],
+                    ['shapes', 'Marks'],
+                  ] as ['all' | KitCategory, string][]
+                ).map(([catId, label]) => (
+                  <button
+                    key={catId}
+                    type="button"
+                    onClick={() => setKitFilter(catId)}
+                    className={`min-h-[36px] px-2.5 rounded text-[11px] font-mono-tabular font-semibold whitespace-nowrap border transition-colors focus-ring ${
+                      kitFilter === catId
+                        ? 'bg-[#F59E0B] text-[#111214] border-[#F59E0B]'
+                        : 'border-slate-200 dark:border-white/10 text-slate-600 dark:text-zinc-300'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="space-y-2">
+                {KIT_CATALOG.filter((k) => kitFilter === 'all' || k.category === kitFilter).map((kit) => (
+                  <button
+                    key={kit.id}
+                    type="button"
+                    onClick={() => onDropKit(kit.id)}
+                    className="w-full min-h-[72px] p-3 rounded border border-slate-200 dark:border-white/10 bg-white/60 dark:bg-[#111214] hover:border-[#F59E0B] flex items-center justify-between gap-3 text-left transition-colors focus-ring"
+                  >
+                    {/* Crisp Structural Mini-Schematic Preview */}
+                    <div className="w-16 h-12 rounded-sm border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-[#18181B] p-1.5 shrink-0 flex flex-col justify-between">
+                      {kit.id === 'ind-hero' && (
+                        <>
+                          <div className="w-6 h-1 rounded-sm bg-[#F59E0B]" />
+                          <div className="w-11 h-1.5 rounded-sm bg-zinc-400 dark:bg-zinc-200" />
+                          <div className="flex gap-1">
+                            <div className="w-5 h-2 rounded-sm bg-[#F59E0B]" />
+                            <div className="w-5 h-2 rounded-sm border border-zinc-500" />
+                          </div>
+                        </>
+                      )}
+                      {kit.id === 'ind-split' && (
+                        <div className="grid grid-cols-2 gap-1 h-full">
+                          <div className="flex flex-col justify-center gap-1">
+                            <div className="w-full h-1 bg-zinc-400 dark:bg-zinc-300" />
+                            <div className="w-4/5 h-1 bg-zinc-500" />
+                          </div>
+                          <div className="border border-zinc-600 bg-amber-500/25 rounded-sm" />
+                        </div>
+                      )}
+                      {kit.id === 'ind-metrics' && (
+                        <div className="grid grid-cols-3 gap-1 h-full">
+                          <div className="border border-zinc-600 rounded-sm bg-zinc-800/40" />
+                          <div className="border border-[#F59E0B] rounded-sm bg-amber-500/20" />
+                          <div className="border border-zinc-600 rounded-sm bg-zinc-800/40" />
+                        </div>
+                      )}
+                      {kit.id === 'ind-pricing' && (
+                        <div className="grid grid-cols-2 gap-1 h-full">
+                          <div className="border border-zinc-600 rounded-sm" />
+                          <div className="border border-[#F59E0B] rounded-sm bg-amber-500/15" />
+                        </div>
+                      )}
+                      {kit.id === 'ind-command' && (
+                        <div className="flex items-center gap-1 my-auto">
+                          <div className="flex-1 h-3 border border-zinc-500 rounded-sm" />
+                          <div className="w-4 h-3 bg-[#F59E0B] rounded-sm" />
+                        </div>
+                      )}
+                      {kit.id === 'ind-tabs' && (
+                        <div className="flex items-center gap-0.5 border border-zinc-600 p-0.5 my-auto rounded-sm">
+                          <div className="w-4 h-2 bg-[#F59E0B] rounded-sm" />
+                          <div className="w-4 h-2 bg-zinc-700 rounded-sm" />
+                          <div className="w-4 h-2 bg-zinc-700 rounded-sm" />
+                        </div>
+                      )}
+                      {(kit.id === 'shape-starburst' || kit.id === 'shape-blob') && (
+                        <div className="w-6 h-6 m-auto rounded-full bg-amber-500/30 border border-[#F59E0B]" />
+                      )}
+                    </div>
+
+                    <div className="flex-1 min-w-0">
+                      <div className="text-[10px] font-mono-tabular font-semibold text-[#F59E0B] tracking-wider">
+                        {kit.tag}
+                      </div>
+                      <div className="text-xs font-bold text-[#13151A] dark:text-[#F4EFE6] truncate">
+                        {kit.name}
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-zinc-400 truncate">
+                        {kit.subtitle}
+                      </div>
+                    </div>
+
+                    <span className="min-w-[36px] min-h-[36px] rounded bg-slate-200/80 dark:bg-white/10 flex items-center justify-center text-[#13151A] dark:text-[#F4EFE6] shrink-0">
+                      <Plus size={16} />
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* ================= PLUG-INS TAB (LINK FETCHER, SANDBOX & FIGMA BRIDGE) ================= */}
+        {activeTab === 'figma' && (
+          <div className="space-y-4">
+            {/* Automatic Plugin Link Fetcher */}
+            <section className="space-y-2">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-semibold font-mono-tabular uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                  Fetch Plugin from Link
+                </h3>
+                <span className="text-[10px] font-mono-tabular text-[#EB631B]">GITHUB · FIGMA · RAW</span>
+              </div>
+              <div className="flex gap-1.5">
+                <div className="relative flex-1">
+                  <Link2 size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                  <input
+                    type="url"
+                    placeholder="https://github.com/owner/figma-plugin or figma.com/community/plugin/..."
+                    value={pluginUrlInput}
+                    onChange={(e) => setPluginUrlInput(e.target.value)}
+                    className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#0D0D0F] pl-8 pr-3 text-xs text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
+                  />
+                </div>
+                <button
+                  type="button"
+                  disabled={fetchingPlugin || !pluginUrlInput.trim()}
+                  onClick={async () => {
+                    setFetchingPlugin(true);
+                    setPluginError(null);
+                    try {
+                      const resp = await fetch('/api/fetch-plugin', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ url: pluginUrlInput.trim() }),
+                      });
+                      const data = await resp.json();
+                      if (!resp.ok || !data?.plugin) {
+                        setPluginError(data?.error || 'Could not fetch plugin from that link.');
+                      } else {
+                        const fetched = data.plugin as InstalledPlugin;
+                        setInstalledPlugins((prev) => [
+                          fetched,
+                          ...prev.filter((p) => p.sourceUrl !== fetched.sourceUrl),
+                        ]);
+                        setPluginUrlInput('');
+                        onAnnounce(`Fetched plug-in: ${fetched.name}`);
+                      }
+                    } catch {
+                      setPluginError('Network error while fetching plugin.');
+                    } finally {
+                      setFetchingPlugin(false);
+                    }
+                  }}
+                  className="min-h-[44px] px-4 rounded-xl bg-[#EB631B] text-[#13151A] text-xs font-bold flex items-center gap-1.5 disabled:opacity-40 focus-ring shrink-0"
+                >
+                  {fetchingPlugin ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
+                  Fetch
+                </button>
+              </div>
+              {pluginError && (
+                <p className="text-xs text-rose-500 font-medium">{pluginError}</p>
+              )}
+            </section>
+
+            {/* Installed Plug-ins Shelf */}
+            <section className="space-y-2">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-semibold text-slate-500 dark:text-zinc-400">
+                  Installed Plug-ins ({installedPlugins.length})
+                </h3>
+              </div>
+              {installedPlugins.length === 0 ? (
+                <div className="p-3 rounded-xl border border-dashed border-slate-200 dark:border-white/15 text-xs text-slate-500 dark:text-zinc-400">
+                  Paste any GitHub Figma plugin URL, raw manifest/JSON/SVG URL, or Figma Community link above to pull it into this shelf.
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {installedPlugins.map((plug) => (
+                    <div
+                      key={plug.id}
+                      className="p-3 rounded-xl border border-slate-200 dark:border-white/10 bg-white/60 dark:bg-[#111214] space-y-2"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-xs font-bold text-[#13151A] dark:text-[#F4EFE6] truncate">
+                              {plug.name}
+                            </span>
+                            <span className="text-[10px] font-mono-tabular uppercase px-1.5 py-0.5 rounded bg-orange-500/15 text-[#EB631B]">
+                              {plug.kind}
+                            </span>
+                          </div>
+                          {plug.description && (
+                            <p className="text-[11px] text-slate-500 dark:text-zinc-400 line-clamp-2 mt-0.5">
+                              {plug.description}
+                            </p>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          aria-label={`Remove ${plug.name}`}
+                          onClick={() =>
+                            setInstalledPlugins((prev) => prev.filter((p) => p.id !== plug.id))
+                          }
+                          className="min-w-[34px] min-h-[34px] rounded-lg flex items-center justify-center text-slate-400 hover:text-rose-500 shrink-0 focus-ring"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+
+                      <div className="flex flex-wrap gap-1.5">
+                        {(plug.codeJs || plug.rawPayload) && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                if (plug.rawPayload) {
+                                  if (plug.kind === 'svg' || plug.rawPayload.trim().startsWith('<svg')) {
+                                    const created = importSvgString(plug.rawPayload);
+                                    if (created.length === 0) {
+                                      onAnnounce('No SVG shapes found in payload');
+                                      return;
+                                    }
+                                    onCommitNodes([...nodes, ...created], `Imported ${created.length} SVG layers`);
+                                    onSelectIds(created.map((n) => n.id));
+                                  } else {
+                                    const res = importFigmaJson(plug.rawPayload);
+                                    onCommitNodes([...nodes, ...res.nodes], `Imported ${res.count} JSON layers`);
+                                    onSelectIds(res.nodes.map((n) => n.id));
+                                  }
+                                } else if (plug.codeJs) {
+                                  const res = await runFigmaPluginShim(
+                                    plug.codeJs,
+                                    nodes,
+                                    selectedIds,
+                                    artboard,
+                                    (html) => setActivePluginUi({ ...plug, uiHtml: html })
+                                  );
+                                  if (res.createdNodes.length > 0) {
+                                    onCommitNodes(
+                                      [...nodes, ...res.createdNodes],
+                                      res.notice || `Ran ${plug.name} (+${res.createdNodes.length} layers)`
+                                    );
+                                    onSelectIds(res.createdNodes.map((n) => n.id));
+                                  } else {
+                                    onAnnounce(res.notice || `Executed ${plug.name}`);
+                                  }
+                                }
+                              } catch (err: any) {
+                                onAnnounce(`Plugin note: ${err?.message || 'Could not execute plugin script'}`);
+                              }
+                            }}
+                            className="min-h-[36px] px-3 rounded-lg bg-[#EB631B] text-[#13151A] text-xs font-bold flex items-center gap-1 focus-ring"
+                          >
+                            <Play size={13} /> Run on Board
+                          </button>
+                        )}
+
+                        {plug.uiHtml && (
+                          <button
+                            type="button"
+                            onClick={() => setActivePluginUi(plug)}
+                            className="min-h-[36px] px-3 rounded-lg border border-slate-200 dark:border-white/15 text-xs font-semibold flex items-center gap-1 focus-ring"
+                          >
+                            <ExternalLink size={13} /> Open UI
+                          </button>
+                        )}
+
+                        {(plug.codeJs || plug.manifestJson) && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExportOutput({
+                                title: `${plug.name} Source`,
+                                code: plug.codeJs || plug.manifestJson || '',
+                                filename: plug.codeJs ? 'code.js' : 'manifest.json',
+                              })
+                            }
+                            className="min-h-[36px] px-3 rounded-lg border border-slate-200 dark:border-white/15 text-xs font-semibold flex items-center gap-1 focus-ring"
+                          >
+                            <Code2 size={13} /> Code
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            {/* Upload Local File (.json / .svg) or Paste JSON/SVG */}
+            <section className="space-y-2 pt-2 border-t border-slate-200 dark:border-white/10">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-semibold text-slate-500 dark:text-zinc-400">Import JSON or SVG</h3>
+                <label className="min-h-[34px] px-2.5 rounded-lg bg-slate-100 dark:bg-white/10 text-xs font-semibold text-[#13151A] dark:text-[#F4EFE6] flex items-center gap-1 cursor-pointer">
+                  <Upload size={13} /> Upload File
+                  <input
+                    type="file"
+                    accept=".json,.svg"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      const reader = new FileReader();
+                      reader.onload = () => {
+                        const content = String(reader.result || '');
+                        setFigmaInput(content);
+                        try {
+                          if (file.name.endsWith('.svg') || content.trim().startsWith('<svg')) {
+                            const created = importSvgString(content);
+                            if (created.length > 0) {
+                              onCommitNodes([...nodes, ...created], `Imported ${created.length} SVG shapes`);
+                              onSelectIds(created.map((n) => n.id));
+                            }
+                          } else {
+                            const res = importFigmaJson(content);
+                            if (res.count > 0) {
+                              onCommitNodes([...nodes, ...res.nodes], `Imported ${res.count} JSON layers`);
+                              onSelectIds(res.nodes.map((n) => n.id));
+                            }
+                          }
+                        } catch {
+                          onAnnounce('Loaded file into editor — check format');
+                        }
+                      };
+                      reader.readAsText(file);
+                    }}
+                  />
+                </label>
+              </div>
+              <textarea
+                rows={4}
+                value={figmaInput}
+                onChange={(e) => setFigmaInput(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0D0D0F] p-2.5 text-xs font-mono-tabular text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  try {
+                    if (figmaInput.trim().startsWith('<svg')) {
+                      const created = importSvgString(figmaInput);
+                      if (created.length === 0) {
+                        onAnnounce('No SVG shapes found');
+                        return;
+                      }
+                      onCommitNodes([...nodes, ...created], `Imported ${created.length} SVG layers`);
+                      onSelectIds(created.map((n) => n.id));
+                    } else {
+                      const res = importFigmaJson(figmaInput);
+                      if (res.count === 0) {
+                        onAnnounce('No Figma vector nodes found in JSON');
+                        return;
+                      }
+                      onCommitNodes([...nodes, ...res.nodes], 'Imported Figma JSON');
+                      onSelectIds(res.nodes.map((n) => n.id));
+                      onAnnounce(`Imported ${res.count} layers`);
+                    }
+                  } catch {
+                    onAnnounce('Invalid JSON or SVG format');
+                  }
+                }}
+                className="w-full min-h-[44px] rounded-xl bg-slate-100 dark:bg-white/10 text-[#13151A] dark:text-[#F4EFE6] text-xs font-semibold flex items-center justify-center gap-2 focus-ring"
+              >
+                <Upload size={15} /> Map JSON / SVG to Board
+              </button>
+            </section>
+
+            {/* Export Board as Figma Desktop Plugin */}
+            <section className="space-y-2 pt-2 border-t border-slate-200 dark:border-white/10">
+              <h3 className="text-xs font-semibold text-slate-500 dark:text-zinc-400">Export Figma Plugin Package</h3>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const pkg = exportFigmaPluginPackage(nodes, artboard);
+                    setExportOutput({
+                      title: 'Figma Plugin code.ts',
+                      code: pkg.pluginCodeTs,
+                      filename: 'code.ts',
+                    });
+                  }}
+                  className="min-h-[44px] rounded-xl border border-slate-300 dark:border-white/15 text-xs font-semibold flex items-center justify-center gap-1.5 focus-ring"
+                >
+                  <Sparkles size={15} /> View code.ts
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const pkg = exportFigmaPluginPackage(nodes, artboard);
+                    setExportOutput({
+                      title: 'Figma manifest.json',
+                      code: pkg.manifestJson,
+                      filename: 'manifest.json',
+                    });
+                  }}
+                  className="min-h-[44px] rounded-xl border border-slate-300 dark:border-white/15 text-xs font-semibold flex items-center justify-center gap-1.5 focus-ring"
+                >
+                  <Sliders size={15} /> View manifest
+                </button>
+              </div>
+            </section>
+          </div>
+        )}
+      </div>
+
+      {/* Sandboxed Plugin UI Preview Modal */}
+      {activePluginUi?.uiHtml && (
+        <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-white dark:bg-[#161619] rounded-2xl shadow-2xl border border-slate-200 dark:border-white/10 overflow-hidden flex flex-col max-h-[78vh]">
+            <div className="px-4 py-3 border-b border-slate-200 dark:border-white/10 flex items-center justify-between">
+              <span className="text-sm font-bold text-[#13151A] dark:text-[#F4EFE6] truncate">
+                {activePluginUi.name} · UI Preview
+              </span>
+              <button
+                type="button"
+                onClick={() => setActivePluginUi(null)}
+                aria-label="Close plugin UI"
+                className="min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center text-slate-500 dark:text-zinc-400 focus-ring"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <iframe
+              title={`${activePluginUi.name} sandbox UI`}
+              sandbox="allow-scripts"
+              srcDoc={activePluginUi.uiHtml}
+              className="w-full h-96 bg-white border-0"
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Code / JSON Export Modal Overlay */}
+      {exportOutput && (
+        <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-lg bg-white dark:bg-[#161619] rounded-2xl shadow-2xl border border-slate-200 dark:border-white/10 overflow-hidden flex flex-col max-h-[80vh]">
+            <div className="px-4 py-3 border-b border-slate-200 dark:border-white/10 flex items-center justify-between">
+              <span className="text-sm font-bold text-[#13151A] dark:text-[#F4EFE6]">{exportOutput.title}</span>
+              <button
+                type="button"
+                onClick={() => setExportOutput(null)}
+                aria-label="Close export preview"
+                className="min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center text-slate-500 dark:text-zinc-400 focus-ring"
+              >
+                <X size={18} />
+              </button>
+            </div>
+            <pre className="p-4 overflow-auto text-xs font-mono-tabular bg-slate-950 text-slate-100 flex-1">
+              {exportOutput.code}
+            </pre>
+            <div className="p-3 border-t border-slate-200 dark:border-white/10 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => copyText(exportOutput.code, exportOutput.title)}
+                className="min-h-[44px] px-4 rounded-xl border border-slate-300 dark:border-white/15 dark:text-[#F4EFE6] text-xs font-semibold flex items-center gap-1.5 focus-ring"
+              >
+                {copiedFlag ? <Check size={15} /> : <Copy size={15} />}
+                {copiedFlag ? 'Copied' : 'Copy'}
+              </button>
+              <button
+                type="button"
+                onClick={() => downloadFile(exportOutput.code, exportOutput.filename)}
+                className="min-h-[44px] px-4 rounded-xl bg-[#EB631B] text-[#13151A] text-xs font-semibold flex items-center gap-1.5 focus-ring"
+              >
+                <Download size={15} /> Download {exportOutput.filename}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </aside>
+  );
+};
