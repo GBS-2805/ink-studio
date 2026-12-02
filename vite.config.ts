@@ -1,11 +1,22 @@
+import path from 'path';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
-export default defineConfig({
-  plugins: [react()],
-  base: '/ink-studio/',
-  build: {
-    outDir: 'dist',
-    target: 'es2020',
-  },
+export default defineConfig(() => {
+  return {
+    base: '/ink-studio/',
+    server: {
+      port: 3000,
+      host: '0.0.0.0',
+    },
+    build: {
+      target: 'esnext',
+    },
+    plugins: [react()],
+    resolve: {
+      alias: {
+        '@': path.resolve(__dirname, '.'),
+      },
+    },
+  };
 });
