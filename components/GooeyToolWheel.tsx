@@ -84,36 +84,17 @@ void evalFieldCool(vec2 p, out float f, out float coolMask) {
   coolMask = clamp(cAcc / max(fAcc, 0.0001), 0.0, 1.0);
 }
 
-vec3 benchoContourPhysics(float bodyDepth, float reveal) {
-  // 1. Interior core temperature depends on reveal power:
-  //    - medium reveal (0.2..0.55): cobalt blue -> sky cyan
-  //    - high reveal (0.6..1.0): warms into golden-amber -> fiery red-orange core
-  vec3 cCobalt   = vec3(0.42, 0.29, 0.55);
-  vec3 cCyan     = vec3(0.85, 0.65, 0.90);
-  vec3 cGold     = vec3(0.97, 0.71, 0.87);
-  vec3 cRedHot   = vec3(1.00, 0.77, 0.78);
-
-  vec3 coolCore = mix(cCyan, cCobalt, smoothstep(0.35, 0.92, bodyDepth));
-  vec3 hotCore  = mix(cGold, cRedHot, smoothstep(0.55, 0.96, reveal));
-  vec3 interior = mix(coolCore, hotCore, smoothstep(0.38, 0.76, reveal));
-
-  // 2. Contour gradient from outer alpha edge inward toward interior:
-  //    outermost edge = coral-magenta (#F53D6E)
-  //    sub-rim        = warm red-orange -> amber-gold (#FCCD3A)
-  //    inner body     = interior (blue at medium heat, red-orange at hot center)
-  vec3 cOuterPink = vec3(0.79, 0.56, 0.88);
-  vec3 cSubCoral  = vec3(0.871, 0.471, 0.804);
-  vec3 cSubGold   = vec3(0.941, 0.549, 0.804);
-
-  if (bodyDepth < 0.16) {
-    return mix(cOuterPink, cSubCoral, smoothstep(0.0, 0.16, bodyDepth));
-  } else if (bodyDepth < 0.36) {
-    return mix(cSubCoral, cSubGold, smoothstep(0.16, 0.36, bodyDepth));
-  } else if (bodyDepth < 0.62) {
-    return mix(cSubGold, interior, smoothstep(0.36, 0.62, bodyDepth));
-  } else {
-    return interior;
-  }
+vec3 neonLut(float u) {
+  // The bencho editor's shipped NEON ramp (editor gist 5d6e0f28), verbatim:
+  // pink rim -> red -> gold -> teal -> blue -> deep blue core.
+  if (u < 0.10) return mix(vec3(1.000, 0.588, 0.882), vec3(1.000, 0.353, 0.745), u / 0.10);
+  if (u < 0.20) return mix(vec3(1.000, 0.353, 0.745), vec3(1.000, 0.196, 0.235), (u - 0.10) / 0.10);
+  if (u < 0.32) return mix(vec3(1.000, 0.196, 0.235), vec3(1.000, 0.588, 0.157), (u - 0.20) / 0.12);
+  if (u < 0.42) return mix(vec3(1.000, 0.588, 0.157), vec3(1.000, 0.894, 0.392), (u - 0.32) / 0.10);
+  if (u < 0.54) return mix(vec3(1.000, 0.894, 0.392), vec3(0.471, 0.843, 1.000), (u - 0.42) / 0.12);
+  if (u < 0.68) return mix(vec3(0.471, 0.843, 1.000), vec3(0.157, 0.471, 0.961), (u - 0.54) / 0.14);
+  if (u < 0.84) return mix(vec3(0.157, 0.471, 0.961), vec3(0.047, 0.173, 0.588), (u - 0.68) / 0.16);
+  return mix(vec3(0.047, 0.173, 0.588), vec3(0.024, 0.071, 0.314), clamp((u - 0.84) / 0.16, 0.0, 1.0));
 }
 
 void main() {
@@ -143,18 +124,19 @@ void main() {
 
   vec3 colOut;
   if (u_palette > 0.5) {
-    // Heat palette: a true thermal gradient system. The ramp is always colored:
-    // the cool state runs a lavender-pink rim into a deep violet core, and the
-    // reveal disc heats it through orchid into the warm pink core. Never matte
-    // grey, never a flat wash.
-    vec3 kEdge = vec3(0.788, 0.561, 0.878);
-    vec3 kMid  = vec3(0.659, 0.420, 0.831);
-    vec3 kCore = vec3(0.420, 0.290, 0.549);
-    vec3 coolRamp = bodyDepth < 0.30
-      ? mix(kEdge, kMid, smoothstep(0.0, 0.30, bodyDepth))
-      : mix(kMid, kCore, smoothstep(0.30, 0.85, bodyDepth));
-    vec3 thermalCol = benchoContourPhysics(bodyDepth, reveal);
-    colOut = mix(coolRamp, thermalCol, smoothstep(0.04, 0.50, reveal));
+    // Heat palette: the real bencho thermal pipeline (editor gist 5d6e0f28).
+    // Idle goo sits as translucent studio gray; at the parked heat point the
+    // gray multiply-cool radial darkens the field and the shipped NEON LUT
+    // colors the goo by depth — pink rim through red and gold into teal and
+    // deep blue, red-hot at the center of the bloom.
+    vec3 hgrey = vec3(0.588, 0.588, 0.604);
+    vec2 dhb = px - u_hot.xy;
+    float rBloom = max(40.0, u_hot.z * 1.5);
+    float qb = dot(dhb, dhb) / (rBloom * rBloom);
+    float tb = clamp(1.0 - qb, 0.0, 1.0);
+    float bloom = tb * tb * (3.0 - 2.0 * tb) * u_heatOn;
+    float u = clamp(bodyDepth - 0.78 * bloom, 0.0, 1.0);
+    colOut = mix(hgrey, neonLut(u), bloom);
   } else {
     // Goo palette (photo-d41623): soft multi-stop gradient cloud under the
     // cursor and icons — pale lavender edge out to a warm pink core, feathered.
@@ -195,20 +177,23 @@ function shadeCpuPixel(
 
   const bodyDepth = clamp01((field - edge) / 0.38);
   if (palette === 'heat') {
-    // Thermal gradient system, color always on: the cool ramp runs lavender rim
-    // into deep violet; the reveal disc heats it through orchid into the warm core.
-    const coolRamp = bodyDepth < 0.30
-      ? mix3([201, 143, 224], [168, 107, 212], ss(0, 0.30, bodyDepth))
-      : mix3([168, 107, 212], [107, 74, 140], ss(0.30, 0.85, bodyDepth));
-    const coolCore = mix3([217, 166, 230], [107, 74, 140], ss(0.35, 0.92, bodyDepth));
-    const hotCore = mix3([247, 181, 222], [255, 196, 200], ss(0.55, 0.96, reveal));
-    const interior = mix3(coolCore, hotCore, ss(0.38, 0.76, reveal));
-    let therm: [number, number, number];
-    if (bodyDepth < 0.16) therm = mix3([201, 143, 224], [222, 120, 205], ss(0, 0.16, bodyDepth));
-    else if (bodyDepth < 0.36) therm = mix3([222, 120, 205], [240, 140, 205], ss(0.16, 0.36, bodyDepth));
-    else if (bodyDepth < 0.62) therm = mix3([240, 140, 205], interior, ss(0.36, 0.62, bodyDepth));
-    else therm = interior;
-    return mix3(coolRamp, therm, ss(0.04, 0.50, reveal));
+    // Real bencho thermal: translucent studio-gray goo with the shipped NEON
+    // LUT blooming in the reveal disc, shifted toward the red end by heat.
+    const neonLut = (u: number): [number, number, number] => {
+      const stops: Array<[number, [number, number, number]]> = [
+        [0, [255, 150, 225]], [0.10, [255, 90, 190]], [0.20, [255, 50, 60]],
+        [0.32, [255, 150, 40]], [0.42, [255, 228, 100]], [0.54, [120, 215, 255]],
+        [0.68, [40, 120, 245]], [0.84, [12, 44, 150]], [1, [6, 18, 80]],
+      ];
+      let k = 0;
+      while (k < stops.length - 2 && u > stops[k + 1][0]) k++;
+      const [u0, c0] = stops[k];
+      const [u1, c1] = stops[k + 1];
+      const f = clamp01((u - u0) / (u1 - u0));
+      return mix3(c0, c1, f);
+    };
+    const u = clamp01(bodyDepth - 0.78 * reveal);
+    return mix3([150, 150, 154], neonLut(u), reveal);
   }
   const d = Math.min(1, bodyDepth + reveal * 0.25);
   const cEdgeC: [number, number, number] = [228, 210, 240];
