@@ -316,6 +316,12 @@ export const App: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Google sign-in state (studio settings menu row)
+  const [authUser, setAuthUser] = useState<{ name: string; isGoogle: boolean } | null>(null);
+  useEffect(() => boardCloud.onUser(setAuthUser), []);
+  const handleStudioSignIn = useCallback(() => { boardCloud.signIn(); }, []);
+  const handleStudioSignOut = useCallback(() => { boardCloud.signOut(); }, []);
+
   // Board persistence + cloud sync (sanctioned Firebase deviation)
   const hydratedRef = useRef(false);
   const editedRef = useRef(false);
@@ -483,6 +489,9 @@ export const App: React.FC = () => {
       {/* Floating Top Utility Bar */}
       <TopBar
         artboard={artboard}
+        user={authUser}
+        onSignIn={handleStudioSignIn}
+        onSignOut={handleStudioSignOut}
         theme={theme}
         hasSelection={selectedIds.length > 0}
         zoom={viewport.zoom}

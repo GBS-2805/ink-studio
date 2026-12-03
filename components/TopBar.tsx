@@ -36,6 +36,9 @@ interface TopBarProps {
   onDuplicate: () => void;
   onDelete: () => void;
   onCycleGrid: () => void;
+  user?: { name: string; isGoogle: boolean } | null;
+  onSignIn?: () => void;
+  onSignOut?: () => void;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
@@ -51,6 +54,9 @@ export const TopBar: React.FC<TopBarProps> = ({
   onDuplicate,
   onDelete,
   onCycleGrid,
+  user,
+  onSignIn,
+  onSignOut,
 }) => {
   const [boardMenuOpen, setBoardMenuOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
@@ -265,6 +271,60 @@ export const TopBar: React.FC<TopBarProps> = ({
                 className="w-full min-h-[40px] px-3 rounded-xl text-left text-xs font-semibold flex items-center gap-2.5 hover:bg-black/5 dark:hover:bg-white/5 focus-ring"
               >
                 <Flame size={15} /> Motion &amp; Export
+              </button>
+              <div className="my-1 border-t border-slate-200 dark:border-white/10" />
+              <button
+                type="button"
+                onClick={() => {
+                  if (user && user.isGoogle) onSignOut?.();
+                  else onSignIn?.();
+                  setMoreMenuOpen(false);
+                }}
+                className="w-full min-h-[40px] px-3 rounded-xl text-left text-xs font-semibold flex items-center gap-2.5 hover:bg-black/5 dark:hover:bg-white/5 focus-ring"
+              >
+                {user && user.isGoogle ? (
+                  <>
+                    <span
+                      style={{
+                        display: 'inline-flex',
+                        width: 18,
+                        height: 18,
+                        borderRadius: '50%',
+                        background: '#4285F4',
+                        color: '#fff',
+                        fontWeight: 700,
+                        fontSize: 10,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flex: 'none',
+                      }}
+                    >
+                      {user.name.charAt(0).toUpperCase()}
+                    </span>
+                    {user.name}
+                  </>
+                ) : (
+                  <>
+                    <span
+                      style={{
+                        display: 'inline-flex',
+                        width: 18,
+                        height: 18,
+                        borderRadius: 4,
+                        background: '#fff',
+                        color: '#4285F4',
+                        fontWeight: 700,
+                        fontSize: 11,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flex: 'none',
+                      }}
+                    >
+                      G
+                    </span>
+                    Sign in with Google
+                  </>
+                )}
               </button>
             </div>
           )}

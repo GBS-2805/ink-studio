@@ -1,18 +1,27 @@
 /**
  * Board persistence + cloud sync for Ink Studio.
  * Sanctioned deviation (approved by the user, Dec 2, 2026): Firebase board sync.
+ * Sanctioned deviation (requested by the user, Dec 3, 2026): Google sign-in row
+ * in the studio settings menu (TopBar), so boards follow the user across
+ * browsers and devices.
  *
  * - Local cache: localStorage (instant paint, offline-first).
  * - Cloud: Firestore doc keyed to a silent anonymous sign-in.
  * - On load, the newer of local vs cloud wins; offline edits are kept and
  *   written through on the next save.
- * - No UI is added by this module.
+ * - Sign-in: one-tap Google from the settings menu. Signing in carries the
+ *   current board over to the Google account's cloud doc (newer savedAt wins).
+ * - No other UI is added by this module.
  */
 import { initializeApp } from 'firebase/app';
 import {
   getAuth,
   signInAnonymously,
   onAuthStateChanged,
+  GoogleAuthProvider,
+  signInWithPopup,
+  signOut as fbSignOut,
+  type Auth,
 } from 'firebase/auth';
 import {
   initializeFirestore,
@@ -45,8 +54,17 @@ export interface BoardSnapshot {
   savedAt?: number;
 }
 
+export interface StudioUser {
+  name: string;
+  isGoogle: boolean;
+}
+
 let db: Firestore | null = null;
+let auth: Auth | null = null;
 let uid: string | null = null;
+let me: StudioUser | null = null;
+let userCb: ((u: StudioUser | null) => void) | null = null;
+let migratedUid: string | null = null;
 let bootPromise: Promise<void> | null = null;
 
 function boot(): Promise<void> {
@@ -64,31 +82,61 @@ function boot(): Promise<void> {
         // Storage blocked (private mode etc.): fall back to default cache.
         db = getFirestore(app);
       }
-      const auth = getAuth(app);
+      auth = getAuth(app);
+      onAuthStateChanged(auth, async (user) => {
+        const isGoogle = !!user && user.providerData.some((p) => p?.providerId === 'google.com');
+        if (user) {
+          uid = user.uid;
+          me = { name: user.displayName || 'You', isGoogle };
+        } else {
+          me = null;
+        }
+        if (userCb) userCb(me);
+        if (user && isGoogle && migratedUid !== user.uid) {
+          migratedUid = user.uid;
+          await migrateLocal(user.uid);
+        }
+        if (!user) {
+          // Back to the silent anonymous identity so sync keeps working.
+          signInAnonymously(auth).catch(() => {});
+        }
+      });
+      signInAnonymously(auth).catch(() => {});
+      // Boot resolves as soon as we have an identity (or offline).
       await new Promise<void>((resolve) => {
-        let settled = false;
-        const done = () => {
-          if (settled) return;
-          settled = true;
-          unsub();
-          resolve();
-        };
-        const unsub = onAuthStateChanged(auth, (user) => {
+        const off = onAuthStateChanged(auth, (user) => {
           if (user) {
-            uid = user.uid;
-            done();
+            off();
+            resolve();
           }
         });
-        signInAnonymously(auth).catch(() => done());
-        window.setTimeout(done, 10000);
+        window.setTimeout(() => {
+          off();
+          resolve();
+        }, 10000);
       });
     } catch {
       // Offline or blocked: local-only mode.
       db = null;
+      auth = null;
       uid = null;
     }
   })();
   return bootPromise;
+}
+
+async function migrateLocal(newUid: string): Promise<void> {
+  try {
+    const local = readLocal();
+    if (!local || !db) return;
+    const ref = doc(db, 'users', newUid, 'boards', BOARD_PATH);
+    const snap = await getDoc(ref);
+    if (!snap.exists() || ((snap.data() as BoardSnapshot).savedAt ?? 0) < (local.savedAt ?? 0)) {
+      await setDoc(ref, local);
+    }
+  } catch {
+    /* keep local; the next save writes through */
+  }
 }
 
 function readLocal(): BoardSnapshot | null {
@@ -154,4 +202,32 @@ async function flush(): Promise<void> {
   }
 }
 
-export const boardCloud = { load, save };
+export async function signIn(): Promise<boolean> {
+  try {
+    await boot();
+    if (!auth) return false;
+    await signInWithPopup(auth, new GoogleAuthProvider());
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function signOut(): Promise<void> {
+  try {
+    if (!auth) return;
+    await fbSignOut(auth);
+  } catch {
+    /* ignore */
+  }
+}
+
+export function onUser(cb: (u: StudioUser | null) => void): () => void {
+  userCb = cb;
+  if (me) cb(me);
+  return () => {
+    if (userCb === cb) userCb = null;
+  };
+}
+
+export const boardCloud = { load, save, signIn, signOut, onUser };
