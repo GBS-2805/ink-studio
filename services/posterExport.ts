@@ -6,6 +6,7 @@ import type { Artboard } from '../types';
 
 const POSTER_W = 1080;
 const POSTER_H = 1350;
+const SVG_NS = 'http://www.w3.org/2000/svg';
 
 function slug(s: string): string {
   return (s || 'poster').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'poster';
@@ -15,7 +16,7 @@ function slug(s: string): string {
  * Inlines every Google Fonts stylesheet the page already loaded, keeping only
  * the latin subset of each family, and swaps the woff2 URLs for data URIs so
  * the serialized SVG rasterizes with the real typefaces (an <img>-loaded SVG
- * cannot fetch external resources).
+ * cannot fetch external resources). Best effort: failures fall back silently.
  */
 async function inlineFontCss(): Promise<string> {
   const links = Array.from(document.querySelectorAll<HTMLLinkElement>('link[href*="fonts.googleapis.com"]'));
@@ -56,16 +57,72 @@ async function inlineFontCss(): Promise<string> {
   return sheets.filter(Boolean).join('\n');
 }
 
+interface FoText {
+  nodeTransform: string;
+  x: number;
+  y: number;
+  w: number;
+  text: string;
+  color: string;
+  opacity: number;
+  font: string;
+  lineHeight: number;
+}
+
+/**
+ * Card subtitles render inside <foreignObject>, which taints any canvas the
+ * SVG is drawn onto. Capture their live text runs (font, color, box, and the
+ * owning node's current transform, motion included) so they can be redrawn
+ * natively on the export canvas instead.
+ */
+function collectForeignTexts(liveSvg: SVGSVGElement): FoText[] {
+  const out: FoText[] = [];
+  liveSvg.querySelectorAll('foreignObject').forEach((fo) => {
+    const div = fo.querySelector('div');
+    if (!div || !div.textContent) return;
+    const nodeG = fo.closest('g[id]');
+    if (!nodeG) return;
+    const cs = getComputedStyle(div);
+    const size = parseFloat(cs.fontSize) || 11.5;
+    const weight = cs.fontWeight || '400';
+    const style = cs.fontStyle && cs.fontStyle !== 'normal' ? `${cs.fontStyle} ` : '';
+    const lh = parseFloat(cs.lineHeight) || size * 1.35;
+    out.push({
+      nodeTransform: nodeG.getAttribute('transform') || '',
+      x: parseFloat(fo.getAttribute('x') || '0'),
+      y: parseFloat(fo.getAttribute('y') || '0'),
+      w: parseFloat(fo.getAttribute('width') || '0'),
+      text: div.textContent,
+      color: cs.color,
+      opacity: parseFloat(cs.opacity) || 1,
+      font: `${style}${weight} ${size}px ${cs.fontFamily}`,
+      lineHeight: lh,
+    });
+  });
+  return out;
+}
+
+function parseNodeTransform(t: string): number[] | null {
+  const m = t.match(
+    /translate\(([-\d.eE+]+)[,\s]+([-\d.eE+]+)\)\s*rotate\(([-\d.eE+]+)\)\s*scale\(([-\d.eE+]+)(?:[,\s]+([-\d.eE+]+))?\)\s*translate\(([-\d.eE+]+)[,\s]+([-\d.eE+]+)\)/
+  );
+  if (!m) return null;
+  const sy = m[5] ? parseFloat(m[5]) : parseFloat(m[4]);
+  return [parseFloat(m[1]), parseFloat(m[2]), parseFloat(m[3]), parseFloat(m[4]), sy, parseFloat(m[6]), parseFloat(m[7])];
+}
+
 /**
  * Renders the current board framed on a fixed 1080x1350 poster (the ADD brief
  * size, 4:5 like the school wall pins): clones the live board SVG, drops the
  * camera transform and editor chrome, maps the artboard rect onto the poster
- * with a centered fit, inlines the loaded webfonts and downloads the PNG.
+ * with a centered fit, redraws card subtitles natively, inlines the loaded
+ * webfonts and downloads the PNG.
  */
 export async function exportPoster(opts: { artboard: Artboard }): Promise<void> {
   const ab = opts.artboard;
   const svg = document.querySelector('svg#board-svg') as SVGSVGElement | null;
   if (!svg) throw new Error('board svg not found');
+  const foTexts = collectForeignTexts(svg);
 
   const clone = svg.cloneNode(true) as SVGSVGElement;
   clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
@@ -80,9 +137,10 @@ export async function exportPoster(opts: { artboard: Artboard }): Promise<void> 
   clone.querySelector('#board-grid')?.remove();
   const frame = clone.querySelector('#artboard-frame');
   if (frame) frame.setAttribute('stroke', 'none');
+  clone.querySelectorAll('foreignObject').forEach((fo) => fo.remove());
 
   if (ab.background && ab.background !== 'transparent') {
-    const bg = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    const bg = document.createElementNS(SVG_NS, 'rect');
     bg.setAttribute('x', String(ab.x));
     bg.setAttribute('y', String(ab.y));
     bg.setAttribute('width', String(ab.width));
@@ -91,7 +149,7 @@ export async function exportPoster(opts: { artboard: Artboard }): Promise<void> 
     clone.insertBefore(bg, clone.firstChild);
   }
 
-  const style = document.createElementNS('http://www.w3.org/2000/svg', 'style');
+  const style = document.createElementNS(SVG_NS, 'style');
   style.textContent = await inlineFontCss();
   clone.insertBefore(style, clone.firstChild);
 
@@ -116,11 +174,12 @@ export async function exportPoster(opts: { artboard: Artboard }): Promise<void> 
   try {
     loaded = await loadSvg(new XMLSerializer().serializeToString(clone));
   } catch {
-    // Best effort: font inlining is never fatal — retry without the injected css.
+    // Font inlining is never fatal: retry without the injected css.
     style.remove();
     loaded = await loadSvg(new XMLSerializer().serializeToString(clone));
   }
   const { img, url: srcUrl } = loaded;
+
   try {
     const canvas = document.createElement('canvas');
     canvas.width = POSTER_W;
@@ -128,6 +187,49 @@ export async function exportPoster(opts: { artboard: Artboard }): Promise<void> 
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('canvas 2d unavailable');
     ctx.drawImage(img, 0, 0, POSTER_W, POSTER_H);
+
+    // Redraw the captured subtitle runs on top of the raster.
+    const s = Math.min(POSTER_W / ab.width, POSTER_H / ab.height);
+    const offX = (POSTER_W - ab.width * s) / 2;
+    const offY = (POSTER_H - ab.height * s) / 2;
+    const measure = document.createElement('canvas').getContext('2d');
+    for (const t of foTexts) {
+      const tr = parseNodeTransform(t.nodeTransform);
+      if (!tr || !measure) continue;
+      measure.font = t.font;
+      const m = measure.measureText('Mg');
+      const fa = m.fontBoundingBoxAscent ?? m.actualBoundingBoxAscent;
+      const fd = m.fontBoundingBoxDescent ?? m.actualBoundingBoxDescent;
+      const halfLead = Math.max(0, (t.lineHeight - (fa + fd)) / 2);
+      const words = t.text.split(/\s+/);
+      const lines: string[] = [];
+      let line = '';
+      for (const w of words) {
+        const next = line ? `${line} ${w}` : w;
+        if (!line || measure.measureText(next).width <= t.w) line = next;
+        else {
+          lines.push(line);
+          line = w;
+        }
+      }
+      if (line) lines.push(line);
+
+      ctx.save();
+      ctx.setTransform(s, 0, 0, s, offX - ab.x * s, offY - ab.y * s);
+      ctx.translate(tr[0], tr[1]);
+      ctx.rotate(tr[2]);
+      ctx.scale(tr[3], tr[4]);
+      ctx.translate(tr[5], tr[6]);
+      ctx.fillStyle = t.color;
+      ctx.globalAlpha = t.opacity;
+      ctx.font = t.font;
+      ctx.textBaseline = 'alphabetic';
+      lines.forEach((ln, i) => {
+        ctx.fillText(ln, t.x, t.y + halfLead + fa + i * t.lineHeight);
+      });
+      ctx.restore();
+    }
+
     const png = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
     if (!png) throw new Error('png encode failed');
     const outUrl = URL.createObjectURL(png);
