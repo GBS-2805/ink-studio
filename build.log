@@ -1,0 +1,39 @@
+
+> gemini-ink-studio@0.0.0 build
+> vite build && esbuild server.ts --bundle --platform=node --format=cjs --packages=external --sourcemap --outfile=dist/server.cjs
+
+vite v6.4.6 building for production...
+transforming...
+[plugin vite:esbuild] App.tsx: Duplicate key "isPlaying" in object literal
+115|        loop: true,
+116|        ...m,
+117|        isPlaying: false,
+   |        ^
+118|        currentTimeMs: 0,
+119|      };
+
+[plugin vite:esbuild] App.tsx: Duplicate key "currentTimeMs" in object literal
+116|        ...m,
+117|        isPlaying: false,
+118|        currentTimeMs: 0,
+   |        ^
+119|      };
+120|    });
+
+✓ 1721 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                     2.93 kB │ gzip:   1.28 kB
+dist/assets/index-QNw_sgfC.css      0.98 kB │ gzip:   0.48 kB
+dist/assets/index-ifFeXqFl.js   1,004.63 kB │ gzip: 265.98 kB
+
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 7.40s
+
+  dist/server.cjs      33.0kb
+  dist/server.cjs.map  55.2kb
+
+⚡ Done in 15ms
