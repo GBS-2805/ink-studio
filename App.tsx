@@ -158,8 +158,9 @@ export const App: React.FC = () => {
     try {
       await exportPoster({ artboard });
       announce('Poster exported');
-    } catch {
-      announce('Poster export failed');
+    } catch (e) {
+      console.error('[poster-export]', e);
+      announce(`Export failed: ${e instanceof Error ? e.message : 'unknown'}`);
     }
   }, [artboard, announce]);
 

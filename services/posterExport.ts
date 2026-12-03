@@ -95,16 +95,33 @@ export async function exportPoster(opts: { artboard: Artboard }): Promise<void> 
   style.textContent = await inlineFontCss();
   clone.insertBefore(style, clone.firstChild);
 
-  const xml = new XMLSerializer().serializeToString(clone);
-  const blob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
-  const srcUrl = URL.createObjectURL(blob);
+  const loadSvg = async (xmlText: string): Promise<{ img: HTMLImageElement; url: string }> => {
+    const blob = new Blob([xmlText], { type: 'image/svg+xml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    try {
+      const img = new Image();
+      await new Promise<void>((resolve, reject) => {
+        img.onload = () => resolve();
+        img.onerror = () => reject(new Error('poster raster failed'));
+        img.src = url;
+      });
+      return { img, url };
+    } catch (e) {
+      URL.revokeObjectURL(url);
+      throw e;
+    }
+  };
+
+  let loaded: { img: HTMLImageElement; url: string };
   try {
-    const img = new Image();
-    await new Promise<void>((resolve, reject) => {
-      img.onload = () => resolve();
-      img.onerror = () => reject(new Error('poster raster failed'));
-      img.src = srcUrl;
-    });
+    loaded = await loadSvg(new XMLSerializer().serializeToString(clone));
+  } catch {
+    // Best effort: font inlining is never fatal — retry without the injected css.
+    style.remove();
+    loaded = await loadSvg(new XMLSerializer().serializeToString(clone));
+  }
+  const { img, url: srcUrl } = loaded;
+  try {
     const canvas = document.createElement('canvas');
     canvas.width = POSTER_W;
     canvas.height = POSTER_H;
