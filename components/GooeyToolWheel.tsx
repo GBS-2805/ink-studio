@@ -148,13 +148,12 @@ void main() {
   float revealMask = smoothstep(0.05, 0.34, reveal);
   vec3 finalCol = mix(cooledMatte, thermalCol, revealMask);
 
-  // Approved treatment: unused orbs read as faded frosted glass over the goo —
-  // milky, desaturated, translucent — while the docked orb keeps full heat.
-  vec3 frostCol = vec3(0.62, 0.62, 0.66);
-  vec3 colOut = mix(finalCol, frostCol, coolMask * 0.82);
-  float alphaOut = alpha * mix(1.0, 0.62, coolMask);
+  // Findings style: orbs read as floating translucent mid-gray circles, no border,
+  // white monoline glyphs on top; the docked orb sits a touch denser than faded ones.
+  vec3 orbCol = vec3(0.541, 0.541, 0.541);
+  float alphaOut = alpha * mix(0.92, 0.72, coolMask);
 
-  gl_FragColor = vec4(colOut * alphaOut, alphaOut);
+  gl_FragColor = vec4(orbCol * alphaOut, alphaOut);
 }
 `;
 
@@ -705,12 +704,11 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
               const distH = Math.hypot(dxH, dyH);
               const disc = Math.exp(-(distH * distH) / (2 * hot.radius * hot.radius));
               const reveal = Math.max(0, Math.min(1, disc * heatOn));
-              const [r, g, b] = shadeCpuPixel(field, edge, reveal);
               const cm = coolAt(x, y);
-              data[idx] = Math.round(r + (158 - r) * cm * 0.82);
-              data[idx + 1] = Math.round(g + (168 - g) * cm * 0.82);
-              data[idx + 2] = Math.round(b + (189 - b) * cm * 0.82);
-              data[idx + 3] = Math.round(alpha * 255 * (1 - 0.38 * cm));
+              data[idx] = 138;
+              data[idx + 1] = 138;
+              data[idx + 2] = 138;
+              data[idx + 3] = Math.round(alpha * 255 * (0.92 - 0.20 * cm));
             }
           }
         }
