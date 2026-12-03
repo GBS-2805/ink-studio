@@ -186,6 +186,11 @@ export async function exportPoster(opts: { artboard: Artboard }): Promise<void> 
     canvas.height = POSTER_H;
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('canvas 2d unavailable');
+    // The SVG itself is transparent; the editor paints the canvas behind it.
+    // Give the poster that same field so cream/dark content keeps its contrast.
+    const dark = document.documentElement.classList.contains('dark');
+    ctx.fillStyle = dark ? '#0D0D0F' : '#F7F7F8';
+    ctx.fillRect(0, 0, POSTER_W, POSTER_H);
     ctx.drawImage(img, 0, 0, POSTER_W, POSTER_H);
 
     // Redraw the captured subtitle runs on top of the raster.
