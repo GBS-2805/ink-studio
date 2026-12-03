@@ -77,16 +77,21 @@ let healArmed = false;
 function armFirestoreHeal(): void {
   if (healArmed) return;
   healArmed = true;
+  // Observable: if a heal already ran in this tab session, mark the title so
+  // a page snapshot can confirm the reload happened.
+  let priorTries = 0;
+  try {
+    priorTries = Number(sessionStorage.getItem('ink-studio-fs-heals') || '0');
+    if (priorTries > 0) document.title = `${document.title} [fs-heal]`;
+  } catch { /* storage blocked: no marker */ }
   const isFsAssertion = (msg: string) =>
     /FIRESTORE/i.test(msg) && /INTERNAL ASSERTION FAILED/.test(msg);
   const heal = (): void => {
     if (typeof window === 'undefined') return;
     try {
-      if (sessionStorage.getItem('ink-studio-fs-healed')) return;
-      sessionStorage.setItem('ink-studio-fs-healed', '1');
-    } catch {
-      /* no storage: heal anyway */
-    }
+      if (priorTries >= 2) return;
+      sessionStorage.setItem('ink-studio-fs-heals', String(priorTries + 1));
+    } catch { /* no storage: heal anyway */ }
     const finish = (): void => {
       try { window.location.reload(); } catch { /* ignore */ }
     };
@@ -95,16 +100,45 @@ function armFirestoreHeal(): void {
     // Safety net: never wait longer than 3s before reloading.
     window.setTimeout(finish, 3000);
     terminate(instance).catch(() => {});
-    // Wipe the SDK's persistent cache database directly (its name is
-    // firestore/<projectId>; the SDK's own clearPersistence() API is not
-    // exposed in this build).
+    // Wipe every Firestore cache database. The real cache name is
+    // firestore/<app>/<projectId>/main, so enumerate and match rather than
+    // guess one name; the SDK's own clearPersistence() API is not exposed in
+    // this build.
+    let done = false;
+    const finishOnce = (): void => {
+      if (done) return;
+      done = true;
+      finish();
+    };
+    const deleteDb = (name: string, onDone: () => void): void => {
+      try {
+        const req = indexedDB.deleteDatabase(name);
+        req.onsuccess = onDone;
+        req.onerror = onDone;
+        req.onblocked = onDone;
+      } catch { onDone(); }
+    };
+    const fallback = (): void => {
+      deleteDb('firestore/[DEFAULT]/ink-studio-boards-c7f2/main', finishOnce);
+    };
     try {
-      const req = indexedDB.deleteDatabase('firestore/ink-studio-boards-c7f2');
-      req.onsuccess = finish;
-      req.onerror = finish;
-      req.onblocked = finish;
-    } catch { finish(); }
-    window.setTimeout(finish, 1500);
+      if (typeof indexedDB.databases === 'function') {
+        indexedDB.databases()
+          .then((dbs) => {
+            const names = (dbs || [])
+              .map((d) => d.name || '')
+              .filter((n) => /firestore/i.test(n));
+            if (!names.length) { fallback(); return; }
+            let pending = names.length;
+            names.forEach((n) => {
+              deleteDb(n, () => { if (--pending === 0) finishOnce(); });
+            });
+          })
+          .catch(fallback);
+      } else {
+        fallback();
+      }
+    } catch { fallback(); }
   };
   window.addEventListener('unhandledrejection', (e) => {
     const msg = e.reason instanceof Error ? e.reason.message : String(e.reason ?? '');
