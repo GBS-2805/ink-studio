@@ -65,7 +65,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
 
   const pillSurface =
-    'bg-[#8A8A8A]/85 backdrop-blur-md text-white shadow-lg';
+    'bg-[#8A8A8A]/85 dark:bg-[#16161D]/90 backdrop-blur-md text-white shadow-lg';
 
   return (
     <header className="fixed top-2.5 inset-x-0 z-30 pt-safe px-2.5 sm:px-5 pointer-events-none">

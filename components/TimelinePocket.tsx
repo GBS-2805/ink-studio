@@ -155,7 +155,7 @@ export const TimelinePocket: React.FC<TimelinePocketProps> = ({
         sheetOpen ? 'hidden md:block' : 'block'
       }`}
     >
-      <div className="max-w-3xl mx-auto pointer-events-auto rounded-2xl bg-[#8A8A8A]/85 backdrop-blur-lg shadow-xl overflow-hidden text-white">
+      <div className="max-w-3xl mx-auto pointer-events-auto rounded-2xl bg-[#8A8A8A]/85 dark:bg-[#16161D]/90 backdrop-blur-lg shadow-xl overflow-hidden text-white">
         {/* Always-Visible Top Transport & Finger-Scrubbable Playhead Bar */}
         <div className="px-2 py-1.5 flex items-center gap-2">
           {/* Play / Pause */}

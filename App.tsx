@@ -603,7 +603,7 @@ export const App: React.FC = () => {
             selectedIds.length > 0 ? 'bottom-[212px]' : 'bottom-[208px]'
           } left-1/2 -translate-x-1/2 z-20 px-3`}
         >
-          <div className="px-3 py-1 rounded-full bg-[#8A8A8A]/85 text-[10px] font-medium tracking-wider uppercase text-white backdrop-blur-md whitespace-nowrap shadow-sm">
+          <div className="px-3 py-1 rounded-full bg-[#8A8A8A]/85 dark:bg-[#16161D]/90 text-[10px] font-medium tracking-wider uppercase text-white backdrop-blur-md whitespace-nowrap shadow-sm">
             {announcement}
           </div>
         </div>
@@ -617,7 +617,7 @@ export const App: React.FC = () => {
           disabled={!canUndo}
           aria-label="Undo"
           title="Undo"
-          className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#8A8A8A]/85 backdrop-blur-md text-white flex items-center justify-center disabled:opacity-35 shadow-lg focus-ring"
+          className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#8A8A8A]/85 dark:bg-[#16161D]/90 backdrop-blur-md text-white flex items-center justify-center disabled:opacity-35 shadow-lg focus-ring"
         >
           <Undo2 size={16} />
         </button>
@@ -627,7 +627,7 @@ export const App: React.FC = () => {
           disabled={!canRedo}
           aria-label="Redo"
           title="Redo"
-          className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#8A8A8A]/85 backdrop-blur-md text-white flex items-center justify-center disabled:opacity-35 shadow-lg focus-ring"
+          className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#8A8A8A]/85 dark:bg-[#16161D]/90 backdrop-blur-md text-white flex items-center justify-center disabled:opacity-35 shadow-lg focus-ring"
         >
           <Redo2 size={16} />
         </button>

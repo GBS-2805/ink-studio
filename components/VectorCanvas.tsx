@@ -1079,7 +1079,7 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
   return (
     <div
       ref={containerRef}
-      className="relative w-full h-full overflow-hidden touch-none select-none bg-[#F7F7F8] transition-colors"
+      className="relative w-full h-full overflow-hidden touch-none select-none bg-[#F7F7F8] dark:bg-[#0D0D0F] transition-colors"
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
@@ -1097,14 +1097,14 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
               cx="1"
               cy="1"
               r={clamp(0.75 / Math.sqrt(viewport.zoom), 0.45, 1.2)}
-              fill="#13151A"
+              fill={theme === 'dark' ? 'rgba(244,239,230,0.5)' : '#13151A'}
             />
           </pattern>
 
           {/* 8pt / 32pt Line Grid */}
           <pattern id="grid-lines" width="32" height="32" patternUnits="userSpaceOnUse">
-            <path d="M 32 0 L 0 0 0 32" fill="none" stroke="rgba(128,128,140,0.16)" strokeWidth="0.75" />
-            <path d="M 8 0 V 32 M 16 0 V 32 M 24 0 V 32 M 0 8 H 32 M 0 16 H 32 M 0 24 H 32" fill="none" stroke="rgba(128,128,140,0.06)" strokeWidth="0.5" />
+            <path d="M 32 0 L 0 0 0 32" fill="none" stroke={theme === 'dark' ? 'rgba(244,239,230,0.13)' : 'rgba(128,128,140,0.16)'} strokeWidth="0.75" />
+            <path d="M 8 0 V 32 M 16 0 V 32 M 24 0 V 32 M 0 8 H 32 M 0 16 H 32 M 0 24 H 32" fill="none" stroke={theme === 'dark' ? 'rgba(244,239,230,0.06)' : 'rgba(128,128,140,0.06)'} strokeWidth="0.5" />
           </pattern>
 
           {/* Isometric Grid */}
@@ -1112,7 +1112,7 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
             <path
               d="M 0 8 L 13.856 0 L 27.712 8 L 13.856 16 Z"
               fill="none"
-              stroke="rgba(128,128,140,0.16)"
+              stroke={theme === 'dark' ? 'rgba(244,239,230,0.13)' : 'rgba(128,128,140,0.16)'}
               strokeWidth="0.7"
             />
           </pattern>
@@ -1216,7 +1216,9 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
             rx={16}
             fill={artboard.background === 'transparent' ? 'none' : artboard.background}
             stroke={
-              artboard.background === 'transparent' ? 'rgba(19,21,26,0.08)' : 'rgba(19,21,26,0.12)'
+              theme === 'dark'
+                ? (artboard.background === 'transparent' ? 'rgba(244,239,230,0.10)' : 'rgba(244,239,230,0.14)')
+                : (artboard.background === 'transparent' ? 'rgba(19,21,26,0.08)' : 'rgba(19,21,26,0.12)')
             }
             strokeWidth={1 / viewport.zoom}
             pointerEvents="none"
@@ -1643,7 +1645,7 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
                     const y0 = cyw - rT * Math.sin(a);
                     const x1 = cxw + (rT + 14 / viewport.zoom) * Math.cos(a);
                     const y1 = cyw - (rT + 14 / viewport.zoom) * Math.sin(a);
-                    return <line key={i} x1={x0} y1={y0} x2={x1} y2={y1} stroke="#4A4A4A" strokeWidth={1.5 / viewport.zoom} opacity={0.7} />;
+                    return <line key={i} x1={x0} y1={y0} x2={x1} y2={y1} stroke={theme === 'dark' ? 'rgba(244,239,230,0.55)' : '#4A4A4A'} strokeWidth={1.5 / viewport.zoom} opacity={0.7} />;
                   })}
                 </g>
               );

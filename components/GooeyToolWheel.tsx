@@ -928,7 +928,7 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
             side === 'left' ? 'left-2.5' : 'right-2.5 pointer-events-none'
           }`}
         >
-          <span className="pointer-events-none text-[9px] font-mono-tabular font-semibold tracking-[0.2em] uppercase text-[#3B1F4A]/75">
+          <span className="pointer-events-none text-[9px] font-mono-tabular font-semibold tracking-[0.2em] uppercase ${theme === 'dark' ? 'text-[#E3B4F5]/80' : 'text-[#3B1F4A]/75'}">
             {caption}
           </span>
         </div>
