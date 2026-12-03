@@ -155,7 +155,7 @@ export const TimelinePocket: React.FC<TimelinePocketProps> = ({
         sheetOpen ? 'hidden md:block' : 'block'
       }`}
     >
-      <div className="max-w-3xl mx-auto pointer-events-auto rounded-2xl bg-white/95 dark:bg-[#161619]/95 backdrop-blur-lg border border-slate-200 dark:border-white/15 shadow-xl overflow-hidden text-[#13151A] dark:text-[#F4EFE6]">
+      <div className="max-w-3xl mx-auto pointer-events-auto rounded-2xl bg-[#8A8A8A]/85 backdrop-blur-lg shadow-xl overflow-hidden text-white">
         {/* Always-Visible Top Transport & Finger-Scrubbable Playhead Bar */}
         <div className="px-2 py-1.5 flex items-center gap-2">
           {/* Play / Pause */}
@@ -165,8 +165,8 @@ export const TimelinePocket: React.FC<TimelinePocketProps> = ({
             aria-label={motion.isPlaying ? 'Pause timeline' : 'Play timeline'}
             className={`min-w-[38px] min-h-[38px] rounded-xl flex items-center justify-center shrink-0 transition-colors focus-ring ${
               motion.isPlaying
-                ? 'bg-[#FF4D1A] text-white'
-                : 'bg-[#EB631B] text-[#13151A]'
+                ? 'bg-[#3B1F4A] text-white'
+                : 'bg-[#3B1F4A] text-white'
             }`}
           >
             {motion.isPlaying ? <Pause size={15} /> : <Play size={15} className="translate-x-[0.5px]" />}
@@ -225,7 +225,7 @@ export const TimelinePocket: React.FC<TimelinePocketProps> = ({
                 <span
                   key={t}
                   style={{ left: `${clamp((t / Math.max(1, motion.durationMs)) * 100, 0, 100)}%` }}
-                  className="absolute bottom-1 -translate-x-1/2 w-2 h-2 rotate-45 bg-[#FAD147] border border-[#FF4D1A] pointer-events-none"
+                  className="absolute bottom-1 -translate-x-1/2 w-2 h-2 rotate-45 bg-[#E3B4F5] border border-[#3B1F4A] pointer-events-none"
                 />
               ))}
 
@@ -234,8 +234,8 @@ export const TimelinePocket: React.FC<TimelinePocketProps> = ({
               className="absolute top-0.5 bottom-0.5 -translate-x-1/2 flex flex-col items-center pointer-events-none"
               style={{ left: `${progress * 100}%` }}
             >
-              <div className="w-3 h-3 rounded-full bg-[#FF4D1A] border-2 border-white shadow-md" />
-              <div className="w-[2px] flex-1 bg-[#FF4D1A]" />
+              <div className="w-3 h-3 rounded-full bg-[#E3B4F5] border-2 border-[#3B1F4A] shadow-md" />
+              <div className="w-[2px] flex-1 bg-[#E3B4F5]" />
             </div>
           </div>
 
@@ -252,7 +252,7 @@ export const TimelinePocket: React.FC<TimelinePocketProps> = ({
             title={selectedHasKeyframeHere ? 'Remove keyframe' : 'Add keyframe at playhead'}
             className={`min-w-[38px] min-h-[38px] rounded-xl border flex items-center justify-center shrink-0 transition-colors focus-ring ${
               selectedHasKeyframeHere
-                ? 'bg-[#FAD147]/20 border-[#FAD147] text-[#EB631B]'
+                ? 'bg-[#E3B4F5]/20 border-[#E3B4F5] text-[#3B1F4A]'
                 : 'border-slate-200 dark:border-white/15 text-slate-600 dark:text-zinc-300 hover:bg-black/5 dark:hover:bg-white/10'
             }`}
           >
@@ -290,7 +290,7 @@ export const TimelinePocket: React.FC<TimelinePocketProps> = ({
                   type="button"
                   onClick={onOpenMotionSheet}
                   aria-label="Open Motion & Export settings"
-                  className="px-2 py-1 rounded-lg bg-slate-200/70 dark:bg-white/10 text-[10px] font-semibold flex items-center gap-1 hover:bg-[#EB631B] hover:text-[#13151A] transition-colors focus-ring"
+                  className="px-2 py-1 rounded-lg bg-slate-200/70 dark:bg-white/10 text-[10px] font-semibold flex items-center gap-1 hover:bg-[#3B1F4A] hover:text-white transition-colors focus-ring"
                 >
                   <SlidersHorizontal size={11} /> Easing &amp; Export
                 </button>
@@ -311,7 +311,7 @@ export const TimelinePocket: React.FC<TimelinePocketProps> = ({
                   <div
                     key={node.id}
                     className={`flex items-center gap-2 px-2.5 h-8 transition-colors ${
-                      isSel ? 'bg-orange-500/10' : ''
+                      isSel ? 'bg-[#E3B4F5]/15' : ''
                     }`}
                   >
                     <button
@@ -321,12 +321,12 @@ export const TimelinePocket: React.FC<TimelinePocketProps> = ({
                     >
                       <span
                         className="w-2 h-2 rounded-full shrink-0 border border-white/25"
-                        style={{ backgroundColor: dotColor || '#EB631B' }}
+                        style={{ backgroundColor: dotColor || '#E3B4F5' }}
                       />
                       <span
                         className={`text-[11px] truncate ${
                           isSel
-                            ? 'font-bold text-[#EB631B]'
+                            ? 'font-bold text-white'
                             : 'font-medium text-slate-700 dark:text-zinc-300'
                         }`}
                       >
@@ -354,7 +354,7 @@ export const TimelinePocket: React.FC<TimelinePocketProps> = ({
                     >
                       <div className="w-full h-1 rounded-full bg-slate-200 dark:bg-white/10" />
                       <div
-                        className="absolute top-0.5 bottom-0.5 w-[1.5px] bg-[#FF4D1A] pointer-events-none"
+                        className="absolute top-0.5 bottom-0.5 w-[1.5px] bg-[#E3B4F5] pointer-events-none"
                         style={{ left: `${progress * 100}%` }}
                       />
                       {times.map((t) => {
@@ -377,9 +377,9 @@ export const TimelinePocket: React.FC<TimelinePocketProps> = ({
                             <span
                               className={`block w-2.5 h-2.5 rotate-45 border transition-transform ${
                                 activeHere
-                                  ? 'bg-[#FAD147] border-[#FF4D1A] scale-110 shadow-sm'
+                                  ? 'bg-[#E3B4F5] border-[#3B1F4A] scale-110 shadow-sm'
                                   : isSel
-                                  ? 'bg-[#EB631B] border-white/80'
+                                  ? 'bg-[#3B1F4A] border-white/80'
                                   : 'bg-sky-400/90 border-white/60'
                               }`}
                             />

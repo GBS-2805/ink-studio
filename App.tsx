@@ -600,7 +600,7 @@ export const App: React.FC = () => {
             selectedIds.length > 0 ? 'bottom-[212px]' : 'bottom-[208px]'
           } left-1/2 -translate-x-1/2 z-20 px-3`}
         >
-          <div className="px-3 py-1 rounded-full bg-white/85 dark:bg-[#161618]/90 border border-slate-200 dark:border-white/10 text-[10px] font-medium tracking-wider uppercase text-slate-600 dark:text-zinc-300 backdrop-blur-md whitespace-nowrap shadow-sm">
+          <div className="px-3 py-1 rounded-full bg-[#8A8A8A]/85 text-[10px] font-medium tracking-wider uppercase text-white backdrop-blur-md whitespace-nowrap shadow-sm">
             {announcement}
           </div>
         </div>
@@ -614,7 +614,7 @@ export const App: React.FC = () => {
           disabled={!canUndo}
           aria-label="Undo"
           title="Undo"
-          className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white/90 dark:bg-[#161618]/90 backdrop-blur-md border border-slate-200 dark:border-white/10 text-[#13151A] dark:text-[#F4EFE6] flex items-center justify-center disabled:opacity-35 shadow-lg focus-ring"
+          className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#8A8A8A]/85 backdrop-blur-md text-white flex items-center justify-center disabled:opacity-35 shadow-lg focus-ring"
         >
           <Undo2 size={16} />
         </button>
@@ -624,7 +624,7 @@ export const App: React.FC = () => {
           disabled={!canRedo}
           aria-label="Redo"
           title="Redo"
-          className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white/90 dark:bg-[#161618]/90 backdrop-blur-md border border-slate-200 dark:border-white/10 text-[#13151A] dark:text-[#F4EFE6] flex items-center justify-center disabled:opacity-35 shadow-lg focus-ring"
+          className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#8A8A8A]/85 backdrop-blur-md text-white flex items-center justify-center disabled:opacity-35 shadow-lg focus-ring"
         >
           <Redo2 size={16} />
         </button>
@@ -657,7 +657,7 @@ export const App: React.FC = () => {
                   onClick={handleDuplicate}
                   aria-label="Duplicate selection"
                   title="Duplicate"
-                  className="min-w-[40px] min-h-[40px] rounded-full bg-white/90 dark:bg-[#161618]/90 backdrop-blur-md border border-slate-200 dark:border-white/10 text-[#13151A] dark:text-[#F4EFE6] flex items-center justify-center shadow-lg focus-ring"
+                  className="min-w-[40px] min-h-[40px] rounded-full bg-[#8A8A8A]/85 backdrop-blur-md text-white flex items-center justify-center shadow-lg focus-ring"
                 >
                   <Copy size={14} />
                 </button>
@@ -666,7 +666,7 @@ export const App: React.FC = () => {
                   onClick={handleDelete}
                   aria-label="Delete selection"
                   title="Delete"
-                  className="min-w-[40px] min-h-[40px] rounded-full bg-white/90 dark:bg-[#161618]/90 backdrop-blur-md border border-slate-200 dark:border-white/10 text-rose-500 flex items-center justify-center shadow-lg focus-ring"
+                  className="min-w-[40px] min-h-[40px] rounded-full bg-[#8A8A8A]/85 backdrop-blur-md text-rose-500 flex items-center justify-center shadow-lg focus-ring"
                 >
                   <Trash2 size={14} />
                 </button>

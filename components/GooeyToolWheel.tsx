@@ -86,10 +86,10 @@ vec3 benchoContourPhysics(float bodyDepth, float reveal) {
   // 1. Interior core temperature depends on reveal power:
   //    - medium reveal (0.2..0.55): cobalt blue -> sky cyan
   //    - high reveal (0.6..1.0): warms into golden-amber -> fiery red-orange core
-  vec3 cCobalt   = vec3(0.16, 0.42, 0.90);
-  vec3 cCyan     = vec3(0.35, 0.72, 0.92);
-  vec3 cGold     = vec3(0.98, 0.78, 0.24);
-  vec3 cRedHot   = vec3(0.98, 0.27, 0.11);
+  vec3 cCobalt   = vec3(0.42, 0.29, 0.55);
+  vec3 cCyan     = vec3(0.85, 0.65, 0.90);
+  vec3 cGold     = vec3(0.97, 0.71, 0.87);
+  vec3 cRedHot   = vec3(1.00, 0.77, 0.78);
 
   vec3 coolCore = mix(cCyan, cCobalt, smoothstep(0.35, 0.92, bodyDepth));
   vec3 hotCore  = mix(cGold, cRedHot, smoothstep(0.55, 0.96, reveal));
@@ -99,9 +99,9 @@ vec3 benchoContourPhysics(float bodyDepth, float reveal) {
   //    outermost edge = coral-magenta (#F53D6E)
   //    sub-rim        = warm red-orange -> amber-gold (#FCCD3A)
   //    inner body     = interior (blue at medium heat, red-orange at hot center)
-  vec3 cOuterPink = vec3(0.95, 0.25, 0.48);
-  vec3 cSubCoral  = vec3(0.98, 0.42, 0.20);
-  vec3 cSubGold   = vec3(0.98, 0.82, 0.28);
+  vec3 cOuterPink = vec3(0.79, 0.56, 0.88);
+  vec3 cSubCoral  = vec3(0.85, 0.65, 0.90);
+  vec3 cSubGold   = vec3(0.93, 0.72, 0.91);
 
   if (bodyDepth < 0.16) {
     return mix(cOuterPink, cSubCoral, smoothstep(0.0, 0.16, bodyDepth));
@@ -131,8 +131,8 @@ void main() {
   float bodyDepth = clamp((field - edge) / 0.38, 0.0, 1.0);
 
   // Clean matte neutral grey outside the thermal reveal disc
-  vec3 cMatteEdge = vec3(0.38, 0.40, 0.45);
-  vec3 cMatteCore = vec3(0.50, 0.52, 0.57);
+  vec3 cMatteEdge = vec3(0.50, 0.51, 0.53);
+  vec3 cMatteCore = vec3(0.60, 0.60, 0.62);
   vec3 cooledMatte = mix(cMatteEdge, cMatteCore, smoothstep(0.0, 0.75, bodyDepth));
 
   // Circular thermal reveal disc centered on active orb / crest
@@ -150,7 +150,7 @@ void main() {
 
   // Approved treatment: unused orbs read as faded frosted glass over the goo —
   // milky, desaturated, translucent — while the docked orb keeps full heat.
-  vec3 frostCol = vec3(0.62, 0.66, 0.74);
+  vec3 frostCol = vec3(0.62, 0.62, 0.66);
   vec3 colOut = mix(finalCol, frostCol, coolMask * 0.82);
   float alphaOut = alpha * mix(1.0, 0.62, coolMask);
 
@@ -175,18 +175,18 @@ function shadeCpuPixel(
   ];
 
   const bodyDepth = clamp01((field - edge) / 0.38);
-  const cooledMatte = mix3([97, 102, 115], [128, 133, 145], ss(0, 0.75, bodyDepth));
+  const cooledMatte = mix3([128, 130, 135], [153, 153, 158], ss(0, 0.75, bodyDepth));
 
   if (reveal < 0.05) return cooledMatte;
 
-  const coolCore = mix3([89, 184, 235], [41, 107, 230], ss(0.35, 0.92, bodyDepth));
-  const hotCore = mix3([250, 199, 61], [250, 69, 28], ss(0.55, 0.96, reveal));
+  const coolCore = mix3([217, 166, 230], [107, 74, 140], ss(0.35, 0.92, bodyDepth));
+  const hotCore = mix3([247, 181, 222], [255, 196, 200], ss(0.55, 0.96, reveal));
   const interior = mix3(coolCore, hotCore, ss(0.38, 0.76, reveal));
 
   let therm: [number, number, number];
-  if (bodyDepth < 0.16) therm = mix3([242, 64, 122], [250, 107, 51], ss(0, 0.16, bodyDepth));
-  else if (bodyDepth < 0.36) therm = mix3([250, 107, 51], [250, 209, 71], ss(0.16, 0.36, bodyDepth));
-  else if (bodyDepth < 0.62) therm = mix3([250, 209, 71], interior, ss(0.36, 0.62, bodyDepth));
+  if (bodyDepth < 0.16) therm = mix3([201, 143, 224], [217, 166, 230], ss(0, 0.16, bodyDepth));
+  else if (bodyDepth < 0.36) therm = mix3([217, 166, 230], [237, 184, 232], ss(0.16, 0.36, bodyDepth));
+  else if (bodyDepth < 0.62) therm = mix3([237, 184, 232], interior, ss(0.36, 0.62, bodyDepth));
   else therm = interior;
 
   return mix3(cooledMatte, therm, ss(0.05, 0.34, reveal));
@@ -888,7 +888,7 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
             side === 'left' ? 'left-2.5' : 'right-2.5 pointer-events-none'
           }`}
         >
-          <span className="pointer-events-none text-[9px] font-mono-tabular font-semibold tracking-[0.2em] uppercase text-slate-500 dark:text-zinc-400/90">
+          <span className="pointer-events-none text-[9px] font-mono-tabular font-semibold tracking-[0.2em] uppercase text-[#3B1F4A]/75">
             {caption}
           </span>
         </div>

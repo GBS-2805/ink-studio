@@ -1073,13 +1073,13 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
   }, [selectedNodes]);
 
   // Dotted grid fade on zoom out
-  const dotGridOpacity = clamp((viewport.zoom - 0.35) * 0.75, 0, theme === 'dark' ? 0.32 : 0.42);
+  const dotGridOpacity = clamp((viewport.zoom - 0.35) * 0.75, 0, 0.3);
   const editingNode = nodes.find((n) => n.id === editingTextId);
 
   return (
     <div
       ref={containerRef}
-      className="relative w-full h-full overflow-hidden touch-none select-none bg-[#ECEEF2] dark:bg-[#0D0D0F] transition-colors"
+      className="relative w-full h-full overflow-hidden touch-none select-none bg-[#F7F7F8] transition-colors"
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
@@ -1097,7 +1097,7 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
               cx="1"
               cy="1"
               r={clamp(0.75 / Math.sqrt(viewport.zoom), 0.45, 1.2)}
-              fill={theme === 'dark' ? '#A1A1AA' : '#64748B'}
+              fill="#13151A"
             />
           </pattern>
 
@@ -1118,15 +1118,17 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
           </pattern>
 
           {/* Metaball Goo SVG Filter — softer wide alpha ramp & earlier lava-lamp merge */}
-          <filter id="scene-metaball-goo" x="-35%" y="-35%" width="170%" height="170%">
-            <feGaussianBlur in="SourceGraphic" stdDeviation={reducedMotion ? 0 : 9} result="blur" />
+          <filter id="scene-metaball-goo" x="-45%" y="-45%" width="190%" height="190%">
+            <feGaussianBlur in="SourceGraphic" stdDeviation={reducedMotion ? 0 : 14} result="blur" />
             <feColorMatrix
               in="blur"
               mode="matrix"
-              values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 14 -4.2"
+              values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 10 -2.4"
               result="goo"
             />
-            <feComposite in="SourceGraphic" in2="goo" operator="atop" />
+            <feComponentTransfer in="goo" result="gooSoft">
+              <feFuncA type="table" tableValues="0 0.94" />
+            </feComponentTransfer>
           </filter>
 
           {/* Thermal Heat-Word SVG Filter — true FLIR thermal camera colormap LUT */}
@@ -1166,6 +1168,18 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
               </linearGradient>
             );
           })}
+          {/* Findings: goo reads as a soft multi-stop gradient cloud */}
+          {nodes.map((n) => {
+            if (!n.effects || !n.effects.includes('metaball-goo')) return null;
+            return (
+              <radialGradient key={`goo-grad-${n.id}`} id={`goo-grad-${n.id}`} cx="50%" cy="42%" r="72%">
+                <stop offset="0%" stopColor="#FFC4C8" />
+                <stop offset="38%" stopColor="#F6B3D4" />
+                <stop offset="68%" stopColor="#D9A6E6" />
+                <stop offset="100%" stopColor="#C98FE0" />
+              </radialGradient>
+            );
+          })}
         </defs>
 
         {/* Camera Transform Group */}
@@ -1202,11 +1216,7 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
             rx={16}
             fill={artboard.background === 'transparent' ? 'none' : artboard.background}
             stroke={
-              artboard.background === 'transparent'
-                ? theme === 'dark'
-                  ? 'rgba(255,255,255,0.05)'
-                  : 'rgba(19,21,26,0.08)'
-                : 'rgba(19,21,26,0.12)'
+              artboard.background === 'transparent' ? 'rgba(19,21,26,0.08)' : 'rgba(19,21,26,0.12)'
             }
             strokeWidth={1 / viewport.zoom}
             pointerEvents="none"
@@ -1224,8 +1234,8 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
             const op = evalT ? evalT.opacity : node.opacity;
             const activeAnchors = evalT?.anchors || node.anchors;
 
-            const paintFill = typeof node.fill === 'string' ? node.fill : `url(#grad-${node.id})`;
             const hasGoo = node.effects.includes('metaball-goo');
+            const paintFill = hasGoo ? `url(#goo-grad-${node.id})` : typeof node.fill === 'string' ? node.fill : `url(#grad-${node.id})`;
             const hasThermal = node.effects.includes('thermal-heat');
             const hasAscii = node.effects.includes('ascii-matrix');
             const filterAttr = hasGoo
@@ -1617,6 +1627,27 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
             </g>
           ))}
 
+          {/* Findings: dial-rim tick arc around each goo blob */}
+          {nodes
+            .filter((n) => n.visible && n.effects.includes('metaball-goo'))
+            .map((n) => {
+              const cxw = n.x + n.width / 2;
+              const cyw = n.y + n.height / 2;
+              const rT = Math.max(n.width, n.height) * 0.6 + 18 / viewport.zoom;
+              return (
+                <g key={`tickarc-${n.id}`} pointerEvents="none">
+                  {Array.from({ length: 15 }, (_, i) => {
+                    const deg = 100 + i * 7;
+                    const a = (deg * Math.PI) / 180;
+                    const x0 = cxw + rT * Math.cos(a);
+                    const y0 = cyw - rT * Math.sin(a);
+                    const x1 = cxw + (rT + 14 / viewport.zoom) * Math.cos(a);
+                    const y1 = cyw - (rT + 14 / viewport.zoom) * Math.sin(a);
+                    return <line key={i} x1={x0} y1={y0} x2={x1} y2={y1} stroke="#4A4A4A" strokeWidth={1.5 / viewport.zoom} opacity={0.7} />;
+                  })}
+                </g>
+              );
+            })}
           {/* Selection Bounding Box + Touch Resize/Rotate Handles */}
           {selectionBox && activeTool === 'select' && !isPlaying && (
             <g
@@ -1626,28 +1657,33 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
                 -selectionBox.height / 2
               })`}
             >
-              <rect
-                x={0}
-                y={0}
-                width={selectionBox.width}
-                height={selectionBox.height}
-                fill="none"
-                stroke="#2563EB"
-                strokeWidth={1.5 / viewport.zoom}
-                pointerEvents="none"
-              />
+                            {(() => {
+                const w = selectionBox.width, h = selectionBox.height;
+                const arm = Math.min(24, Math.max(10, Math.min(w, h) * 0.22)) / viewport.zoom;
+                const off = 6 / viewport.zoom;
+                const b = (x: number, y: number, sx: number, sy: number) =>
+                  `M ${x + sx * arm} ${y} L ${x} ${y} L ${x} ${y + sy * arm}`;
+                return (
+                  <path
+                    d={`${b(-off, -off, 1, 1)} ${b(w + off, -off, -1, 1)} ${b(w + off, h + off, -1, -1)} ${b(-off, h + off, 1, -1)}`}
+                    fill="none"
+                    stroke="rgba(19,21,26,0.55)"
+                    strokeWidth={1.5 / viewport.zoom}
+                    pointerEvents="none"
+                  />
+                );
+              })()}
+              {/* Fine crosshair at the selection center */}
+              <g pointerEvents="none" opacity={0.65}>
+                <line x1={selectionBox.width / 2 - 9 / viewport.zoom} y1={selectionBox.height / 2} x2={selectionBox.width / 2 + 9 / viewport.zoom} y2={selectionBox.height / 2} stroke="#3B1F4A" strokeWidth={1.2 / viewport.zoom} />
+                <line x1={selectionBox.width / 2} y1={selectionBox.height / 2 - 9 / viewport.zoom} x2={selectionBox.width / 2} y2={selectionBox.height / 2 + 9 / viewport.zoom} stroke="#3B1F4A" strokeWidth={1.2 / viewport.zoom} />
+                <circle cx={selectionBox.width / 2} cy={selectionBox.height / 2} r={2 / viewport.zoom} fill="#3B1F4A" />
+              </g>
 
               {/* Single-selection Rotation Stem & Handle */}
               {selectedNodes.length === 1 && (
                 <g>
-                  <line
-                    x1={selectionBox.width / 2}
-                    y1={0}
-                    x2={selectionBox.width / 2}
-                    y2={-24 / viewport.zoom}
-                    stroke="#2563EB"
-                    strokeWidth={1.2 / viewport.zoom}
-                  />
+                  <line x1={selectionBox.width / 2} y1={0} x2={selectionBox.width / 2} y2={-24 / viewport.zoom} stroke="rgba(19,21,26,0.4)" strokeWidth={1.2 / viewport.zoom} />
                   <circle
                     cx={selectionBox.width / 2}
                     cy={-24 / viewport.zoom}
@@ -1667,15 +1703,7 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
                       };
                     }}
                   />
-                  <circle
-                    cx={selectionBox.width / 2}
-                    cy={-24 / viewport.zoom}
-                    r={5.5 / viewport.zoom}
-                    fill="#FFFFFF"
-                    stroke="#2563EB"
-                    strokeWidth={2 / viewport.zoom}
-                    pointerEvents="none"
-                  />
+                  <circle cx={selectionBox.width / 2} cy={-24 / viewport.zoom} r={3.5 / viewport.zoom} fill="#13151A" pointerEvents="none" />
                 </g>
               )}
 
@@ -1706,18 +1734,7 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
                           };
                         }}
                       />
-                      <rect
-                        x={hx - 4.5 / viewport.zoom}
-                        y={hy - 4.5 / viewport.zoom}
-                        width={9 / viewport.zoom}
-                        height={9 / viewport.zoom}
-                        rx={2 / viewport.zoom}
-                        fill="#FFFFFF"
-                        stroke="#2563EB"
-                        strokeWidth={1.8 / viewport.zoom}
-                        pointerEvents="none"
-                      />
-                    </g>
+                      </g>
                   );
                 })}
 

@@ -62,7 +62,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
 
   const pillSurface =
-    'bg-white/90 dark:bg-[#161618]/90 backdrop-blur-md border border-slate-200 dark:border-white/10 text-[#13151A] dark:text-[#F4EFE6] shadow-lg';
+    'bg-[#8A8A8A]/85 backdrop-blur-md text-white shadow-lg';
 
   return (
     <header className="fixed top-2.5 inset-x-0 z-30 pt-safe px-2.5 sm:px-5 pointer-events-none">
@@ -80,7 +80,7 @@ export const TopBar: React.FC<TopBarProps> = ({
             <span className="truncate max-w-[128px] min-[400px]:max-w-[160px] sm:max-w-[220px]">
               {artboard.name}
             </span>
-            <ChevronDown size={15} className="text-slate-400 shrink-0" />
+            <ChevronDown size={15} className="text-white/70 shrink-0" />
           </button>
 
           {boardMenuOpen && (
@@ -96,7 +96,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                   className={`w-full min-h-[44px] px-3 rounded-xl text-left text-xs font-semibold flex items-center justify-between focus-ring ${
                     artboard.id === ab.id
                       ? 'bg-[#EB631B] text-[#13151A]'
-                      : 'hover:bg-black/5 dark:hover:bg-white/5'
+                      : 'hover:bg-white/10'
                   }`}
                 >
                   <span>{ab.name}</span>
@@ -170,7 +170,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                   onZoomFit();
                   setMoreMenuOpen(false);
                 }}
-                className="w-full min-h-[42px] px-3 rounded-xl text-left text-xs font-semibold flex items-center justify-between hover:bg-black/5 dark:hover:bg-white/5 focus-ring"
+                className="w-full min-h-[42px] px-3 rounded-xl text-left text-xs font-semibold flex items-center justify-between hover:bg-white/10 focus-ring"
               >
                 <span className="flex items-center gap-2.5">
                   <Maximize2 size={15} /> Fit Board
@@ -183,7 +183,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                   onCycleGrid();
                   setMoreMenuOpen(false);
                 }}
-                className="w-full min-h-[42px] px-3 rounded-xl text-left text-xs font-semibold flex items-center justify-between hover:bg-black/5 dark:hover:bg-white/5 focus-ring"
+                className="w-full min-h-[42px] px-3 rounded-xl text-left text-xs font-semibold flex items-center justify-between hover:bg-white/10 focus-ring"
               >
                 <span className="flex items-center gap-2.5">
                   <Grid3X3 size={15} /> Grid Mode
@@ -197,7 +197,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                   onOpenSheet('layers');
                   setMoreMenuOpen(false);
                 }}
-                className="w-full min-h-[40px] px-3 rounded-xl text-left text-xs font-semibold flex items-center gap-2.5 hover:bg-black/5 dark:hover:bg-white/5 focus-ring"
+                className="w-full min-h-[40px] px-3 rounded-xl text-left text-xs font-semibold flex items-center gap-2.5 hover:bg-white/10 focus-ring"
               >
                 <Layers size={15} /> Layers
               </button>
@@ -207,7 +207,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                   onOpenSheet('motion');
                   setMoreMenuOpen(false);
                 }}
-                className="w-full min-h-[40px] px-3 rounded-xl text-left text-xs font-semibold flex items-center gap-2.5 hover:bg-black/5 dark:hover:bg-white/5 focus-ring"
+                className="w-full min-h-[40px] px-3 rounded-xl text-left text-xs font-semibold flex items-center gap-2.5 hover:bg-white/10 focus-ring"
               >
                 <Flame size={15} /> Motion &amp; Export
               </button>
@@ -219,7 +219,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                   else onSignIn?.();
                   setMoreMenuOpen(false);
                 }}
-                className="w-full min-h-[40px] px-3 rounded-xl text-left text-xs font-semibold flex items-center gap-2.5 hover:bg-black/5 dark:hover:bg-white/5 focus-ring"
+                className="w-full min-h-[40px] px-3 rounded-xl text-left text-xs font-semibold flex items-center gap-2.5 hover:bg-white/10 focus-ring"
               >
                 {user && user.isGoogle ? (
                   <>
