@@ -45,6 +45,7 @@ import { GooeyToolWheel, WheelItem } from './components/GooeyToolWheel';
 import { TopBar } from './components/TopBar';
 import { StudioSheet } from './components/StudioSheet';
 import { TimelinePocket } from './components/TimelinePocket';
+import { boardCloud } from './services/boardCloud';
 
 const MAX_HISTORY = 100;
 
@@ -314,6 +315,49 @@ export const App: React.FC = () => {
     handleZoomToFit();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Board persistence + cloud sync (sanctioned Firebase deviation)
+  const hydratedRef = useRef(false);
+  const editedRef = useRef(false);
+  const firstRunRef = useRef(true);
+  useEffect(() => {
+    let cancelled = false;
+    boardCloud.load().then((saved) => {
+      if (cancelled) return;
+      if (saved && !editedRef.current) {
+        if (saved.nodes) setNodes(saved.nodes as unknown as SceneNode[]);
+        if (saved.artboard) setArtboard((prev) => ({ ...prev, ...(saved.artboard as object) }));
+        if (saved.tokens) setTokens((prev) => ({ ...prev, ...(saved.tokens as object) }));
+        if (saved.motion) setMotion((prev) => ({ ...prev, ...(saved.motion as object), isPlaying: false }));
+      }
+      hydratedRef.current = true;
+    }).catch(() => {
+      hydratedRef.current = true;
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const motionSettingsKey = `${motion.durationMs}|${motion.loop}|${motion.cutOnMotion}`;
+  useEffect(() => {
+    if (firstRunRef.current) {
+      firstRunRef.current = false;
+      return;
+    }
+    editedRef.current = true;
+    if (!hydratedRef.current) return;
+    const t = window.setTimeout(() => {
+      boardCloud.save({
+        nodes: JSON.parse(JSON.stringify(nodes)),
+        artboard: { ...artboard },
+        tokens: { ...tokens },
+        motion: { durationMs: motion.durationMs, loop: motion.loop, cutOnMotion: motion.cutOnMotion },
+      });
+    }, 900);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nodes, artboard, tokens, motionSettingsKey]);
 
   // 60fps Motion Engine Playback Loop
   useEffect(() => {
