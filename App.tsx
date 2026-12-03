@@ -572,54 +572,13 @@ export const App: React.FC = () => {
         />
       </main>
 
-      {/* Floating Selection Edit Pill (cleanly above bottom Undo/Redo pocket) */}
-      {selectedIds.length > 0 && activeSheet === null && (() => {
-        const firstSel = nodes.find((n) => n.id === selectedIds[0]);
-        const editLabel =
-          selectedIds.length > 1
-            ? `Edit ${selectedIds.length} Items`
-            : firstSel
-            ? `Edit ${firstSel.type.charAt(0).toUpperCase() + firstSel.type.slice(1)}`
-            : 'Edit Item';
-        return (
-          <div className="fixed bottom-[72px] left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 px-1.5 py-1 rounded-full bg-white/95 dark:bg-[#161619]/95 backdrop-blur-md border border-slate-200 dark:border-white/15 shadow-xl">
-            <button
-              type="button"
-              onClick={() => setActiveSheet('inspector')}
-              className="min-h-[38px] px-4 rounded-full bg-[#EB631B] text-[#13151A] text-xs font-bold flex items-center gap-1.5 active:scale-[0.97] transition-transform whitespace-nowrap focus-ring"
-            >
-              <Pencil size={13} strokeWidth={2.4} />
-              <span>{editLabel}</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleDuplicate}
-              aria-label="Duplicate selection"
-              title="Duplicate"
-              className="min-w-[38px] min-h-[38px] rounded-full flex items-center justify-center text-[#13151A] dark:text-[#F4EFE6] hover:bg-black/5 dark:hover:bg-white/10 focus-ring"
-            >
-              <Copy size={14} />
-            </button>
-            <button
-              type="button"
-              onClick={handleDelete}
-              aria-label="Delete selection"
-              title="Delete"
-              className="min-w-[38px] min-h-[38px] rounded-full flex items-center justify-center text-rose-500 hover:bg-rose-500/10 focus-ring"
-            >
-              <Trash2 size={14} />
-            </button>
-          </div>
-        );
-      })()}
-
-      {/* Live Status Cue when present */}
+{/* Live Status Cue when present */}
       {announcement && activeSheet === null && (
         <div
           role="status"
           aria-live="polite"
           className={`pointer-events-none fixed ${
-            selectedIds.length > 0 ? 'bottom-[126px]' : 'bottom-[72px]'
+            selectedIds.length > 0 ? 'bottom-[212px]' : 'bottom-[208px]'
           } left-1/2 -translate-x-1/2 z-20 px-3`}
         >
           <div className="px-3 py-1 rounded-full bg-white/85 dark:bg-[#161618]/90 border border-slate-200 dark:border-white/10 text-[10px] font-medium tracking-wider uppercase text-slate-600 dark:text-zinc-300 backdrop-blur-md whitespace-nowrap shadow-sm">
@@ -628,29 +587,72 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {/* Bottom Center Thumb Pocket: Undo / Redo nestled cleanly between Left & Right Wheels */}
-      <div className="fixed bottom-3.5 left-1/2 -translate-x-1/2 pb-safe z-30 flex items-center gap-1.5">
-        <button
-          type="button"
-          onClick={handleUndo}
-          disabled={!canUndo}
-          aria-label="Undo"
-          title="Undo"
-          className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white/90 dark:bg-[#161618]/90 backdrop-blur-md border border-slate-200 dark:border-white/10 text-[#13151A] dark:text-[#F4EFE6] flex items-center justify-center disabled:opacity-35 shadow-lg focus-ring"
-        >
-          <Undo2 size={16} />
-        </button>
-        <button
-          type="button"
-          onClick={handleRedo}
-          disabled={!canRedo}
-          aria-label="Redo"
-          title="Redo"
-          className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white/90 dark:bg-[#161618]/90 backdrop-blur-md border border-slate-200 dark:border-white/10 text-[#13151A] dark:text-[#F4EFE6] flex items-center justify-center disabled:opacity-35 shadow-lg focus-ring"
-        >
-          <Redo2 size={16} />
-        </button>
-      </div>
+      {/* Bottom Action Row: undo / redo always; edit / duplicate / delete with a selection.
+          Sits above the corner wheels so the wheels never eat its taps (approved fix). */}
+      {(() => {
+        const firstSel = nodes.find((n) => n.id === selectedIds[0]);
+        const editLabel =
+          selectedIds.length > 1
+            ? `Edit ${selectedIds.length} Items`
+            : firstSel
+            ? `Edit ${firstSel.type.charAt(0).toUpperCase() + firstSel.type.slice(1)}`
+            : 'Edit Item';
+        const hasSel = selectedIds.length > 0 && activeSheet === null;
+        return (
+          <div className="fixed bottom-[150px] left-1/2 -translate-x-1/2 pb-safe z-30 flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleUndo}
+              disabled={!canUndo}
+              aria-label="Undo"
+              title="Undo"
+              className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white/90 dark:bg-[#161618]/90 backdrop-blur-md border border-slate-200 dark:border-white/10 text-[#13151A] dark:text-[#F4EFE6] flex items-center justify-center disabled:opacity-35 shadow-lg focus-ring"
+            >
+              <Undo2 size={16} />
+            </button>
+            <button
+              type="button"
+              onClick={handleRedo}
+              disabled={!canRedo}
+              aria-label="Redo"
+              title="Redo"
+              className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white/90 dark:bg-[#161618]/90 backdrop-blur-md border border-slate-200 dark:border-white/10 text-[#13151A] dark:text-[#F4EFE6] flex items-center justify-center disabled:opacity-35 shadow-lg focus-ring"
+            >
+              <Redo2 size={16} />
+            </button>
+            {hasSel && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setActiveSheet('inspector')}
+                  className="min-h-[40px] px-4 rounded-full bg-[#EB631B] text-[#13151A] text-xs font-bold flex items-center gap-1.5 active:scale-[0.97] transition-transform whitespace-nowrap shadow-lg focus-ring"
+                >
+                  <Pencil size={13} strokeWidth={2.4} />
+                  <span>{editLabel}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDuplicate}
+                  aria-label="Duplicate selection"
+                  title="Duplicate"
+                  className="min-w-[40px] min-h-[40px] rounded-full bg-white/90 dark:bg-[#161618]/90 backdrop-blur-md border border-slate-200 dark:border-white/10 text-[#13151A] dark:text-[#F4EFE6] flex items-center justify-center shadow-lg focus-ring"
+                >
+                  <Copy size={14} />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDelete}
+                  aria-label="Delete selection"
+                  title="Delete"
+                  className="min-w-[40px] min-h-[40px] rounded-full bg-white/90 dark:bg-[#161618]/90 backdrop-blur-md border border-slate-200 dark:border-white/10 text-rose-500 flex items-center justify-center shadow-lg focus-ring"
+                >
+                  <Trash2 size={14} />
+                </button>
+              </>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Left Corner Thermal Wheel: ASSETS (Shapes, Kits, Images, Plug-ins) — 100% same wheel mechanics as Right Tools wheel */}
       <GooeyToolWheel

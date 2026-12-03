@@ -180,27 +180,6 @@ export const TopBar: React.FC<TopBarProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  onOpenSheet('inspector');
-                  setMoreMenuOpen(false);
-                }}
-                className="w-full min-h-[42px] px-3 rounded-xl text-left text-xs font-semibold flex items-center gap-2.5 hover:bg-black/5 dark:hover:bg-white/5 focus-ring"
-              >
-                <CreditCard size={15} /> Design Inspector
-              </button>
-              <button
-                type="button"
-                disabled={!hasSelection}
-                onClick={() => {
-                  onDuplicate();
-                  setMoreMenuOpen(false);
-                }}
-                className="w-full min-h-[42px] px-3 rounded-xl text-left text-xs font-semibold flex items-center gap-2.5 disabled:opacity-35 hover:bg-black/5 dark:hover:bg-white/5 focus-ring"
-              >
-                <Copy size={15} /> Duplicate Selection
-              </button>
-              <button
-                type="button"
-                onClick={() => {
                   onCycleGrid();
                   setMoreMenuOpen(false);
                 }}
@@ -212,46 +191,6 @@ export const TopBar: React.FC<TopBarProps> = ({
                 <span className="font-mono-tabular opacity-70 capitalize">{gridMode}</span>
               </button>
               <div className="my-1 border-t border-slate-200 dark:border-white/10" />
-              <button
-                type="button"
-                onClick={() => {
-                  onOpenSheet('shapes');
-                  setMoreMenuOpen(false);
-                }}
-                className="w-full min-h-[40px] px-3 rounded-xl text-left text-xs font-semibold flex items-center gap-2.5 hover:bg-black/5 dark:hover:bg-white/5 focus-ring"
-              >
-                <Shapes size={15} /> Shapes
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onOpenSheet('kits');
-                  setMoreMenuOpen(false);
-                }}
-                className="w-full min-h-[40px] px-3 rounded-xl text-left text-xs font-semibold flex items-center gap-2.5 hover:bg-black/5 dark:hover:bg-white/5 focus-ring"
-              >
-                <LayoutGrid size={15} /> Kits &amp; Tokens
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onOpenSheet('images');
-                  setMoreMenuOpen(false);
-                }}
-                className="w-full min-h-[40px] px-3 rounded-xl text-left text-xs font-semibold flex items-center gap-2.5 hover:bg-black/5 dark:hover:bg-white/5 focus-ring"
-              >
-                <ImageIcon size={15} /> Images
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onOpenSheet('figma');
-                  setMoreMenuOpen(false);
-                }}
-                className="w-full min-h-[40px] px-3 rounded-xl text-left text-xs font-semibold flex items-center gap-2.5 hover:bg-black/5 dark:hover:bg-white/5 focus-ring"
-              >
-                <FileCode size={15} /> Plug-ins
-              </button>
               <button
                 type="button"
                 onClick={() => {

@@ -52,6 +52,7 @@ uniform vec4 u_blobs[${MAX_BLOBS}]; // xy = canvas px (top-left origin), z = sig
 uniform vec3 u_hot;                 // xy = active reveal center px, z = reveal disc radius
 uniform float u_heatOn;             // 0..1 reveal power
 uniform float u_time;
+uniform float u_cool[${MAX_BLOBS}]; // 0 = full heat orb, 1 = faded frosted orb
 
 float evalField(vec2 p) {
   float f = 0.0;
@@ -64,6 +65,21 @@ float evalField(vec2 p) {
     f += b.w * exp(-r2 / s2);
   }
   return f;
+}
+
+void evalFieldCool(vec2 p, out float f, out float coolMask) {
+  float fAcc = 0.0;
+  float cAcc = 0.0;
+  for (int i = 0; i < ${MAX_BLOBS}; i++) {
+    if (i >= u_count) break;
+    vec4 b = u_blobs[i];
+    vec2 d = p - b.xy;
+    float g = b.w * exp(-dot(d, d) / (2.0 * b.z * b.z));
+    fAcc += g;
+    cAcc += u_cool[i] * g;
+  }
+  f = fAcc;
+  coolMask = clamp(cAcc / max(fAcc, 0.0001), 0.0, 1.0);
 }
 
 vec3 benchoContourPhysics(float bodyDepth, float reveal) {
@@ -100,7 +116,9 @@ vec3 benchoContourPhysics(float bodyDepth, float reveal) {
 
 void main() {
   vec2 px = vec2(v_uv.x, 1.0 - v_uv.y) * u_resolution;
-  float field = evalField(px);
+  float field;
+  float coolMask;
+  evalFieldCool(px, field, coolMask);
 
   float edge = 0.40;
   float alpha = smoothstep(edge - 0.042, edge + 0.042, field);
@@ -130,7 +148,13 @@ void main() {
   float revealMask = smoothstep(0.05, 0.34, reveal);
   vec3 finalCol = mix(cooledMatte, thermalCol, revealMask);
 
-  gl_FragColor = vec4(finalCol * alpha, alpha);
+  // Approved treatment: unused orbs read as faded frosted glass over the goo —
+  // milky, desaturated, translucent — while the docked orb keeps full heat.
+  vec3 frostCol = vec3(0.62, 0.66, 0.74);
+  vec3 colOut = mix(finalCol, frostCol, coolMask * 0.82);
+  float alphaOut = alpha * mix(1.0, 0.62, coolMask);
+
+  gl_FragColor = vec4(colOut * alphaOut, alphaOut);
 }
 `;
 
@@ -184,21 +208,40 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
   onDoubleSelect,
   onSnapSelect,
 }) => {
-  // Endless 8-slot circular wheel when <= 5 items so 4-item Assets/Tools wheels
-  // always display 3 neighboring melting orbs cleanly inside the corner puddle.
+    // Endless 12-slot circular wheel (30 deg spacing) when <= 5 items: exactly three
+    // orbs stay inside the corner — the docked main plus its two arc neighbors —
+    // while the rest queue around the corner until a flick brings them in.
   const slots = useMemo(() => {
     if (items.length > 0 && items.length <= 5) {
-      return [...items, ...items];
+      return [...items, ...items, ...items];
     }
     return items;
   }, [items]);
 
   const width = 136;
-  const height = 112;
-  const pivotX = side === 'left' ? 26 : width - 26;
-  const pivotY = 102;
-  const orbitRadius = 60;
-  const magneticCrestDeg = side === 'left' ? -56 : -124;
+  const height = 130;
+  const pivotX = side === 'left' ? 4 : width - 4;
+  const pivotY = height - 4;
+  const baseOrbit = 92;
+  const dockOrbit = 58;
+  const magneticCrestDeg = side === 'left' ? -50 : -130;
+
+  // Approved wheel treatment: the wheel hugs the corner, the docked orb rides the
+  // diagonal, and unused orbs fan along the corner arc. Radius eases between the
+  // dock circle and the outer arc by angular distance from the crest.
+  const radiusForDeg = (thetaDeg: number) => {
+    const d = Math.abs(wrapAngleDeg(thetaDeg - magneticCrestDeg));
+    return baseOrbit - (baseOrbit - dockOrbit) * Math.exp(-Math.pow(d / 16, 2));
+  };
+
+  // Fade + frost peak where unused orbs queue around the corner and clear toward
+  // the selected orb (approved gradient).
+  const coolForDeg = (thetaDeg: number, isCrest: boolean) => {
+    if (isCrest) return 0;
+    const dSign = wrapAngleDeg(thetaDeg - magneticCrestDeg);
+    const towardQueue = side === 'left' ? dSign < 0 : dSign > 0;
+    return towardQueue ? 1.0 : 0.55;
+  };
 
   const findNearestMatchingSlot = (list: WheelItem[], curOffset: number) => {
     const activeIds = new Set(list.filter((i) => i.active).map((i) => i.id));
@@ -277,18 +320,19 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
     const t = reducedMotion ? 0 : nowMs * 0.001;
     const list = slotsRef.current;
 
-    const blobs: { x: number; y: number; sigma: number; weight: number }[] = [];
+    const blobs: { x: number; y: number; sigma: number; weight: number; cool: number }[] = [];
     const iconPositions: { x: number; y: number; visible: boolean }[] = [];
 
     // 1. Corner Reservoir Puddle
-    const anchorX = side === 'left' ? 25 : width - 25;
-    const anchorY = height - 6;
+    const anchorX = side === 'left' ? 20 : width - 20;
+    const anchorY = height - 5;
     const anchorBreath = reducedMotion ? 0 : Math.sin(t * 1.1) * 1.0;
     blobs.push({
       x: anchorX + (side === 'left' ? anchorBreath : -anchorBreath),
       y: anchorY - Math.abs(anchorBreath) * 0.35,
       sigma: 22.0,
       weight: 0.94,
+      cool: 0,
     });
 
     // Nearest slot to the outer magnetic selection crest
@@ -316,9 +360,9 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
       }
     });
 
-    const visiblePoints: { x: number; y: number; isCrest: boolean }[] = [];
-    const crestX = pivotX + Math.cos((magneticCrestDeg * Math.PI) / 180) * orbitRadius;
-    const crestY = pivotY + Math.sin((magneticCrestDeg * Math.PI) / 180) * orbitRadius;
+    const visiblePoints: { x: number; y: number; isCrest: boolean; cool: number }[] = [];
+    const crestX = pivotX + Math.cos((magneticCrestDeg * Math.PI) / 180) * dockOrbit;
+    const crestY = pivotY + Math.sin((magneticCrestDeg * Math.PI) / 180) * dockOrbit;
 
     let hotX = crestX;
     let hotY = crestY;
@@ -327,13 +371,15 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
     let activeSpotFound = false;
 
     list.forEach((slot, idx) => {
-      const theta = ((idx / list.length) * 360 + curAngleDeg) * (Math.PI / 180);
+      const thetaDeg = (idx / list.length) * 360 + curAngleDeg;
+      const theta = (thetaDeg * Math.PI) / 180;
+      const rSlot = radiusForDeg(thetaDeg);
 
       const wx = reducedMotion ? 0 : Math.sin(t * 1.25 + idx * 1.7) * 1.0;
       const wy = reducedMotion ? 0 : Math.cos(t * 1.05 + idx * 2.1) * 1.0;
 
-      const bx = pivotX + Math.cos(theta) * orbitRadius + wx;
-      const by = pivotY + Math.sin(theta) * orbitRadius + wy;
+      const bx = pivotX + Math.cos(theta) * rSlot + wx;
+      const by = pivotY + Math.sin(theta) * rSlot + wy;
 
       const inWindow = bx >= -14 && bx <= width + 14 && by >= 4 && by <= height + 16;
       const visible = bx >= 8 && bx <= width - 8 && by >= 18 && by <= height - 8;
@@ -342,15 +388,16 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
       if (inWindow) {
         const isNearest = idx === nearestIdx;
         const crestWeight = isNearest ? Math.max(0, 1 - Math.abs(nearestDistDeg) / 18) : 0;
-        const activeWeight = slot.active ? 0.14 : 0;
+        const cool = coolForDeg(thetaDeg, isNearest);
         blobs.push({
           x: bx,
           y: by,
-          sigma: 14.8 + crestWeight * 3.8 + activeWeight * 6,
-          weight: 0.94 + crestWeight * 0.22,
+          sigma: 11.5 + crestWeight * 8.0,
+          weight: 0.80 + crestWeight * 0.18,
+          cool,
         });
         if (visible) {
-          visiblePoints.push({ x: bx, y: by, isCrest: isNearest });
+          visiblePoints.push({ x: bx, y: by, isCrest: isNearest, cool });
         }
         if (isNearest) {
           nearestX = crestX * 0.25 + bx * 0.75;
@@ -385,6 +432,7 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
             y: my,
             sigma: 11.4 + speedNorm * 3.4,
             weight: 0.58 + speedNorm * 0.24,
+            cool: (a.cool + b.cool) / 2,
           });
         }
       }
@@ -399,16 +447,18 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
         y: pullY,
         sigma: 14.5 + speedNorm * 2.4,
         weight: 0.74,
+        cool: 0,
       });
     }
 
     if (!reducedMotion && blobs.length < MAX_BLOBS) {
       const satAngle = ((magneticCrestDeg + (side === 'left' ? 28 : -28) + Math.sin(t * 0.85) * 10) * Math.PI) / 180;
       blobs.push({
-        x: pivotX + Math.cos(satAngle) * (orbitRadius - 20),
-        y: pivotY + Math.sin(satAngle) * (orbitRadius - 20),
+        x: pivotX + Math.cos(satAngle) * (radiusForDeg(satAngle) - 26),
+        y: pivotY + Math.sin(satAngle) * (radiusForDeg(satAngle) - 26),
         sigma: 8.8,
         weight: 0.60,
+        cool: 0.55,
       });
     }
 
@@ -450,6 +500,7 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
     let uHot: WebGLUniformLocation | null = null;
     let uHeatOn: WebGLUniformLocation | null = null;
     let uTime: WebGLUniformLocation | null = null;
+    let uCool: WebGLUniformLocation | null = null;
 
     try {
       gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: true });
@@ -491,6 +542,7 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
         uHot = gl.getUniformLocation(program, 'u_hot');
         uHeatOn = gl.getUniformLocation(program, 'u_heatOn');
         uTime = gl.getUniformLocation(program, 'u_time');
+        uCool = gl.getUniformLocation(program, 'u_cool[0]');
       }
     } catch {
       gl = null;
@@ -603,6 +655,9 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
         gl.uniform3f(uHot, hot.x, hot.y, hot.radius);
         gl.uniform1f(uHeatOn, heatOn);
         gl.uniform1f(uTime, time);
+        const coolFlat = new Float32Array(MAX_BLOBS);
+        for (let i = 0; i < count; i++) coolFlat[i] = blobs[i].cool || 0;
+        gl.uniform1fv(uCool, coolFlat);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       } else if (ctx2d && offCtx && offscreen) {
         const img = offCtx.createImageData(cpuW, cpuH);
@@ -622,6 +677,20 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
           return f;
         };
 
+        const coolAt = (x: number, y: number) => {
+          let c = 0;
+          let wsum = 0;
+          for (let i = 0; i < blobs.length; i++) {
+            const b = blobs[i];
+            const dx = x - b.x;
+            const dy = y - b.y;
+            const g = b.weight * Math.exp(-(dx * dx + dy * dy) / (2 * b.sigma * b.sigma));
+            c += (b.cool || 0) * g;
+            wsum += g;
+          }
+          return wsum > 0 ? Math.max(0, Math.min(1, c / wsum)) : 0;
+        };
+
         for (let py = 0; py < cpuH; py++) {
           const y = (py + 0.5) * sy;
           for (let px = 0; px < cpuW; px++) {
@@ -637,10 +706,11 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
               const disc = Math.exp(-(distH * distH) / (2 * hot.radius * hot.radius));
               const reveal = Math.max(0, Math.min(1, disc * heatOn));
               const [r, g, b] = shadeCpuPixel(field, edge, reveal);
-              data[idx] = Math.round(r);
-              data[idx + 1] = Math.round(g);
-              data[idx + 2] = Math.round(b);
-              data[idx + 3] = Math.round(alpha * 255);
+              const cm = coolAt(x, y);
+              data[idx] = Math.round(r + (158 - r) * cm * 0.82);
+              data[idx + 1] = Math.round(g + (168 - g) * cm * 0.82);
+              data[idx + 2] = Math.round(b + (189 - b) * cm * 0.82);
+              data[idx + 3] = Math.round(alpha * 255 * (1 - 0.38 * cm));
             }
           }
         }
@@ -792,8 +862,8 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
   return (
     <div
       ref={containerRef}
-      style={{ width, height }}
-      className={`fixed bottom-0 pb-safe z-30 select-none touch-none overflow-hidden ${
+      style={{ width, height, pointerEvents: 'none' }}
+      className={`fixed bottom-0 pb-safe z-30 select-none overflow-hidden ${
         side === 'left' ? 'left-0' : 'right-0'
       }`}
       onPointerDown={handlePointerDown}
@@ -802,6 +872,15 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
       onPointerCancel={handlePointerUp}
       aria-label={`${title} magnetic thermal wheel`}
     >
+      {/* Radial hit layer: only the corner goo region captures gestures; taps
+          elsewhere in the box fall through to the canvas (approved fix). */}
+      <div
+        className={`absolute bottom-0 pointer-events-auto touch-none ${
+          side === 'left' ? 'left-0 rounded-tr-full' : 'right-0 rounded-tl-full'
+        }`}
+        style={{ width: 122, height: 124 }}
+      />
+
       {/* Subtle Corner Header inside Wheel Section (ASSETS / TOOLS) */}
       {caption && (
         <div
@@ -820,7 +899,7 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
                 e.stopPropagation();
                 onCaptionAction();
               }}
-              className="px-1.5 py-0.5 rounded-md bg-white/85 dark:bg-[#1E1E22]/90 border border-slate-200 dark:border-white/15 text-[9px] font-mono-tabular font-bold uppercase tracking-wider text-[#EB631B] shadow-sm hover:bg-[#EB631B] hover:text-[#13151A] transition-colors focus-ring"
+              className="pointer-events-auto px-1.5 py-0.5 rounded-md bg-white/85 dark:bg-[#1E1E22]/90 border border-slate-200 dark:border-white/15 text-[9px] font-mono-tabular font-bold uppercase tracking-wider text-[#EB631B] shadow-sm hover:bg-[#EB631B] hover:text-[#13151A] transition-colors focus-ring"
             >
               {captionActionLabel}
             </button>
@@ -864,13 +943,13 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
               top: 0,
               transform: `translate3d(${(pos.x - 22).toFixed(1)}px, ${(pos.y - 22).toFixed(1)}px, 0)`,
             }}
-            className={`absolute min-w-[44px] min-h-[44px] w-11 h-11 rounded-full flex items-center justify-center focus-ring will-change-transform ${
+            className={`pointer-events-auto touch-none absolute min-w-[44px] min-h-[44px] w-11 h-11 rounded-full flex items-center justify-center focus-ring will-change-transform ${
               item.active
                 ? 'text-white drop-shadow-[0_1px_4px_rgba(0,0,0,0.75)]'
-                : 'text-[#ECEEF4] drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)]'
+                : 'text-[#ECEEF4]/60 drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)]'
             }`}
           >
-            <Icon size={17} strokeWidth={item.active ? 2.5 : 2.15} />
+            <Icon size={item.active ? 19 : 13.5} strokeWidth={item.active ? 2.5 : 2.0} />
           </button>
         );
       })}

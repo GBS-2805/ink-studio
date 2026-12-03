@@ -553,8 +553,8 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                   </div>
                 </div>
 
-                {/* DIMENSIONS (Width & Height for any item) */}
-                <div className="grid grid-cols-2 gap-2">
+                {/* DIMENSIONS (Width for every item; Height only where height is a real property) */}
+                <div className={`grid ${selectedNode.type === 'text' ? 'grid-cols-1' : 'grid-cols-2'} gap-2`}>
                   <div className="space-y-1">
                     <label className="text-[11px] font-mono-tabular uppercase text-slate-500 dark:text-zinc-400">
                       Width (px)
@@ -571,6 +571,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                       className="w-full min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#0D0D0F] px-3 text-xs font-mono-tabular text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
                     />
                   </div>
+                  {selectedNode.type !== 'text' && (
                   <div className="space-y-1">
                     <label className="text-[11px] font-mono-tabular uppercase text-slate-500 dark:text-zinc-400">
                       Height (px)
@@ -587,6 +588,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                       className="w-full min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#0D0D0F] px-3 text-xs font-mono-tabular text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
                     />
                   </div>
+                  )}
                 </div>
 
                 {/* TEXT-ONLY COPY */}
@@ -912,6 +914,8 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                         ? 'Stroke Color'
                         : selectedNode.type === 'card'
                         ? 'Surface Color'
+                        : selectedNode.type === 'text'
+                        ? 'Text Color'
                         : 'Fill Color'}
                     </h3>
                     {selectedNode.type !== 'line' && selectedNode.type !== 'text' && (
@@ -1098,7 +1102,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                               backgroundColor:
                                 selectedNode.stroke && selectedNode.stroke !== 'transparent'
                                   ? selectedNode.stroke
-                                  : '#3F3F46',
+                                  : 'transparent',
                             }}
                           />
                         </label>
@@ -1135,7 +1139,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                   selectedNode.type === 'blob') && (
                   <section className="space-y-2">
                     <h3 className="text-xs font-semibold text-slate-500 dark:text-zinc-400">Transform</h3>
-                    <div className="grid grid-cols-4 gap-2">
+                    <div className={`grid ${selectedNode.type === 'line' ? 'grid-cols-2' : 'grid-cols-4'} gap-2`}>
                       <button
                         type="button"
                         onClick={() =>
@@ -1145,6 +1149,8 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                       >
                         <RotateCw size={14} /> +15°
                       </button>
+                      {selectedNode.type !== 'line' && (
+                      <>
                       <button
                         type="button"
                         onClick={() =>
@@ -1163,6 +1169,8 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                       >
                         <FlipVertical size={14} /> Flip Y
                       </button>
+                      </>
+                      )}
                       <button
                         type="button"
                         onClick={() =>
