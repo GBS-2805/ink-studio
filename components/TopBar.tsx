@@ -43,6 +43,9 @@ interface TopBarProps {
   user?: { name: string; isGoogle: boolean } | null;
   onSignIn?: () => void;
   onSignOut?: () => void;
+  variant?: 'desktop' | 'phone';
+  onBack?: () => void;
+  onShare?: () => void;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
@@ -63,12 +66,106 @@ export const TopBar: React.FC<TopBarProps> = ({
   user,
   onSignIn,
   onSignOut,
+  variant = 'desktop',
+  onBack,
+  onShare,
 }) => {
   const [boardMenuOpen, setBoardMenuOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
 
   const pillSurface =
     'bg-[#8A8A8A]/85 dark:bg-[#16161D]/90 backdrop-blur-md text-white shadow-lg';
+
+  // ---- Phone header (approved mobile-first mock hi-A): flat bar, back
+  // chevron, centered board name, and the studio menu / download / share on
+  // the right. The desktop pill cluster stays untouched on desktop.
+  if (variant === 'phone') {
+    return (
+      <header className="fixed top-0 inset-x-0 z-30 pointer-events-none">
+        <div className="relative h-[52px] flex items-center px-[18px]">
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label="Back to boards"
+            className="pointer-events-auto -ml-1.5 w-11 h-11 flex items-center justify-center focus-ring"
+          >
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#F2F2F5" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5" /><path d="M11 6l-6 6 6 6" /></svg>
+          </button>
+          <span className="absolute left-0 right-0 text-center text-[14.5px] text-[#8E8E99] tracking-[0.01em] pointer-events-none truncate px-16">
+            {artboard.name}
+          </span>
+          <div className="relative ml-auto flex items-center gap-[22px] pointer-events-auto pr-1">
+            <button
+              type="button"
+              onClick={() => { setMoreMenuOpen((v) => !v); setBoardMenuOpen(false); }}
+              aria-label="More studio actions"
+              className="w-9 h-9 flex items-center justify-center focus-ring"
+            >
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="#F2F2F5"><circle cx="5" cy="12" r="1.7" /><circle cx="12" cy="12" r="1.7" /><circle cx="19" cy="12" r="1.7" /></svg>
+            </button>
+            <button
+              type="button"
+              onClick={onExportPoster}
+              aria-label="Export poster"
+              className="w-9 h-9 flex items-center justify-center focus-ring"
+            >
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#F2F2F5" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M12 4v11" /><path d="M7.5 10.5L12 15l4.5-4.5" /><path d="M5 19.5h14" /></svg>
+            </button>
+            <button
+              type="button"
+              onClick={onShare}
+              aria-label="Share poster"
+              className="w-9 h-9 flex items-center justify-center focus-ring"
+            >
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#F2F2F5" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M8.5 9.5H7a2 2 0 0 0-2 2V18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6.5a2 2 0 0 0-2-2h-1.5" /><path d="M12 14V3.5" /><path d="M8.5 6.5L12 3l3.5 3.5" /></svg>
+            </button>
+            {moreMenuOpen && (
+              <div className={`absolute right-0 top-10 w-56 rounded-2xl p-1.5 z-50 space-y-1 ${pillSurface}`}>
+                <button type="button" onClick={() => { onZoomFit(); setMoreMenuOpen(false); }} className="w-full min-h-[42px] px-3 rounded-xl text-left text-xs font-semibold flex items-center justify-between hover:bg-white/10 focus-ring">
+                  <span className="flex items-center gap-2.5"><Maximize2 size={15} /> Fit Board</span>
+                  <span className="font-mono-tabular opacity-70">{Math.round(zoom * 100)}%</span>
+                </button>
+                <button type="button" onClick={() => { onCycleGrid(); setMoreMenuOpen(false); }} className="w-full min-h-[42px] px-3 rounded-xl text-left text-xs font-semibold flex items-center justify-between hover:bg-white/10 focus-ring">
+                  <span className="flex items-center gap-2.5"><Grid3X3 size={15} /> Grid Mode</span>
+                  <span className="font-mono-tabular opacity-70 capitalize">{gridMode}</span>
+                </button>
+                <div className="my-1 border-t border-slate-200 dark:border-white/10" />
+                <button type="button" onClick={() => { onOpenSheet('layers'); setMoreMenuOpen(false); }} className="w-full min-h-[40px] px-3 rounded-xl text-left text-xs font-semibold flex items-center gap-2.5 hover:bg-white/10 focus-ring">
+                  <Layers size={15} /> Layers
+                </button>
+                <button type="button" onClick={() => { onOpenSheet('motion'); setMoreMenuOpen(false); }} className="w-full min-h-[40px] px-3 rounded-xl text-left text-xs font-semibold flex items-center gap-2.5 hover:bg-white/10 focus-ring">
+                  <Flame size={15} /> Motion &amp; Export
+                </button>
+                <button type="button" onClick={() => { onExportPoster?.(); setMoreMenuOpen(false); }} className="w-full min-h-[40px] px-3 rounded-xl text-left text-xs font-semibold flex items-center gap-2.5 hover:bg-white/10 focus-ring">
+                  <Download size={15} /> Export poster
+                </button>
+                <button type="button" onClick={() => { onOpenWheelSettings?.(); setMoreMenuOpen(false); }} className="w-full min-h-[40px] px-3 rounded-xl text-left text-xs font-semibold flex items-center gap-2.5 hover:bg-white/10 focus-ring">
+                  <Settings2 size={15} /> Wheel settings
+                </button>
+                <button type="button" onClick={() => { onToggleTheme(); setMoreMenuOpen(false); }} className="w-full min-h-[40px] px-3 rounded-xl text-left text-xs font-semibold flex items-center gap-2.5 hover:bg-white/10 focus-ring">
+                  {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />} {theme === 'dark' ? 'Light mode' : 'Dark mode'}
+                </button>
+                <div className="my-1 border-t border-slate-200 dark:border-white/10" />
+                <button type="button" onClick={() => { if (user && user.isGoogle) onSignOut?.(); else onSignIn?.(); setMoreMenuOpen(false); }} className="w-full min-h-[40px] px-3 rounded-xl text-left text-xs font-semibold flex items-center gap-2.5 hover:bg-white/10 focus-ring">
+                  {user && user.isGoogle ? (
+                    <>
+                      <span style={{ display: 'inline-flex', width: 18, height: 18, borderRadius: '50%', background: '#4285F4', color: '#fff', fontWeight: 700, fontSize: 10, alignItems: 'center', justifyContent: 'center', flex: 'none' }}>{user.name.charAt(0).toUpperCase()}</span>
+                      {user.name}
+                    </>
+                  ) : (
+                    <>
+                      <span style={{ display: 'inline-flex', width: 18, height: 18, borderRadius: 4, background: '#fff', color: '#4285F4', fontWeight: 700, fontSize: 11, alignItems: 'center', justifyContent: 'center', flex: 'none' }}>G</span>
+                      Sign in with Google
+                    </>
+                  )}
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </header>
+    );
+  }
 
   return (
     <header className="fixed top-2.5 inset-x-0 z-30 pt-safe px-2.5 sm:px-5 pointer-events-none">

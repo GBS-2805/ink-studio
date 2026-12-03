@@ -43,17 +43,21 @@ import { clamp, performBooleanOp, uid } from './services/vectorMath';
 import { VectorCanvas } from './components/VectorCanvas';
 import { GooeyToolWheel, WheelItem } from './components/GooeyToolWheel';
 import { WheelSettingsSheet } from './components/WheelSettingsSheet';
-import { exportPoster } from './services/posterExport';
+import { exportPoster, exportPosterBlob } from './services/posterExport';
 import { TopBar } from './components/TopBar';
 import { StudioSheet } from './components/StudioSheet';
 import { TimelinePocket } from './components/TimelinePocket';
-import { boardCloud } from './services/boardCloud';
+import { BoardsScreen } from './components/BoardsScreen';
+import { BoardDetailScreen } from './components/BoardDetailScreen';
+import { renderBoardThumb } from './services/boardThumb';
+import { boardCloud, type BoardMeta } from './services/boardCloud';
 
 const MAX_HISTORY = 100;
 
 // Local-first paint: the last saved board renders on the very first frame,
 // so the demo scene never flashes while cloud sync resolves (bug fix, Dec 3, 2026).
-const LOCAL_BOOT = boardCloud.localSnapshot();
+const INITIAL_BOARD_ID = boardCloud.lastOpenId() || 'default';
+const LOCAL_BOOT = boardCloud.localSnapshot(INITIAL_BOARD_ID);
 
 export const App: React.FC = () => {
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
@@ -106,8 +110,6 @@ export const App: React.FC = () => {
   const [motion, setMotion] = useState<MotionState>(() => {
     const m = (LOCAL_BOOT?.motion ?? {}) as object;
     return {
-      isPlaying: false,
-      currentTimeMs: 0,
       durationMs: 2400,
       bpm: 120,
       beatSnap: false,
@@ -146,6 +148,23 @@ export const App: React.FC = () => {
   // Live aria-live announcement
   const [announcement, setAnnouncement] = useState<string>('');
   const announceTimerRef = useRef<number | null>(null);
+
+  // ---- Phone (mobile-first) shell: boards list / board detail / canvas.
+  // Desktop keeps the existing single-tree layout untouched.
+  const [isPhone, setIsPhone] = useState<boolean>(() => window.matchMedia('(max-width: 699px)').matches);
+  const [phoneNav, setPhoneNav] = useState<'boards' | 'detail' | 'canvas'>('boards');
+  const [boards, setBoards] = useState<BoardMeta[]>(() => boardCloud.ensureIndex());
+  const [activeBoardId, setActiveBoardId] = useState<string>(INITIAL_BOARD_ID);
+  const activeBoardIdRef = useRef(INITIAL_BOARD_ID);
+  const [detailBoardId, setDetailBoardId] = useState<string | null>(INITIAL_BOARD_ID);
+  const latestRef = useRef({ nodes, artboard, tokens, motion });
+  latestRef.current = { nodes, artboard, tokens, motion };
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 699px)');
+    const onChange = (): void => setIsPhone(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
   const announce = useCallback((msg: string) => {
     setAnnouncement(msg);
     if (announceTimerRef.current) window.clearTimeout(announceTimerRef.current);
@@ -342,6 +361,146 @@ export const App: React.FC = () => {
     announce('Zoomed to selection');
   }, [nodes, selectedIds, artboard.width, artboard.height, handleZoomToFit, announce]);
 
+  // ---- Multi-board handlers (phone mobile-first shell) ---------------------
+
+  const switchBoard = useCallback((id: string, nav: 'boards' | 'detail' | 'canvas') => {
+    const from = activeBoardIdRef.current;
+    if (id !== from) {
+      const cur = latestRef.current;
+      boardCloud.save(from, {
+        nodes: JSON.parse(JSON.stringify(cur.nodes)),
+        artboard: { ...cur.artboard },
+        tokens: { ...cur.tokens },
+        motion: { durationMs: cur.motion.durationMs, loop: cur.motion.loop, cutOnMotion: cur.motion.cutOnMotion },
+      });
+      const snap = boardCloud.localSnapshot(id);
+      if (snap) {
+        if (snap.nodes) setNodes(snap.nodes as unknown as SceneNode[]);
+        if (snap.artboard) setArtboard({ ...ARTBOARD_PRESETS[0], ...(snap.artboard as object) } as Artboard);
+        if (snap.tokens) setTokens((prev) => ({ ...prev, ...(snap.tokens as object) }));
+        if (snap.motion) setMotion((prev) => ({ ...prev, ...(snap.motion as object), isPlaying: false }));
+      } else {
+        setNodes([]);
+        setArtboard({ ...ARTBOARD_PRESETS[0] } as Artboard);
+      }
+      setSelectedIds([]);
+      undoStackRef.current = [];
+      redoStackRef.current = [];
+      activeBoardIdRef.current = id;
+      setActiveBoardId(id);
+      boardCloud.setLastOpenId(id);
+      // Cloud upgrade-if-newer, same rule as boot hydration. preSaved guards
+      // against clobbering edits made while the cloud round trip was in air.
+      const preSaved = boardCloud.localSnapshot(id)?.savedAt ?? 0;
+      boardCloud.load(id).then((cloud) => {
+        if (!cloud || activeBoardIdRef.current !== id) return;
+        if ((cloud.savedAt ?? 0) <= preSaved) return;
+        if (cloud.nodes) setNodes(cloud.nodes as unknown as SceneNode[]);
+        if (cloud.artboard) setArtboard({ ...ARTBOARD_PRESETS[0], ...(cloud.artboard as object) } as Artboard);
+        if (cloud.tokens) setTokens((prev) => ({ ...prev, ...(cloud.tokens as object) }));
+        if (cloud.motion) setMotion((prev) => ({ ...prev, ...(cloud.motion as object), isPlaying: false }));
+      }).catch(() => {});
+    }
+    setDetailBoardId(id);
+    setPhoneNav(nav);
+  }, []);
+
+  const handleCreateBoard = useCallback(() => {
+    const id = `b${Date.now().toString(36)}${Math.floor(Math.random() * 46656).toString(36)}`;
+    const taken = new Set(boardCloud.listBoards().map((b) => b.name));
+    let name = 'Untitled board';
+    let n = 2;
+    while (taken.has(name)) { name = `Untitled board ${n++}`; }
+    const ab = { id: 'ab-poster', name, x: 0, y: 0, width: 1080, height: 1080, background: 'transparent' } as Artboard;
+    const cur = latestRef.current;
+    boardCloud.save(id, {
+      nodes: [],
+      artboard: { ...ab },
+      tokens: { ...cur.tokens },
+      motion: { durationMs: cur.motion.durationMs, loop: cur.motion.loop, cutOnMotion: cur.motion.cutOnMotion },
+    });
+    boardCloud.upsertBoard({ id, name, createdAt: Date.now(), savedAt: Date.now(), w: 1080, h: 1080 });
+    setBoards(boardCloud.listBoards());
+    setNodes([]);
+    setArtboard(ab);
+    setSelectedIds([]);
+    undoStackRef.current = [];
+    redoStackRef.current = [];
+    activeBoardIdRef.current = id;
+    setActiveBoardId(id);
+    boardCloud.setLastOpenId(id);
+    setDetailBoardId(id);
+    setPhoneNav('canvas');
+    announce('New board started');
+  }, [announce]);
+
+  const handleDeleteBoard = useCallback(async (id: string) => {
+    const all = boardCloud.listBoards();
+    if (all.length <= 1) {
+      announce('Keep at least one board');
+      return;
+    }
+    const remaining = all.filter((b) => b.id !== id);
+    await boardCloud.deleteBoard(id);
+    setBoards(boardCloud.listBoards());
+    if (activeBoardIdRef.current === id) {
+      switchBoard(remaining[0]?.id ?? 'default', 'boards');
+    } else {
+      setDetailBoardId(activeBoardIdRef.current);
+      setPhoneNav('boards');
+    }
+    announce('Board deleted');
+  }, [announce, switchBoard]);
+
+  const handleDuplicateBoard = useCallback((id: string) => {
+    const src = boardCloud.localSnapshot(id);
+    const meta = boardCloud.listBoards().find((b) => b.id === id);
+    if (!src || !meta) {
+      announce('Board not found');
+      return;
+    }
+    const newId = `b${Date.now().toString(36)}${Math.floor(Math.random() * 46656).toString(36)}`;
+    const name = `${meta.name} copy`;
+    const ab = { ...(src.artboard as object), name } as Artboard;
+    boardCloud.save(newId, { ...src, artboard: ab });
+    boardCloud.upsertBoard({ id: newId, name, createdAt: Date.now(), savedAt: Date.now(), w: meta.w, h: meta.h, thumb: meta.thumb });
+    setBoards(boardCloud.listBoards());
+    announce('Board duplicated');
+  }, [announce]);
+
+  const handleRenameBoard = useCallback((name: string) => {
+    setArtboard((prev) => ({ ...prev, name }));
+    boardCloud.upsertBoard({ id: activeBoardIdRef.current, name });
+    setBoards(boardCloud.listBoards());
+    announce('Board renamed');
+  }, [announce]);
+
+  const handleSharePoster = useCallback(async () => {
+    try {
+      const png = await exportPosterBlob(artboard);
+      const file = new File([png], `${artboard.name || 'board'}-poster.png`, { type: 'image/png' });
+      const navAny = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
+      if (navAny.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file], title: artboard.name });
+        announce('Poster shared');
+      } else {
+        await exportPoster({ artboard });
+        announce('Sharing unavailable; poster downloaded');
+      }
+    } catch (e) {
+      if ((e as DOMException)?.name === 'AbortError') return;
+      announce(`Share failed: ${e instanceof Error ? e.message : 'unknown'}`);
+    }
+  }, [artboard, announce]);
+
+  const handleZoomOut = useCallback(() => {
+    setViewport((v) => ({ ...v, zoom: clamp(v.zoom * 0.8, 0.1, 8) }));
+  }, []);
+
+  const handleZoomIn = useCallback(() => {
+    setViewport((v) => ({ ...v, zoom: clamp(v.zoom * 1.25, 0.1, 8) }));
+  }, []);
+
   // Fit artboard nicely on initial mount
   useEffect(() => {
     handleZoomToFit();
@@ -364,7 +523,7 @@ export const App: React.FC = () => {
   const firstRunRef = useRef(true);
   useEffect(() => {
     let cancelled = false;
-    boardCloud.load().then((saved) => {
+    boardCloud.load(INITIAL_BOARD_ID).then((saved) => {
       if (cancelled) return;
       if (saved && !editedRef.current) {
         if (saved.nodes) setNodes(saved.nodes as unknown as SceneNode[]);
@@ -390,12 +549,22 @@ export const App: React.FC = () => {
     editedRef.current = true;
     if (!hydratedRef.current) return;
     const t = window.setTimeout(() => {
-      boardCloud.save({
+      const id = activeBoardIdRef.current;
+      boardCloud.save(id, {
         nodes: JSON.parse(JSON.stringify(nodes)),
         artboard: { ...artboard },
         tokens: { ...tokens },
         motion: { durationMs: motion.durationMs, loop: motion.loop, cutOnMotion: motion.cutOnMotion },
       });
+      boardCloud.upsertBoard({
+        id,
+        name: artboard.name,
+        savedAt: Date.now(),
+        w: artboard.width,
+        h: artboard.height,
+        thumb: renderBoardThumb(nodes, artboard, { size: 120, bg: '#1B1B22' }),
+      });
+      setBoards(boardCloud.listBoards());
     }, 900);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -517,8 +686,72 @@ export const App: React.FC = () => {
     [activeTool, isSelectOrDirect]
   );
 
+  const detailId = detailBoardId ?? activeBoardId;
+  const detailData = useMemo(() => {
+    const meta = boards.find((b) => b.id === detailId);
+    const isActive = detailId === activeBoardIdRef.current;
+    const snap = isActive ? null : boardCloud.localSnapshot(detailId);
+    const nodesSrc: SceneNode[] = isActive ? nodes : ((snap?.nodes as unknown as SceneNode[]) ?? []);
+    const abSrc: Artboard = isActive
+      ? artboard
+      : ({ ...ARTBOARD_PRESETS[0], ...((snap?.artboard as object) ?? {}) } as Artboard);
+    return {
+      name: abSrc.name || meta?.name || 'Untitled board',
+      createdAt: meta?.createdAt ?? Date.now(),
+      savedAt: meta?.savedAt ?? Date.now(),
+      w: abSrc.width,
+      h: abSrc.height,
+      thumbLarge: renderBoardThumb(nodesSrc, abSrc, { size: 500, bg: '#EFEFF1', dots: '#DEDEE3', dotPitch: 20, padding: 28 }),
+      elements: nodesSrc.map((n) => ({ id: n.id, name: n.name, type: n.type })),
+      userName: authUser?.name ?? 'you',
+      canDelete: boards.length > 1,
+    };
+  }, [detailId, boards, nodes, artboard, authUser]);
+
   const canUndo = undoStackRef.current.length > 0 || historyTick < 0;
   const canRedo = redoStackRef.current.length > 0;
+
+  if (isPhone && phoneNav === 'boards') {
+    return (
+      <div className="relative w-full h-full overflow-hidden bg-[#0A0A0D]">
+        <BoardsScreen
+          boards={boards}
+          activeId={activeBoardId}
+          onOpenBoard={(id) => switchBoard(id, 'detail')}
+          onNewBoard={handleCreateBoard}
+        />
+      </div>
+    );
+  }
+
+  if (isPhone && phoneNav === 'detail') {
+    return (
+      <div className="relative w-full h-full overflow-hidden bg-[#0A0A0D]">
+        <BoardDetailScreen
+          {...detailData}
+          onBack={() => setPhoneNav('boards')}
+          onOpenCanvas={() => {
+            if (detailId !== activeBoardIdRef.current) switchBoard(detailId, 'canvas');
+            else setPhoneNav('canvas');
+          }}
+          onRename={handleRenameBoard}
+          onDuplicate={() => handleDuplicateBoard(detailId)}
+          onDelete={() => { void handleDeleteBoard(detailId); }}
+          onElementTap={(elId) => {
+            if (detailId !== activeBoardIdRef.current) switchBoard(detailId, 'canvas');
+            setSelectedIds([elId]);
+            setPhoneNav('canvas');
+          }}
+          onSelectAll={() => {
+            if (detailId !== activeBoardIdRef.current) switchBoard(detailId, 'canvas');
+            setSelectedIds(detailData.elements.map((e) => e.id));
+            setPhoneNav('canvas');
+          }}
+          onDone={() => setPhoneNav('boards')}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="relative w-full h-full overflow-hidden bg-[#ECEEF2] dark:bg-[#0D0D0F] text-[#13151A] dark:text-[#F4EFE6]">
@@ -558,10 +791,13 @@ export const App: React.FC = () => {
         }}
         onOpenWheelSettings={() => setWheelSettingsOpen(true)}
         onExportPoster={handleExportPoster}
+        variant={isPhone ? 'phone' : 'desktop'}
+        onBack={() => setPhoneNav('detail')}
+        onShare={handleSharePoster}
       />
 
       {/* Top Timeline Strip directly under TopBar */}
-      <TimelinePocket
+      {!isPhone && (<TimelinePocket
         nodes={nodes}
         selectedIds={selectedIds}
         motion={motion}
@@ -571,7 +807,7 @@ export const App: React.FC = () => {
         onUpdateNode={handleUpdateNode}
         onOpenMotionSheet={() => setActiveSheet('motion')}
         onAnnounce={announce}
-      />
+      />)}
 
       {/* Full-Viewport Infinite Dotted SVG Canvas */}
       <main className="w-full h-full">
@@ -626,7 +862,7 @@ export const App: React.FC = () => {
       )}
 
       {/* Bottom Center Thumb Pocket: Undo / Redo nestled cleanly between Left & Right Wheels (user's placement) */}
-      <div className="fixed bottom-3.5 left-1/2 -translate-x-1/2 pb-safe z-30 flex items-center gap-1.5">
+      {!isPhone && (<div className="fixed bottom-3.5 left-1/2 -translate-x-1/2 pb-safe z-30 flex items-center gap-1.5">
         <button
           type="button"
           onClick={handleUndo}
@@ -647,7 +883,7 @@ export const App: React.FC = () => {
         >
           <Redo2 size={16} />
         </button>
-      </div>
+      </div>)}
 
       {/* Selection Action Row: edit / duplicate / delete with a selection.
           Sits above the corner wheels so the wheels never eat its taps (approved fix). */}
@@ -660,7 +896,7 @@ export const App: React.FC = () => {
             ? `Edit ${firstSel.type.charAt(0).toUpperCase() + firstSel.type.slice(1)}`
             : 'Edit Item';
         const hasSel = selectedIds.length > 0 && activeSheet === null;
-        if (!hasSel) return null;
+        if (!hasSel || isPhone) return null;
         return (
           <div className="fixed bottom-[150px] left-1/2 -translate-x-1/2 pb-safe z-30 flex items-center gap-1.5">
                 <button
@@ -689,6 +925,40 @@ export const App: React.FC = () => {
                 >
                   <Trash2 size={14} />
                 </button>
+          </div>
+        );
+      })()}
+
+      {/* Phone action row (approved mock hi-A): undo/redo + zoom pill;
+          edit / duplicate / delete join the row while something is selected. */}
+      {isPhone && (() => {
+        const hasSelRow = selectedIds.length > 0 && activeSheet === null;
+        return (
+          <div className={`fixed bottom-[150px] left-1/2 -translate-x-1/2 pb-safe z-30 flex items-center ${hasSelRow ? 'gap-2' : 'gap-[26px]'}`}>
+            <button type="button" onClick={handleUndo} disabled={!canUndo} aria-label="Undo" className="w-10 h-10 flex items-center justify-center text-[#C9C9CF] disabled:opacity-35 focus-ring">
+              <Undo2 size={22} />
+            </button>
+            <button type="button" onClick={handleRedo} disabled={!canRedo} aria-label="Redo" className="w-10 h-10 flex items-center justify-center text-[#C9C9CF] disabled:opacity-35 focus-ring">
+              <Redo2 size={22} />
+            </button>
+            {hasSelRow && (
+              <>
+                <button type="button" onClick={() => setActiveSheet('inspector')} aria-label="Edit selection" className="min-w-[40px] min-h-[40px] rounded-full bg-[#16161D]/90 backdrop-blur-md text-white flex items-center justify-center shadow-lg focus-ring">
+                  <Pencil size={14} />
+                </button>
+                <button type="button" onClick={handleDuplicate} aria-label="Duplicate selection" className="min-w-[40px] min-h-[40px] rounded-full bg-[#16161D]/90 backdrop-blur-md text-white flex items-center justify-center shadow-lg focus-ring">
+                  <Copy size={14} />
+                </button>
+                <button type="button" onClick={handleDelete} aria-label="Delete selection" className="min-w-[40px] min-h-[40px] rounded-full bg-[#16161D]/90 backdrop-blur-md text-rose-400 flex items-center justify-center shadow-lg focus-ring">
+                  <Trash2 size={14} />
+                </button>
+              </>
+            )}
+            <div style={{ display: 'flex', gap: 20, alignItems: 'center', background: 'rgba(26,26,32,0.92)', borderRadius: 999, padding: '10px 16px', boxShadow: '0 8px 20px rgba(0,0,0,0.35)' }}>
+              <button type="button" onClick={handleZoomOut} aria-label="Zoom out" className="focus-ring"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#A8A8B2" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 12h12" /></svg></button>
+              <button type="button" onClick={handleZoomToFit} aria-label="Zoom to fit" className="focus-ring"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#A8A8B2" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="3.4" /><path d="M12 3v3M12 18v3M3 12h3M18 12h3" /></svg></button>
+              <button type="button" onClick={handleZoomIn} aria-label="Zoom in" className="focus-ring"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#A8A8B2" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14" /><path d="M5 12h14" /></svg></button>
+            </div>
           </div>
         );
       })()}

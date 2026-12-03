@@ -38,6 +38,7 @@ import {
   getDoc,
   setDoc,
   addDoc,
+  deleteDoc,
   collection,
   serverTimestamp,
   terminate,
@@ -54,7 +55,23 @@ const firebaseConfig = {
 };
 
 const LS_KEY = 'ink-studio-board-v1';
-const BOARD_PATH = 'default';
+const LS_INDEX_KEY = 'ink-studio-boards-index-v1';
+const LS_LAST_KEY = 'ink-studio-last-board-v1';
+
+/**
+ * v1.2 multi-board: every board is its own snapshot under a stable id.
+ * The original board keeps id 'default' (same localStorage key and the same
+ * cloud doc as before), so existing users migrate with zero data movement.
+ */
+export interface BoardMeta {
+  id: string;
+  name: string;
+  createdAt?: number;
+  savedAt?: number;
+  w?: number;
+  h?: number;
+  thumb?: string;
+}
 
 export interface BoardSnapshot {
   nodes?: unknown;
@@ -237,7 +254,7 @@ async function migrateLocal(newUid: string): Promise<void> {
   try {
     const local = readLocal();
     if (!local || !db) return;
-    const ref = doc(db, 'users', newUid, 'boards', BOARD_PATH);
+    const ref = doc(db, 'users', newUid, 'boards', 'default');
     const snap = await getDoc(ref);
     if (!snap.exists() || ((snap.data() as BoardSnapshot).savedAt ?? 0) < (local.savedAt ?? 0)) {
       await setDoc(ref, local);
@@ -247,37 +264,45 @@ async function migrateLocal(newUid: string): Promise<void> {
   }
 }
 
-function readLocal(): BoardSnapshot | null {
+function localKey(id: string): string {
+  return id === 'default' ? LS_KEY : `ink-studio-board-${id}`;
+}
+
+function cloudRef(id: string) {
+  return doc(db as Firestore, 'users', uid as string, 'boards', id);
+}
+
+function readLocal(id: string = 'default'): BoardSnapshot | null {
   try {
-    const raw = localStorage.getItem(LS_KEY);
+    const raw = localStorage.getItem(localKey(id));
     return raw ? (JSON.parse(raw) as BoardSnapshot) : null;
   } catch {
     return null;
   }
 }
 
-export function localSnapshot(): BoardSnapshot | null {
-  return readLocal();
+export function localSnapshot(id: string = 'default'): BoardSnapshot | null {
+  return readLocal(id);
 }
 
-function writeLocal(payload: BoardSnapshot): void {
+function writeLocal(payload: BoardSnapshot, id: string = 'default'): void {
   try {
-    localStorage.setItem(LS_KEY, JSON.stringify(payload));
+    localStorage.setItem(localKey(id), JSON.stringify(payload));
   } catch {
     /* ignore */
   }
 }
 
-export async function load(): Promise<BoardSnapshot | null> {
-  const local = readLocal();
+export async function load(id: string = 'default'): Promise<BoardSnapshot | null> {
+  const local = readLocal(id);
   try {
     await boot();
     if (db && uid) {
-      const snap = await getDoc(doc(db, 'users', uid, 'boards', BOARD_PATH));
+      const snap = await getDoc(cloudRef(id));
       if (snap.exists()) {
         const cloud = snap.data() as BoardSnapshot;
         if (!local || (cloud.savedAt ?? 0) > (local.savedAt ?? 0)) {
-          writeLocal(cloud);
+          writeLocal(cloud, id);
           return cloud;
         }
       }
@@ -289,28 +314,114 @@ export async function load(): Promise<BoardSnapshot | null> {
 }
 
 let saveTimer: number | null = null;
-let pending: BoardSnapshot | null = null;
+let pending: { id: string; payload: BoardSnapshot } | null = null;
 
-export function save(board: BoardSnapshot): void {
+export function save(id: string, board: BoardSnapshot): void {
   const payload: BoardSnapshot = { ...board, savedAt: Date.now() };
-  writeLocal(payload);
-  pending = payload;
+  writeLocal(payload, id);
+  pending = { id, payload };
   if (saveTimer !== null) window.clearTimeout(saveTimer);
   saveTimer = window.setTimeout(flush, 1200);
 }
 
 async function flush(): Promise<void> {
   saveTimer = null;
-  const payload = pending;
-  if (!payload) return;
+  const job = pending;
+  if (!job) return;
   try {
     await boot();
     if (db && uid) {
-      await setDoc(doc(db, 'users', uid, 'boards', BOARD_PATH), payload);
-      if (pending === payload) pending = null;
+      await setDoc(cloudRef(job.id), job.payload);
+      if (pending === job) pending = null;
     }
   } catch {
     /* keep pending; the next save retries */
+  }
+}
+
+// ---- Boards index (phone boards list) -------------------------------------
+
+function readIndex(): BoardMeta[] {
+  try {
+    const raw = localStorage.getItem(LS_INDEX_KEY);
+    return raw ? (JSON.parse(raw) as BoardMeta[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeIndex(list: BoardMeta[]): void {
+  try {
+    localStorage.setItem(LS_INDEX_KEY, JSON.stringify(list));
+  } catch {
+    /* ignore */
+  }
+}
+
+export function listBoards(): BoardMeta[] {
+  return readIndex();
+}
+
+export function upsertBoard(meta: BoardMeta): void {
+  const list = readIndex();
+  const i = list.findIndex((b) => b.id === meta.id);
+  if (i >= 0) list[i] = { ...list[i], ...meta };
+  else list.push(meta);
+  writeIndex(list);
+}
+
+/** Seeds the index from the pre-multi-board default board on first run. */
+export function ensureIndex(): BoardMeta[] {
+  let list = readIndex();
+  if (list.length === 0) {
+    const local = readLocal('default');
+    if (local) {
+      const ab = (local.artboard ?? {}) as { width?: number; height?: number; name?: string };
+      list = [
+        {
+          id: 'default',
+          name: ab.name || 'My first board',
+          createdAt: local.savedAt ?? Date.now(),
+          savedAt: local.savedAt ?? Date.now(),
+          w: ab.width ?? 390,
+          h: ab.height ?? 700,
+        },
+      ];
+      writeIndex(list);
+    }
+  }
+  return list;
+}
+
+export function lastOpenId(): string {
+  try {
+    return localStorage.getItem(LS_LAST_KEY) || 'default';
+  } catch {
+    return 'default';
+  }
+}
+
+export function setLastOpenId(id: string): void {
+  try {
+    localStorage.setItem(LS_LAST_KEY, id);
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Removes a board's local snapshot, index entry, and cloud doc. */
+export async function deleteBoard(id: string): Promise<void> {
+  try {
+    localStorage.removeItem(localKey(id));
+  } catch {
+    /* ignore */
+  }
+  writeIndex(readIndex().filter((b) => b.id !== id));
+  try {
+    await boot();
+    if (db && uid) await deleteDoc(cloudRef(id));
+  } catch {
+    /* best effort; the doc may not exist */
   }
 }
 
@@ -386,4 +497,18 @@ export async function uploadPoster(
   }
 }
 
-export const boardCloud = { load, save, localSnapshot, signIn, signOut, onUser, uploadPoster };
+export const boardCloud = {
+  load,
+  save,
+  localSnapshot,
+  listBoards,
+  upsertBoard,
+  ensureIndex,
+  lastOpenId,
+  setLastOpenId,
+  deleteBoard,
+  signIn,
+  signOut,
+  onUser,
+  uploadPoster,
+};

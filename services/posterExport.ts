@@ -119,8 +119,16 @@ function parseNodeTransform(t: string): number[] | null {
  * with a centered fit, redraws card subtitles natively, inlines the loaded
  * webfonts and downloads the PNG.
  */
-export async function exportPoster(opts: { artboard: Artboard }): Promise<void> {
-  const ab = opts.artboard;
+/**
+ * Renders the current board onto the fixed 1080x1350 poster canvas (the
+ * ADD brief size, 4:5 like the school wall pins): clones the live board
+ * SVG, drops the camera transform and editor chrome, maps the artboard
+ * rect onto the poster with a centered fit, redraws card subtitles
+ * natively, inlines the loaded webfonts, and returns the PNG blob.
+ * Shared by exportPoster (download) and exportPosterBlob (Web Share).
+ */
+export async function renderPosterBlob(artboard: Artboard): Promise<Blob> {
+  const ab = artboard;
   const svg = document.querySelector('svg#board-svg') as SVGSVGElement | null;
   if (!svg) throw new Error('board svg not found');
   const foTexts = collectForeignTexts(svg);
@@ -235,32 +243,56 @@ export async function exportPoster(opts: { artboard: Artboard }): Promise<void> 
       });
       ctx.restore();
     }
-
     const png = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
     if (!png) throw new Error('png encode failed');
-    const outUrl = URL.createObjectURL(png);
-    const a = document.createElement('a');
-    a.href = outUrl;
-    a.download = `${slug(ab.name)}-poster-1080x1350.png`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    window.setTimeout(() => URL.revokeObjectURL(outUrl), 4000);
-
-    // v1.1 auto-pin: signed-in exports also upload the poster so the school
-    // wall can pin it. Best effort; the download has already happened.
-    try {
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const r = new FileReader();
-        r.onload = () => resolve(String(r.result));
-        r.onerror = () => reject(r.error);
-        r.readAsDataURL(png);
-      });
-      void uploadPoster(ab.name, dataUrl, POSTER_W, POSTER_H);
-    } catch {
-      /* keep the download; auto-pin is optional */
-    }
+    return png;
   } finally {
     URL.revokeObjectURL(srcUrl);
   }
+}
+
+export async function exportPoster(opts: { artboard: Artboard }): Promise<void> {
+  const png = await renderPosterBlob(opts.artboard);
+  const outUrl = URL.createObjectURL(png);
+  const a = document.createElement('a');
+  a.href = outUrl;
+  a.download = `${slug(opts.artboard.name)}-poster-1080x1350.png`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(outUrl), 4000);
+
+  // v1.1 auto-pin: signed-in exports also upload the poster so the school
+  // wall can pin it. Best effort; the download has already happened.
+  try {
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result));
+      r.onerror = () => reject(r.error);
+      r.readAsDataURL(png);
+    });
+    void uploadPoster(opts.artboard.name, dataUrl, POSTER_W, POSTER_H);
+  } catch {
+    /* keep the download; auto-pin is optional */
+  }
+}
+
+/**
+ * Poster PNG as a Blob for the phone header's share action (Web Share API
+ * with files on Android). Same auto-pin behavior as the download path.
+ */
+export async function exportPosterBlob(artboard: Artboard): Promise<Blob> {
+  const png = await renderPosterBlob(artboard);
+  try {
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result));
+      r.onerror = () => reject(r.error);
+      r.readAsDataURL(png);
+    });
+    void uploadPoster(artboard.name, dataUrl, POSTER_W, POSTER_H);
+  } catch {
+    /* auto-pin is optional */
+  }
+  return png;
 }

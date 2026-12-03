@@ -644,6 +644,7 @@ export const ARTBOARD_PRESETS: Artboard[] = [
   { id: 'ab-first', name: 'My first board', x: 0, y: 0, width: 390, height: 700, background: 'transparent' },
   { id: 'ab-square', name: 'Square 512×512', x: 0, y: 0, width: 512, height: 512, background: 'transparent' },
   { id: 'ab-desktop', name: 'Desktop 1024×640', x: 0, y: 0, width: 1024, height: 640, background: 'transparent' },
+  { id: 'ab-poster', name: 'Poster 1080×1080', x: 0, y: 0, width: 1080, height: 1080, background: 'transparent' },
 ];
 
 export function createInitialScene(tokens: DesignTokens): SceneNode[] {
