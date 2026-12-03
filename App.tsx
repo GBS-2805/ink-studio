@@ -43,6 +43,7 @@ import { clamp, performBooleanOp, uid } from './services/vectorMath';
 import { VectorCanvas } from './components/VectorCanvas';
 import { GooeyToolWheel, WheelItem } from './components/GooeyToolWheel';
 import { WheelSettingsSheet } from './components/WheelSettingsSheet';
+import { exportPoster } from './services/posterExport';
 import { TopBar } from './components/TopBar';
 import { StudioSheet } from './components/StudioSheet';
 import { TimelinePocket } from './components/TimelinePocket';
@@ -75,6 +76,15 @@ export const App: React.FC = () => {
   const [activeSheet, setActiveSheet] = useState<SheetTab>(null);
   const [wheelSettingsOpen, setWheelSettingsOpen] = useState(false);
   const [activeColor, setActiveColor] = useState<string>(COLOR_SYSTEMS[0].primary);
+
+  const handleExportPoster = useCallback(async () => {
+    try {
+      await exportPoster({ artboard });
+      announce('Poster exported');
+    } catch {
+      announce('Poster export failed');
+    }
+  }, [artboard, announce]);
 
   const openStudioSheet = useCallback((tab: SheetTab) => {
     if (tab === 'shapes' || tab === 'kits' || tab === 'images' || tab === 'figma') {
@@ -546,6 +556,7 @@ export const App: React.FC = () => {
           announce(`Grid: ${next}`);
         }}
         onOpenWheelSettings={() => setWheelSettingsOpen(true)}
+        onExportPoster={handleExportPoster}
       />
 
       {/* Top Timeline Strip directly under TopBar */}

@@ -8,6 +8,7 @@ import {
   Copy,
   CreditCard,
   FileCode,
+  Download,
   Flame,
   Grid3X3,
   Image as ImageIcon,
@@ -38,6 +39,7 @@ interface TopBarProps {
   onDelete: () => void;
   onCycleGrid: () => void;
   onOpenWheelSettings?: () => void;
+  onExportPoster?: () => void;
   user?: { name: string; isGoogle: boolean } | null;
   onSignIn?: () => void;
   onSignOut?: () => void;
@@ -57,6 +59,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onDelete,
   onCycleGrid,
   onOpenWheelSettings,
+  onExportPoster,
   user,
   onSignIn,
   onSignOut,
@@ -213,6 +216,16 @@ export const TopBar: React.FC<TopBarProps> = ({
                 className="w-full min-h-[40px] px-3 rounded-xl text-left text-xs font-semibold flex items-center gap-2.5 hover:bg-white/10 focus-ring"
               >
                 <Flame size={15} /> Motion &amp; Export
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onExportPoster?.();
+                  setMoreMenuOpen(false);
+                }}
+                className="w-full min-h-[40px] px-3 rounded-xl text-left text-xs font-semibold flex items-center gap-2.5 hover:bg-white/10 focus-ring"
+              >
+                <Download size={15} /> Export poster
               </button>
               <button
                 type="button"

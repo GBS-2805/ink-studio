@@ -1089,7 +1089,7 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
       aria-label="Vector and motion design canvas"
     >
       {/* Main Infinite SVG Viewport */}
-      <svg className="w-full h-full block">
+      <svg id="board-svg" className="w-full h-full block">
         <defs>
           {/* 8pt Dotted Grid */}
           <pattern id="grid-dots" width="8" height="8" patternUnits="userSpaceOnUse">
@@ -1184,6 +1184,7 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
 
         {/* Camera Transform Group */}
         <g
+          id="camera-g"
           transform={`translate(${canvasSize.w / 2 + viewport.panX}, ${
             canvasSize.h / 2 + viewport.panY
           }) scale(${viewport.zoom}) translate(${-artboard.width / 2}, ${-artboard.height / 2})`}
@@ -1191,6 +1192,7 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
           {/* Infinite Dotted / Line / Iso Field */}
           {gridMode !== 'none' && (
             <rect
+              id="board-grid"
               x={-4000}
               y={-4000}
               width={8000}
@@ -1209,6 +1211,7 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
 
           {/* Artboard Frame */}
           <rect
+            id="artboard-frame"
             x={artboard.x}
             y={artboard.y}
             width={artboard.width}
