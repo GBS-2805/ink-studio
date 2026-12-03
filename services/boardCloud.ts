@@ -4,6 +4,10 @@
  * Sanctioned deviation (requested by the user, Dec 3, 2026): Google sign-in row
  * in the studio settings menu (TopBar), so boards follow the user across
  * browsers and devices.
+ * Sanctioned deviation (requested by the user, Dec 3, 2026): v1.1 poster
+ * auto-pin — after an export, the poster PNG uploads to the shared "posters"
+ * collection when the user is signed in, so the school wall can pin it
+ * automatically. Signed-out exports keep the download-only behavior.
  *
  * - Local cache: localStorage (instant paint, offline-first).
  * - Cloud: Firestore doc keyed to a silent anonymous sign-in.
@@ -33,6 +37,9 @@ import {
   doc,
   getDoc,
   setDoc,
+  addDoc,
+  collection,
+  serverTimestamp,
   terminate,
   type Firestore,
 } from 'firebase/firestore';
@@ -347,4 +354,36 @@ export function onUser(cb: (u: StudioUser | null) => void): () => void {
   };
 }
 
-export const boardCloud = { load, save, localSnapshot, signIn, signOut, onUser };
+/**
+ * v1.1 auto-pin: best-effort upload of an exported poster to the shared
+ * "posters" collection (readable by the school wall under a public-read
+ * rule). Returns false when signed out or on any failure; never throws.
+ */
+export async function uploadPoster(
+  boardName: string,
+  dataUrl: string,
+  w: number,
+  h: number,
+): Promise<boolean> {
+  try {
+    await boot();
+    if (!db || !uid) return false;
+    await addDoc(collection(db, 'posters'), {
+      owner: uid,
+      board: boardName || 'Poster',
+      data: dataUrl,
+      w,
+      h,
+      createdAt: serverTimestamp(),
+    });
+    return true;
+  } catch (e) {
+    console.warn(
+      '[ink-studio] poster auto-pin failed:',
+      (e as { code?: string })?.code || 'unknown',
+    );
+    return false;
+  }
+}
+
+export const boardCloud = { load, save, localSnapshot, signIn, signOut, onUser, uploadPoster };

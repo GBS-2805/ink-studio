@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import type { Artboard } from '../types';
+import { uploadPoster } from './boardCloud';
 
 const POSTER_W = 1080;
 const POSTER_H = 1350;
@@ -245,6 +246,20 @@ export async function exportPoster(opts: { artboard: Artboard }): Promise<void> 
     a.click();
     a.remove();
     window.setTimeout(() => URL.revokeObjectURL(outUrl), 4000);
+
+    // v1.1 auto-pin: signed-in exports also upload the poster so the school
+    // wall can pin it. Best effort; the download has already happened.
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const r = new FileReader();
+        r.onload = () => resolve(String(r.result));
+        r.onerror = () => reject(r.error);
+        r.readAsDataURL(png);
+      });
+      void uploadPoster(ab.name, dataUrl, POSTER_W, POSTER_H);
+    } catch {
+      /* keep the download; auto-pin is optional */
+    }
   } finally {
     URL.revokeObjectURL(srcUrl);
   }
