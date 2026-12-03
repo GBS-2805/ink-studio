@@ -31,6 +31,7 @@ import {
   doc,
   getDoc,
   setDoc,
+  terminate,
   type Firestore,
 } from 'firebase/firestore';
 
@@ -67,6 +68,67 @@ let userCb: ((u: StudioUser | null) => void) | null = null;
 let migratedUid: string | null = null;
 let bootPromise: Promise<void> | null = null;
 
+// Self-heal for the Firestore SDK's wedged persistent cache: when the SDK
+// starts throwing "INTERNAL ASSERTION FAILED" in a loop, its local IndexedDB
+// state is stuck. Wipe that cache (board data lives in localStorage; the
+// cloud copy re-syncs) and reload once. The sessionStorage flag keeps the
+// heal one-shot per tab session so it can never loop.
+let healArmed = false;
+function armFirestoreHeal(): void {
+  if (healArmed) return;
+  healArmed = true;
+  const isFsAssertion = (msg: string) =>
+    /FIRESTORE/i.test(msg) && /INTERNAL ASSERTION FAILED/.test(msg);
+  const heal = (): void => {
+    if (typeof window === 'undefined') return;
+    try {
+      if (sessionStorage.getItem('ink-studio-fs-healed')) return;
+      sessionStorage.setItem('ink-studio-fs-healed', '1');
+    } catch {
+      /* no storage: heal anyway */
+    }
+    const finish = (): void => {
+      try { window.location.reload(); } catch { /* ignore */ }
+    };
+    const instance = db;
+    if (!instance) { finish(); return; }
+    // Safety net: never wait longer than 3s before reloading.
+    window.setTimeout(finish, 3000);
+    terminate(instance).catch(() => {});
+    // Wipe the SDK's persistent cache database directly (its name is
+    // firestore/<projectId>; the SDK's own clearPersistence() API is not
+    // exposed in this build).
+    try {
+      const req = indexedDB.deleteDatabase('firestore/ink-studio-boards-c7f2');
+      req.onsuccess = finish;
+      req.onerror = finish;
+      req.onblocked = finish;
+    } catch { finish(); }
+    window.setTimeout(finish, 1500);
+  };
+  window.addEventListener('unhandledrejection', (e) => {
+    const msg = e.reason instanceof Error ? e.reason.message : String(e.reason ?? '');
+    if (isFsAssertion(msg)) {
+      e.preventDefault();
+      heal();
+    }
+  });
+  window.addEventListener('error', (e) => {
+    if (isFsAssertion((e as { message?: string }).message ?? '')) heal();
+  });
+  // The SDK logs these through console.error when it swallows them itself.
+  const origError = window.console.error.bind(window.console);
+  window.console.error = (...args: unknown[]) => {
+    try {
+      const msg = args
+        .map((a) => (a instanceof Error ? a.message : String(a)))
+        .join(' ');
+      if (isFsAssertion(msg)) return;
+    } catch { /* ignore */ }
+    origError(...args);
+  };
+}
+
 function boot(): Promise<void> {
   if (bootPromise) return bootPromise;
   bootPromise = (async () => {
@@ -83,6 +145,7 @@ function boot(): Promise<void> {
         db = getFirestore(app);
       }
       auth = getAuth(app);
+      armFirestoreHeal();
       onAuthStateChanged(auth, async (user) => {
         const isGoogle = !!user && user.providerData.some((p) => p?.providerId === 'google.com');
         if (user) {
