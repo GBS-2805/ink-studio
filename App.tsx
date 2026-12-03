@@ -42,6 +42,7 @@ import {
 import { clamp, performBooleanOp, uid } from './services/vectorMath';
 import { VectorCanvas } from './components/VectorCanvas';
 import { GooeyToolWheel, WheelItem } from './components/GooeyToolWheel';
+import { WheelSettingsSheet } from './components/WheelSettingsSheet';
 import { TopBar } from './components/TopBar';
 import { StudioSheet } from './components/StudioSheet';
 import { TimelinePocket } from './components/TimelinePocket';
@@ -72,6 +73,7 @@ export const App: React.FC = () => {
   const [activeTool, setActiveTool] = useState<ToolId>('select');
   const [activeAsset, setActiveAsset] = useState<'shapes' | 'kits' | 'images' | 'figma'>('shapes');
   const [activeSheet, setActiveSheet] = useState<SheetTab>(null);
+  const [wheelSettingsOpen, setWheelSettingsOpen] = useState(false);
   const [activeColor, setActiveColor] = useState<string>(COLOR_SYSTEMS[0].primary);
 
   const openStudioSheet = useCallback((tab: SheetTab) => {
@@ -539,6 +541,7 @@ export const App: React.FC = () => {
           setGridMode(next);
           announce(`Grid: ${next}`);
         }}
+        onOpenWheelSettings={() => setWheelSettingsOpen(true)}
       />
 
       {/* Top Timeline Strip directly under TopBar */}
@@ -811,6 +814,8 @@ export const App: React.FC = () => {
         onDelete={handleDelete}
         onAnnounce={announce}
       />
+
+      <WheelSettingsSheet open={wheelSettingsOpen} onClose={() => setWheelSettingsOpen(false)} />
     </div>
   );
 };

@@ -4,6 +4,7 @@
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { LucideIcon } from 'lucide-react';
+import { loadWheelSettings, subscribeWheelSettings, WheelSettings } from '../services/wheelSettings';
 
 export interface WheelItem {
   id: string;
@@ -53,6 +54,7 @@ uniform vec3 u_hot;                 // xy = active reveal center px, z = reveal 
 uniform float u_heatOn;             // 0..1 reveal power
 uniform float u_time;
 uniform float u_cool[${MAX_BLOBS}]; // 0 = full heat orb, 1 = faded frosted orb
+uniform float u_palette;            // 0 = goo gradient, 1 = heat thermal
 
 float evalField(vec2 p) {
   float f = 0.0;
@@ -121,7 +123,8 @@ void main() {
   evalFieldCool(px, field, coolMask);
 
   float edge = 0.40;
-  float alpha = smoothstep(edge - 0.085, edge + 0.085, field);
+  float fw = mix(0.085, 0.042, u_palette);
+  float alpha = smoothstep(edge - fw, edge + fw, field);
   if (alpha <= 0.004) {
     gl_FragColor = vec4(0.0);
     return;
@@ -129,11 +132,6 @@ void main() {
 
   // Normalized interior depth (0 at silhouette edge, 1 deep inside puddle/orb)
   float bodyDepth = clamp((field - edge) / 0.38, 0.0, 1.0);
-
-  // Clean matte neutral grey outside the thermal reveal disc
-  vec3 cMatteEdge = vec3(0.50, 0.51, 0.53);
-  vec3 cMatteCore = vec3(0.60, 0.60, 0.62);
-  vec3 cooledMatte = mix(cMatteEdge, cMatteCore, smoothstep(0.0, 0.75, bodyDepth));
 
   // Circular thermal reveal disc centered on active orb / crest
   vec2 dh = px - u_hot.xy;
@@ -143,27 +141,44 @@ void main() {
   float breath = 1.0 + 0.02 * sin(u_time * 2.2 + dh.x * 0.06);
   float reveal = clamp(disc * u_heatOn * breath, 0.0, 1.0);
 
-  // Reference style (photo-d41623): soft multi-stop gradient cloud under the
-  // cursor and icons — pale lavender edge out to a warm pink core, feathered,
-  // no thermal contours. The docked orb's heat deepens its core slightly.
-  float d = clamp(bodyDepth + reveal * 0.25, 0.0, 1.0);
-  vec3 cEdge = vec3(0.894, 0.824, 0.941);
-  vec3 cOut  = vec3(0.788, 0.651, 0.909);
-  vec3 cMid  = vec3(0.957, 0.627, 0.784);
-  vec3 cCore = vec3(1.0, 0.769, 0.824);
-  vec3 orbCol = mix(cEdge, cOut, smoothstep(0.0, 0.40, d));
-  orbCol = mix(orbCol, cMid, smoothstep(0.40, 0.72, d));
-  orbCol = mix(orbCol, cCore, smoothstep(0.72, 1.0, d));
+  vec3 colOut;
+  if (u_palette > 0.5) {
+    // Heat palette: the original Bencho thermal contour look — matte grey
+    // outside the reveal disc, cobalt/gold/red contour inside.
+    vec3 cMatteEdge = vec3(0.50, 0.51, 0.53);
+    vec3 cMatteCore = vec3(0.60, 0.60, 0.62);
+    vec3 cooledMatte = mix(cMatteEdge, cMatteCore, smoothstep(0.0, 0.75, bodyDepth));
+    vec3 thermalCol = benchoContourPhysics(bodyDepth, reveal);
+    float revealMask = smoothstep(0.05, 0.34, reveal);
+    vec3 finalCol = mix(cooledMatte, thermalCol, revealMask);
+    vec3 frostCol = vec3(0.62, 0.62, 0.66);
+    colOut = mix(finalCol, frostCol, coolMask * 0.82);
+  } else {
+    // Goo palette (photo-d41623): soft multi-stop gradient cloud under the
+    // cursor and icons — pale lavender edge out to a warm pink core, feathered.
+    // The docked orb's heat deepens its core slightly.
+    float d = clamp(bodyDepth + reveal * 0.25, 0.0, 1.0);
+    vec3 cEdge = vec3(0.894, 0.824, 0.941);
+    vec3 cOut  = vec3(0.788, 0.651, 0.909);
+    vec3 cMid  = vec3(0.957, 0.627, 0.784);
+    vec3 cCore = vec3(1.0, 0.769, 0.824);
+    vec3 orbCol = mix(cEdge, cOut, smoothstep(0.0, 0.40, d));
+    orbCol = mix(orbCol, cMid, smoothstep(0.40, 0.72, d));
+    orbCol = mix(orbCol, cCore, smoothstep(0.72, 1.0, d));
+    colOut = orbCol;
+  }
+
   float alphaOut = alpha * mix(1.0, 0.62, coolMask);
 
-  gl_FragColor = vec4(orbCol * alphaOut, alphaOut);
+  gl_FragColor = vec4(colOut * alphaOut, alphaOut);
 }
 `;
 
 function shadeCpuPixel(
   field: number,
   edge: number,
-  reveal: number
+  reveal: number,
+  palette: 'goo' | 'heat'
 ): [number, number, number] {
   const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
   const ss = (e0: number, e1: number, x: number) => {
@@ -177,6 +192,19 @@ function shadeCpuPixel(
   ];
 
   const bodyDepth = clamp01((field - edge) / 0.38);
+  if (palette === 'heat') {
+    const cooledMatte = mix3([128, 130, 135], [153, 153, 158], ss(0, 0.75, bodyDepth));
+    if (reveal < 0.05) return cooledMatte;
+    const coolCore = mix3([217, 166, 230], [107, 74, 140], ss(0.35, 0.92, bodyDepth));
+    const hotCore = mix3([247, 181, 222], [255, 196, 200], ss(0.55, 0.96, reveal));
+    const interior = mix3(coolCore, hotCore, ss(0.38, 0.76, reveal));
+    let therm: [number, number, number];
+    if (bodyDepth < 0.16) therm = mix3([201, 143, 224], [217, 166, 230], ss(0, 0.16, bodyDepth));
+    else if (bodyDepth < 0.36) therm = mix3([217, 166, 230], [237, 184, 232], ss(0.16, 0.36, bodyDepth));
+    else if (bodyDepth < 0.62) therm = mix3([237, 184, 232], interior, ss(0.36, 0.62, bodyDepth));
+    else therm = interior;
+    return mix3(cooledMatte, therm, ss(0.05, 0.34, reveal));
+  }
   const d = Math.min(1, bodyDepth + reveal * 0.25);
   const cEdgeC: [number, number, number] = [228, 210, 240];
   const cOutC: [number, number, number] = [201, 166, 232];
@@ -204,6 +232,8 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
   onDoubleSelect,
   onSnapSelect,
 }) => {
+  const [ws, setWs] = useState<WheelSettings>(() => loadWheelSettings());
+  useEffect(() => subscribeWheelSettings(() => setWs({ ...loadWheelSettings() })), []);
     // Endless 12-slot circular wheel (30 deg spacing) when <= 5 items: exactly three
     // orbs stay inside the corner — the docked main plus its two arc neighbors —
     // while the rest queue around the corner until a flick brings them in.
@@ -214,12 +244,14 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
     return items;
   }, [items]);
 
-  const width = 136;
-  const height = 130;
-  const pivotX = side === 'left' ? 4 : width - 4;
-  const pivotY = height - 4;
-  const baseOrbit = 92;
-  const dockOrbit = 58;
+  const s = ws.wheelSize;
+  const cd = ws.cornerDistance;
+  const width = Math.round(136 * s);
+  const height = Math.round(130 * s);
+  const pivotX = side === 'left' ? cd : width - cd;
+  const pivotY = height - cd;
+  const baseOrbit = 92 * s;
+  const dockOrbit = 58 * s;
   const magneticCrestDeg = side === 'left' ? -50 : -130;
 
   // Approved wheel treatment: the wheel hugs the corner, the docked orb rides the
@@ -233,7 +265,7 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
   // Fade + frost peak where unused orbs queue around the corner and clear toward
   // the selected orb (approved gradient).
   const coolForDeg = (thetaDeg: number, isCrest: boolean) => {
-    if (isCrest) return 0;
+    if (isCrest || !ws.fadeUnused) return 0;
     const dSign = wrapAngleDeg(thetaDeg - magneticCrestDeg);
     const towardQueue = side === 'left' ? dSign < 0 : dSign > 0;
     return towardQueue ? 1.0 : 0.55;
@@ -301,7 +333,7 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
       lastLockedItemIdRef.current = slots[idx].id;
       const desired = magneticCrestDeg - (idx / slots.length) * 360;
       const diff = wrapAngleDeg(desired - angleOffsetRef.current);
-      if (!draggingRef.current && Math.abs(diff) > 1.0) {
+      if (!draggingRef.current && Math.abs(diff) > 1.0 && ws.magneticDock) {
         snapTargetOffsetRef.current = angleOffsetRef.current + diff;
       }
     }
@@ -326,7 +358,7 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
     blobs.push({
       x: anchorX + (side === 'left' ? anchorBreath : -anchorBreath),
       y: anchorY - Math.abs(anchorBreath) * 0.35,
-      sigma: 22.0,
+      sigma: 22.0 * s,
       weight: 0.94,
       cool: 0,
     });
@@ -388,7 +420,7 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
         blobs.push({
           x: bx,
           y: by,
-          sigma: 11.5 + crestWeight * 8.0,
+          sigma: (11.5 + crestWeight * 8.0) * s,
           weight: 0.80 + crestWeight * 0.18,
           cool,
         });
@@ -426,7 +458,7 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
           blobs.push({
             x: mx,
             y: my,
-            sigma: 11.4 + speedNorm * 3.4,
+            sigma: (11.4 + speedNorm * 3.4) * s,
             weight: 0.58 + speedNorm * 0.24,
             cool: (a.cool + b.cool) / 2,
           });
@@ -441,7 +473,7 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
       blobs.push({
         x: pullX,
         y: pullY,
-        sigma: 14.5 + speedNorm * 2.4,
+        sigma: (14.5 + speedNorm * 2.4) * s,
         weight: 0.74,
         cool: 0,
       });
@@ -452,7 +484,7 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
       blobs.push({
         x: pivotX + Math.cos(satAngle) * (radiusForDeg(satAngle) - 26),
         y: pivotY + Math.sin(satAngle) * (radiusForDeg(satAngle) - 26),
-        sigma: 8.8,
+        sigma: 8.8 * s,
         weight: 0.60,
         cool: 0.55,
       });
@@ -474,7 +506,7 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
     return {
       blobs,
       iconPositions,
-      hot: { x: hotX, y: hotY, radius: 33.0 },
+      hot: { x: hotX, y: hotY, radius: 33.0 * s },
       heatOn: heatLevelRef.current,
       time: t,
     };
@@ -497,6 +529,7 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
     let uHeatOn: WebGLUniformLocation | null = null;
     let uTime: WebGLUniformLocation | null = null;
     let uCool: WebGLUniformLocation | null = null;
+    let uPalette: WebGLUniformLocation | null = null;
 
     try {
       gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: true });
@@ -539,6 +572,7 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
         uHeatOn = gl.getUniformLocation(program, 'u_heatOn');
         uTime = gl.getUniformLocation(program, 'u_time');
         uCool = gl.getUniformLocation(program, 'u_cool[0]');
+        uPalette = gl.getUniformLocation(program, 'u_palette');
       }
     } catch {
       gl = null;
@@ -561,7 +595,7 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
 
     const renderFrame = (now: number) => {
       if (!draggingRef.current) {
-        if (snapTargetOffsetRef.current !== null) {
+        if (snapTargetOffsetRef.current !== null && ws.magneticDock) {
           const diff = snapTargetOffsetRef.current - angleOffsetRef.current;
           if (Math.abs(diff) < 0.2) {
             angleOffsetRef.current = snapTargetOffsetRef.current;
@@ -570,7 +604,7 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
             angleOffsetRef.current += diff * (reducedMotion ? 1 : 0.28);
           }
           velocityRef.current = 0;
-        } else {
+        } else if (ws.magneticDock) {
           if (!reducedMotion && Math.abs(velocityRef.current) > 0.08) {
             angleOffsetRef.current += velocityRef.current;
             velocityRef.current *= 0.85;
@@ -608,6 +642,14 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
                 }
               }
             }
+          }
+        } else {
+          // Magnetic dock off: no pull to the notch; keep the fling if enabled.
+          if (ws.flingInertia && !reducedMotion && Math.abs(velocityRef.current) > 0.08) {
+            angleOffsetRef.current += velocityRef.current;
+            velocityRef.current *= 0.85;
+          } else {
+            velocityRef.current = 0;
           }
         }
       }
@@ -651,6 +693,7 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
         gl.uniform3f(uHot, hot.x, hot.y, hot.radius);
         gl.uniform1f(uHeatOn, heatOn);
         gl.uniform1f(uTime, time);
+        gl.uniform1f(uPalette, ws.palette === 'heat' ? 1 : 0);
         const coolFlat = new Float32Array(MAX_BLOBS);
         for (let i = 0; i < count; i++) coolFlat[i] = blobs[i].cool || 0;
         gl.uniform1fv(uCool, coolFlat);
@@ -693,7 +736,8 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
             const x = (px + 0.5) * sx;
             const field = fieldAt(x, y);
             const idx = (py * cpuW + px) * 4;
-            const aNorm = Math.max(0, Math.min(1, (field - (edge - 0.085)) / 0.17));
+            const cpuFw = ws.palette === 'heat' ? 0.042 : 0.085;
+            const aNorm = Math.max(0, Math.min(1, (field - (edge - cpuFw)) / (cpuFw * 2)));
             const alpha = aNorm * aNorm * (3 - 2 * aNorm);
             if (alpha > 0.01) {
               const dxH = x - hot.x;
@@ -702,7 +746,7 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
               const disc = Math.exp(-(distH * distH) / (2 * hot.radius * hot.radius));
               const reveal = Math.max(0, Math.min(1, disc * heatOn));
               const cm = coolAt(x, y);
-              const [r, g, b] = shadeCpuPixel(field, edge, reveal);
+              const [r, g, b] = shadeCpuPixel(field, edge, reveal, ws.palette);
               data[idx] = r;
               data[idx + 1] = g;
               data[idx + 2] = b;
@@ -722,7 +766,7 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
     rafId = requestAnimationFrame(renderFrame);
     return () => cancelAnimationFrame(rafId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reducedMotion, slots.length]);
+  }, [reducedMotion, slots.length, ws.wheelSize, ws.cornerDistance, ws.palette, ws.fadeUnused, ws.flingInertia, ws.magneticDock]);
 
   const computePointerAngle = (clientX: number, clientY: number) => {
     const rect = containerRef.current?.getBoundingClientRect();
@@ -761,7 +805,7 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
     const list = slotsRef.current;
     const desired = magneticCrestDeg - (idx / Math.max(1, list.length)) * 360;
     const diff = wrapAngleDeg(desired - angleOffsetRef.current);
-    if (Math.abs(diff) > 1.0) {
+    if (ws.magneticDock && Math.abs(diff) > 1.0) {
       snapTargetOffsetRef.current = angleOffsetRef.current + diff;
     }
 
@@ -874,7 +918,7 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
         className={`absolute bottom-0 pointer-events-auto touch-none ${
           side === 'left' ? 'left-0 rounded-tr-full' : 'right-0 rounded-tl-full'
         }`}
-        style={{ width: 122, height: 124 }}
+        style={{ width: Math.round(122 * s), height: Math.round(124 * s) }}
       />
 
       {/* Subtle Corner Header inside Wheel Section (ASSETS / TOOLS) */}
@@ -932,7 +976,9 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
                 : 'text-[#ECEEF4]/60 drop-shadow-[0_1px_2px_rgba(0,0,0,0.65)]'
             }`}
           >
-            <Icon size={item.active ? 19 : 13.5} strokeWidth={item.active ? 2.5 : 2.0} />
+            {ws.showIcons && (
+              <Icon size={item.active ? 19 : 13.5} strokeWidth={item.active ? 2.5 : 2.0} />
+            )}
           </button>
         );
       })}

@@ -16,6 +16,7 @@ import {
   Maximize2,
   Moon,
   MoreHorizontal,
+  Settings2,
   Shapes,
   Sun,
   Trash2,
@@ -36,6 +37,7 @@ interface TopBarProps {
   onDuplicate: () => void;
   onDelete: () => void;
   onCycleGrid: () => void;
+  onOpenWheelSettings?: () => void;
   user?: { name: string; isGoogle: boolean } | null;
   onSignIn?: () => void;
   onSignOut?: () => void;
@@ -54,6 +56,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onDuplicate,
   onDelete,
   onCycleGrid,
+  onOpenWheelSettings,
   user,
   onSignIn,
   onSignOut,
@@ -210,6 +213,16 @@ export const TopBar: React.FC<TopBarProps> = ({
                 className="w-full min-h-[40px] px-3 rounded-xl text-left text-xs font-semibold flex items-center gap-2.5 hover:bg-white/10 focus-ring"
               >
                 <Flame size={15} /> Motion &amp; Export
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onOpenWheelSettings?.();
+                  setMoreMenuOpen(false);
+                }}
+                className="w-full min-h-[40px] px-3 rounded-xl text-left text-xs font-semibold flex items-center gap-2.5 hover:bg-white/10 focus-ring"
+              >
+                <Settings2 size={15} /> Wheel settings
               </button>
               <div className="my-1 border-t border-slate-200 dark:border-white/10" />
               <button
