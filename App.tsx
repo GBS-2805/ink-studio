@@ -49,11 +49,24 @@ import { boardCloud } from './services/boardCloud';
 
 const MAX_HISTORY = 100;
 
+// Local-first paint: the last saved board renders on the very first frame,
+// so the demo scene never flashes while cloud sync resolves (bug fix, Dec 3, 2026).
+const LOCAL_BOOT = boardCloud.localSnapshot();
+
 export const App: React.FC = () => {
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
-  const [tokens, setTokens] = useState<DesignTokens>(COLOR_SYSTEMS[0]);
-  const [artboard, setArtboard] = useState<Artboard>(ARTBOARD_PRESETS[0]);
-  const [nodes, setNodes] = useState<SceneNode[]>(() => createInitialScene(STARTER_TOKENS));
+  const [tokens, setTokens] = useState<DesignTokens>(() => {
+    const t = LOCAL_BOOT?.tokens as Partial<DesignTokens> | undefined;
+    return t ? { ...COLOR_SYSTEMS[0], ...t } : COLOR_SYSTEMS[0];
+  });
+  const [artboard, setArtboard] = useState<Artboard>(() => {
+    const a = LOCAL_BOOT?.artboard as Partial<Artboard> | undefined;
+    return a ? ({ ...ARTBOARD_PRESETS[0], ...a } as Artboard) : ARTBOARD_PRESETS[0];
+  });
+  const [nodes, setNodes] = useState<SceneNode[]>(() => {
+    const n = LOCAL_BOOT?.nodes;
+    return Array.isArray(n) ? (n as unknown as SceneNode[]) : createInitialScene(STARTER_TOKENS);
+  });
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
   const [activeTool, setActiveTool] = useState<ToolId>('select');
@@ -87,14 +100,20 @@ export const App: React.FC = () => {
     rotation: 0,
   });
 
-  const [motion, setMotion] = useState<MotionState>({
-    isPlaying: false,
-    currentTimeMs: 0,
-    durationMs: 2400,
-    bpm: 120,
-    beatSnap: false,
-    cutOnMotion: false,
-    loop: true,
+  const [motion, setMotion] = useState<MotionState>(() => {
+    const m = (LOCAL_BOOT?.motion ?? {}) as object;
+    return {
+      isPlaying: false,
+      currentTimeMs: 0,
+      durationMs: 2400,
+      bpm: 120,
+      beatSnap: false,
+      cutOnMotion: false,
+      loop: true,
+      ...m,
+      isPlaying: false,
+      currentTimeMs: 0,
+    };
   });
 
   // Sync Tailwind class-based dark mode on <html>

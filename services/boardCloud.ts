@@ -148,6 +148,10 @@ function readLocal(): BoardSnapshot | null {
   }
 }
 
+export function localSnapshot(): BoardSnapshot | null {
+  return readLocal();
+}
+
 function writeLocal(payload: BoardSnapshot): void {
   try {
     localStorage.setItem(LS_KEY, JSON.stringify(payload));
@@ -230,4 +234,4 @@ export function onUser(cb: (u: StudioUser | null) => void): () => void {
   };
 }
 
-export const boardCloud = { load, save, signIn, signOut, onUser };
+export const boardCloud = { load, save, localSnapshot, signIn, signOut, onUser };
