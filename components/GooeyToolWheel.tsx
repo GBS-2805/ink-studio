@@ -121,7 +121,7 @@ void main() {
   evalFieldCool(px, field, coolMask);
 
   float edge = 0.40;
-  float alpha = smoothstep(edge - 0.042, edge + 0.042, field);
+  float alpha = smoothstep(edge - 0.085, edge + 0.085, field);
   if (alpha <= 0.004) {
     gl_FragColor = vec4(0.0);
     return;
@@ -143,15 +143,18 @@ void main() {
   float breath = 1.0 + 0.02 * sin(u_time * 2.2 + dh.x * 0.06);
   float reveal = clamp(disc * u_heatOn * breath, 0.0, 1.0);
 
-  vec3 thermalCol = benchoContourPhysics(bodyDepth, reveal);
-  // Smooth reveal threshold so parts outside the disc stay plain matte grey
-  float revealMask = smoothstep(0.05, 0.34, reveal);
-  vec3 finalCol = mix(cooledMatte, thermalCol, revealMask);
-
-  // Findings style: orbs read as floating translucent mid-gray circles, no border,
-  // white monoline glyphs on top; the docked orb sits a touch denser than faded ones.
-  vec3 orbCol = vec3(0.541, 0.541, 0.541);
-  float alphaOut = alpha * mix(0.92, 0.72, coolMask);
+  // Reference style (photo-d41623): soft multi-stop gradient cloud under the
+  // cursor and icons — pale lavender edge out to a warm pink core, feathered,
+  // no thermal contours. The docked orb's heat deepens its core slightly.
+  float d = clamp(bodyDepth + reveal * 0.25, 0.0, 1.0);
+  vec3 cEdge = vec3(0.894, 0.824, 0.941);
+  vec3 cOut  = vec3(0.788, 0.651, 0.909);
+  vec3 cMid  = vec3(0.957, 0.627, 0.784);
+  vec3 cCore = vec3(1.0, 0.769, 0.824);
+  vec3 orbCol = mix(cEdge, cOut, smoothstep(0.0, 0.40, d));
+  orbCol = mix(orbCol, cMid, smoothstep(0.40, 0.72, d));
+  orbCol = mix(orbCol, cCore, smoothstep(0.72, 1.0, d));
+  float alphaOut = alpha * mix(1.0, 0.62, coolMask);
 
   gl_FragColor = vec4(orbCol * alphaOut, alphaOut);
 }
@@ -174,21 +177,15 @@ function shadeCpuPixel(
   ];
 
   const bodyDepth = clamp01((field - edge) / 0.38);
-  const cooledMatte = mix3([128, 130, 135], [153, 153, 158], ss(0, 0.75, bodyDepth));
-
-  if (reveal < 0.05) return cooledMatte;
-
-  const coolCore = mix3([217, 166, 230], [107, 74, 140], ss(0.35, 0.92, bodyDepth));
-  const hotCore = mix3([247, 181, 222], [255, 196, 200], ss(0.55, 0.96, reveal));
-  const interior = mix3(coolCore, hotCore, ss(0.38, 0.76, reveal));
-
-  let therm: [number, number, number];
-  if (bodyDepth < 0.16) therm = mix3([201, 143, 224], [217, 166, 230], ss(0, 0.16, bodyDepth));
-  else if (bodyDepth < 0.36) therm = mix3([217, 166, 230], [237, 184, 232], ss(0.16, 0.36, bodyDepth));
-  else if (bodyDepth < 0.62) therm = mix3([237, 184, 232], interior, ss(0.36, 0.62, bodyDepth));
-  else therm = interior;
-
-  return mix3(cooledMatte, therm, ss(0.05, 0.34, reveal));
+  const d = Math.min(1, bodyDepth + reveal * 0.25);
+  const cEdgeC: [number, number, number] = [228, 210, 240];
+  const cOutC: [number, number, number] = [201, 166, 232];
+  const cMidC: [number, number, number] = [244, 160, 200];
+  const cCoreC: [number, number, number] = [255, 196, 210];
+  let col = mix3(cEdgeC, cOutC, ss(0, 0.40, d));
+  col = mix3(col, cMidC, ss(0.40, 0.72, d));
+  col = mix3(col, cCoreC, ss(0.72, 1.0, d));
+  return col;
 }
 
 function wrapAngleDeg(a: number): number {
@@ -696,7 +693,7 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
             const x = (px + 0.5) * sx;
             const field = fieldAt(x, y);
             const idx = (py * cpuW + px) * 4;
-            const aNorm = Math.max(0, Math.min(1, (field - (edge - 0.042)) / 0.084));
+            const aNorm = Math.max(0, Math.min(1, (field - (edge - 0.085)) / 0.17));
             const alpha = aNorm * aNorm * (3 - 2 * aNorm);
             if (alpha > 0.01) {
               const dxH = x - hot.x;
@@ -705,10 +702,11 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
               const disc = Math.exp(-(distH * distH) / (2 * hot.radius * hot.radius));
               const reveal = Math.max(0, Math.min(1, disc * heatOn));
               const cm = coolAt(x, y);
-              data[idx] = 138;
-              data[idx + 1] = 138;
-              data[idx + 2] = 138;
-              data[idx + 3] = Math.round(alpha * 255 * (0.92 - 0.20 * cm));
+              const [r, g, b] = shadeCpuPixel(field, edge, reveal);
+              data[idx] = r;
+              data[idx + 1] = g;
+              data[idx + 2] = b;
+              data[idx + 3] = Math.round(alpha * 255 * (1 - 0.38 * cm));
             }
           }
         }
