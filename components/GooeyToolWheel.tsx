@@ -102,8 +102,8 @@ vec3 benchoContourPhysics(float bodyDepth, float reveal) {
   //    sub-rim        = warm red-orange -> amber-gold (#FCCD3A)
   //    inner body     = interior (blue at medium heat, red-orange at hot center)
   vec3 cOuterPink = vec3(0.79, 0.56, 0.88);
-  vec3 cSubCoral  = vec3(0.85, 0.65, 0.90);
-  vec3 cSubGold   = vec3(0.93, 0.72, 0.91);
+  vec3 cSubCoral  = vec3(0.871, 0.471, 0.804);
+  vec3 cSubGold   = vec3(0.941, 0.549, 0.804);
 
   if (bodyDepth < 0.16) {
     return mix(cOuterPink, cSubCoral, smoothstep(0.0, 0.16, bodyDepth));
@@ -143,10 +143,18 @@ void main() {
 
   vec3 colOut;
   if (u_palette > 0.5) {
-    // Heat palette: the Bencho thermal contour look with color always on — the
-    // contour ramp runs across the whole goo and never drops to matte grey; the
-    // reveal disc only warms the core. Unused orbs fade by alpha, never to grey.
-    colOut = benchoContourPhysics(bodyDepth, reveal);
+    // Heat palette: a true thermal gradient system. The ramp is always colored:
+    // the cool state runs a lavender-pink rim into a deep violet core, and the
+    // reveal disc heats it through orchid into the warm pink core. Never matte
+    // grey, never a flat wash.
+    vec3 kEdge = vec3(0.788, 0.561, 0.878);
+    vec3 kMid  = vec3(0.659, 0.420, 0.831);
+    vec3 kCore = vec3(0.420, 0.290, 0.549);
+    vec3 coolRamp = bodyDepth < 0.30
+      ? mix(kEdge, kMid, smoothstep(0.0, 0.30, bodyDepth))
+      : mix(kMid, kCore, smoothstep(0.30, 0.85, bodyDepth));
+    vec3 thermalCol = benchoContourPhysics(bodyDepth, reveal);
+    colOut = mix(coolRamp, thermalCol, smoothstep(0.04, 0.50, reveal));
   } else {
     // Goo palette (photo-d41623): soft multi-stop gradient cloud under the
     // cursor and icons — pale lavender edge out to a warm pink core, feathered.
@@ -187,14 +195,20 @@ function shadeCpuPixel(
 
   const bodyDepth = clamp01((field - edge) / 0.38);
   if (palette === 'heat') {
-    // Thermal color always on: no matte-grey cooled state.
+    // Thermal gradient system, color always on: the cool ramp runs lavender rim
+    // into deep violet; the reveal disc heats it through orchid into the warm core.
+    const coolRamp = bodyDepth < 0.30
+      ? mix3([201, 143, 224], [168, 107, 212], ss(0, 0.30, bodyDepth))
+      : mix3([168, 107, 212], [107, 74, 140], ss(0.30, 0.85, bodyDepth));
     const coolCore = mix3([217, 166, 230], [107, 74, 140], ss(0.35, 0.92, bodyDepth));
     const hotCore = mix3([247, 181, 222], [255, 196, 200], ss(0.55, 0.96, reveal));
     const interior = mix3(coolCore, hotCore, ss(0.38, 0.76, reveal));
-    if (bodyDepth < 0.16) return mix3([201, 143, 224], [217, 166, 230], ss(0, 0.16, bodyDepth));
-    if (bodyDepth < 0.36) return mix3([217, 166, 230], [237, 184, 232], ss(0.16, 0.36, bodyDepth));
-    if (bodyDepth < 0.62) return mix3([237, 184, 232], interior, ss(0.36, 0.62, bodyDepth));
-    return interior;
+    let therm: [number, number, number];
+    if (bodyDepth < 0.16) therm = mix3([201, 143, 224], [222, 120, 205], ss(0, 0.16, bodyDepth));
+    else if (bodyDepth < 0.36) therm = mix3([222, 120, 205], [240, 140, 205], ss(0.16, 0.36, bodyDepth));
+    else if (bodyDepth < 0.62) therm = mix3([240, 140, 205], interior, ss(0.36, 0.62, bodyDepth));
+    else therm = interior;
+    return mix3(coolRamp, therm, ss(0.04, 0.50, reveal));
   }
   const d = Math.min(1, bodyDepth + reveal * 0.25);
   const cEdgeC: [number, number, number] = [228, 210, 240];
