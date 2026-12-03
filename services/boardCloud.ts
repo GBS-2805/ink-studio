@@ -374,21 +374,22 @@ export function upsertBoard(meta: BoardMeta): void {
 export function ensureIndex(): BoardMeta[] {
   let list = readIndex();
   if (list.length === 0) {
+    // Seed the boards list on first run. A returning browser has the legacy
+    // local snapshot (its real name and size are used); a totally fresh one
+    // still gets the demo board row so the app never opens empty.
     const local = readLocal('default');
-    if (local) {
-      const ab = (local.artboard ?? {}) as { width?: number; height?: number; name?: string };
-      list = [
-        {
-          id: 'default',
-          name: ab.name || 'My first board',
-          createdAt: local.savedAt ?? Date.now(),
-          savedAt: local.savedAt ?? Date.now(),
-          w: ab.width ?? 390,
-          h: ab.height ?? 700,
-        },
-      ];
-      writeIndex(list);
-    }
+    const ab = (local?.artboard ?? {}) as { width?: number; height?: number; name?: string };
+    list = [
+      {
+        id: 'default',
+        name: ab.name || 'My first board',
+        createdAt: local?.savedAt ?? Date.now(),
+        savedAt: local?.savedAt ?? Date.now(),
+        w: ab.width ?? 390,
+        h: ab.height ?? 700,
+      },
+    ];
+    writeIndex(list);
   }
   return list;
 }
