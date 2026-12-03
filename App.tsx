@@ -77,15 +77,6 @@ export const App: React.FC = () => {
   const [wheelSettingsOpen, setWheelSettingsOpen] = useState(false);
   const [activeColor, setActiveColor] = useState<string>(COLOR_SYSTEMS[0].primary);
 
-  const handleExportPoster = useCallback(async () => {
-    try {
-      await exportPoster({ artboard });
-      announce('Poster exported');
-    } catch {
-      announce('Poster export failed');
-    }
-  }, [artboard, announce]);
-
   const openStudioSheet = useCallback((tab: SheetTab) => {
     if (tab === 'shapes' || tab === 'kits' || tab === 'images' || tab === 'figma') {
       setActiveAsset(tab);
@@ -522,6 +513,15 @@ export const App: React.FC = () => {
   return (
     <div className="relative w-full h-full overflow-hidden bg-[#ECEEF2] dark:bg-[#0D0D0F] text-[#13151A] dark:text-[#F4EFE6]">
       {/* Floating Top Utility Bar */}
+  const handleExportPoster = useCallback(async () => {
+    try {
+      await exportPoster({ artboard });
+      announce('Poster exported');
+    } catch {
+      announce('Poster export failed');
+    }
+  }, [artboard, announce]);
+
       <TopBar
         artboard={artboard}
         user={authUser}
