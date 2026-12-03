@@ -143,16 +143,10 @@ void main() {
 
   vec3 colOut;
   if (u_palette > 0.5) {
-    // Heat palette: the original Bencho thermal contour look — matte grey
-    // outside the reveal disc, cobalt/gold/red contour inside.
-    vec3 cMatteEdge = vec3(0.50, 0.51, 0.53);
-    vec3 cMatteCore = vec3(0.60, 0.60, 0.62);
-    vec3 cooledMatte = mix(cMatteEdge, cMatteCore, smoothstep(0.0, 0.75, bodyDepth));
-    vec3 thermalCol = benchoContourPhysics(bodyDepth, reveal);
-    float revealMask = smoothstep(0.05, 0.34, reveal);
-    vec3 finalCol = mix(cooledMatte, thermalCol, revealMask);
-    vec3 frostCol = vec3(0.62, 0.62, 0.66);
-    colOut = mix(finalCol, frostCol, coolMask * 0.82);
+    // Heat palette: the Bencho thermal contour look with color always on — the
+    // contour ramp runs across the whole goo and never drops to matte grey; the
+    // reveal disc only warms the core. Unused orbs fade by alpha, never to grey.
+    colOut = benchoContourPhysics(bodyDepth, reveal);
   } else {
     // Goo palette (photo-d41623): soft multi-stop gradient cloud under the
     // cursor and icons — pale lavender edge out to a warm pink core, feathered.
@@ -193,17 +187,14 @@ function shadeCpuPixel(
 
   const bodyDepth = clamp01((field - edge) / 0.38);
   if (palette === 'heat') {
-    const cooledMatte = mix3([128, 130, 135], [153, 153, 158], ss(0, 0.75, bodyDepth));
-    if (reveal < 0.05) return cooledMatte;
+    // Thermal color always on: no matte-grey cooled state.
     const coolCore = mix3([217, 166, 230], [107, 74, 140], ss(0.35, 0.92, bodyDepth));
     const hotCore = mix3([247, 181, 222], [255, 196, 200], ss(0.55, 0.96, reveal));
     const interior = mix3(coolCore, hotCore, ss(0.38, 0.76, reveal));
-    let therm: [number, number, number];
-    if (bodyDepth < 0.16) therm = mix3([201, 143, 224], [217, 166, 230], ss(0, 0.16, bodyDepth));
-    else if (bodyDepth < 0.36) therm = mix3([217, 166, 230], [237, 184, 232], ss(0.16, 0.36, bodyDepth));
-    else if (bodyDepth < 0.62) therm = mix3([237, 184, 232], interior, ss(0.36, 0.62, bodyDepth));
-    else therm = interior;
-    return mix3(cooledMatte, therm, ss(0.05, 0.34, reveal));
+    if (bodyDepth < 0.16) return mix3([201, 143, 224], [217, 166, 230], ss(0, 0.16, bodyDepth));
+    if (bodyDepth < 0.36) return mix3([217, 166, 230], [237, 184, 232], ss(0.16, 0.36, bodyDepth));
+    if (bodyDepth < 0.62) return mix3([237, 184, 232], interior, ss(0.36, 0.62, bodyDepth));
+    return interior;
   }
   const d = Math.min(1, bodyDepth + reveal * 0.25);
   const cEdgeC: [number, number, number] = [228, 210, 240];
@@ -388,6 +379,17 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
       }
     });
 
+    // Hard three-orb cap: the docked main plus its two arc neighbors, at all
+    // times, on both wheels. Rank slots by angular distance to the crest and
+    // keep exactly the nearest three; everything else stays out of the goo and
+    // off the icon layer until a rotation brings it into the window.
+    const slotDists: { idx: number; d: number }[] = list.map((_, idx) => {
+      const thetaDeg = (idx / list.length) * 360 + curAngleDeg;
+      return { idx, d: Math.abs(wrapAngleDeg(magneticCrestDeg - thetaDeg)) };
+    });
+    slotDists.sort((a, b) => a.d - b.d);
+    const show3 = new Set(slotDists.slice(0, Math.min(3, list.length)).map((sd) => sd.idx));
+
     const visiblePoints: { x: number; y: number; isCrest: boolean; cool: number }[] = [];
     const crestX = pivotX + Math.cos((magneticCrestDeg * Math.PI) / 180) * dockOrbit;
     const crestY = pivotY + Math.sin((magneticCrestDeg * Math.PI) / 180) * dockOrbit;
@@ -410,10 +412,12 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
       const by = pivotY + Math.sin(theta) * rSlot + wy;
 
       const inWindow = bx >= -14 && bx <= width + 14 && by >= 4 && by <= height + 16;
-      const visible = bx >= 8 && bx <= width - 8 && by >= 18 && by <= height - 8;
+      // Icons ride their orbs, capped to show3, and cull on the loose window
+      // instead of tight pixel bounds so they stop popping out mid-rotation.
+      const visible = show3.has(idx) && inWindow;
       iconPositions.push({ x: bx, y: by, visible });
 
-      if (inWindow) {
+      if (show3.has(idx) && inWindow) {
         const isNearest = idx === nearestIdx;
         const crestWeight = isNearest ? Math.max(0, 1 - Math.abs(nearestDistDeg) / 18) : 0;
         const cool = coolForDeg(thetaDeg, isNearest);
