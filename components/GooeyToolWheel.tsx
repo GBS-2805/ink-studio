@@ -141,14 +141,17 @@ void main() {
     // Goo palette (photo-d41623): soft multi-stop gradient cloud under the
     // cursor and icons — pale lavender edge out to a warm pink core, feathered.
     // The docked orb's heat deepens its core slightly.
-    float d = clamp(bodyDepth + reveal * 0.25, 0.0, 1.0);
-    vec3 cEdge = vec3(0.894, 0.824, 0.941);
-    vec3 cOut  = vec3(0.788, 0.651, 0.909);
-    vec3 cMid  = vec3(0.957, 0.627, 0.784);
-    vec3 cCore = vec3(1.0, 0.769, 0.824);
-    vec3 orbCol = mix(cEdge, cOut, smoothstep(0.0, 0.40, d));
-    orbCol = mix(orbCol, cMid, smoothstep(0.40, 0.72, d));
-    orbCol = mix(orbCol, cCore, smoothstep(0.72, 1.0, d));
+    // photo-d41623 ramp: pink core (#FFC4D2 -> #F4A0C8) out through lilac
+    // (#C9A6E8 -> #B88EE0), feathered; the gradient spans the whole body,
+    // not just the deep orb interiors.
+    float d = clamp((field - edge) / 0.22 + reveal * 0.15, 0.0, 1.0);
+    vec3 cRim   = vec3(0.722, 0.557, 0.878); // #B88EE0 deep lilac
+    vec3 cLilac = vec3(0.788, 0.651, 0.909); // #C9A6E8
+    vec3 cPink  = vec3(0.957, 0.627, 0.784); // #F4A0C8
+    vec3 cCore  = vec3(1.0, 0.769, 0.824);   // #FFC4D2
+    vec3 orbCol = mix(cRim, cLilac, smoothstep(0.0, 0.30, d));
+    orbCol = mix(orbCol, cPink, smoothstep(0.30, 0.62, d));
+    orbCol = mix(orbCol, cCore, smoothstep(0.62, 1.0, d));
     colOut = orbCol;
   }
 
@@ -195,14 +198,14 @@ function shadeCpuPixel(
     const u = clamp01(bodyDepth - 0.78 * reveal);
     return mix3([150, 150, 154], neonLut(u), reveal);
   }
-  const d = Math.min(1, bodyDepth + reveal * 0.25);
-  const cEdgeC: [number, number, number] = [228, 210, 240];
-  const cOutC: [number, number, number] = [201, 166, 232];
-  const cMidC: [number, number, number] = [244, 160, 200];
-  const cCoreC: [number, number, number] = [255, 196, 210];
-  let col = mix3(cEdgeC, cOutC, ss(0, 0.40, d));
-  col = mix3(col, cMidC, ss(0.40, 0.72, d));
-  col = mix3(col, cCoreC, ss(0.72, 1.0, d));
+  const d = clamp01((field - edge) / 0.22 + reveal * 0.15);
+  const cRimC: [number, number, number] = [184, 142, 224];   // #B88EE0
+  const cLilacC: [number, number, number] = [201, 166, 232]; // #C9A6E8
+  const cMidC: [number, number, number] = [244, 160, 200];   // #F4A0C8
+  const cCoreC: [number, number, number] = [255, 196, 210];  // #FFC4D2
+  let col = mix3(cRimC, cLilacC, ss(0, 0.30, d));
+  col = mix3(col, cMidC, ss(0.30, 0.62, d));
+  col = mix3(col, cCoreC, ss(0.62, 1.0, d));
   return col;
 }
 

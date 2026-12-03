@@ -84,7 +84,7 @@ export const WheelSettingsSheet: React.FC<WheelSettingsSheetProps> = ({ open, on
   const setPalette = (p: WheelPalette) => set({ palette: p });
 
   const cards: { key: WheelPalette; name: string; subs: string[]; orb: React.CSSProperties }[] = [
-    { key: 'heat', name: 'Heat', subs: ['old thermal', 'contour look'], orb: orbHeatStyle },
+    { key: 'heat', name: 'Heat', subs: ['real bencho', 'thermal ramp'], orb: orbHeatStyle },
     { key: 'goo', name: 'Goo', subs: ['pink-to-violet', 'gradient cloud'], orb: orbGooStyle },
   ];
 

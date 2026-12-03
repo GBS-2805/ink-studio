@@ -340,7 +340,11 @@ export const App: React.FC = () => {
   // Google sign-in state (studio settings menu row)
   const [authUser, setAuthUser] = useState<{ name: string; isGoogle: boolean } | null>(null);
   useEffect(() => boardCloud.onUser(setAuthUser), []);
-  const handleStudioSignIn = useCallback(() => { boardCloud.signIn(); }, []);
+  const handleStudioSignIn = useCallback(() => {
+    boardCloud.signIn().then((ok) => {
+      if (!ok) announce('Google sign-in did not open. Try again.');
+    });
+  }, []);
   const handleStudioSignOut = useCallback(() => { boardCloud.signOut(); }, []);
 
   // Board persistence + cloud sync (sanctioned Firebase deviation)

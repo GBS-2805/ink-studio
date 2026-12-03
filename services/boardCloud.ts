@@ -20,6 +20,8 @@ import {
   onAuthStateChanged,
   GoogleAuthProvider,
   signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
   signOut as fbSignOut,
   type Auth,
 } from 'firebase/auth';
@@ -179,6 +181,8 @@ function boot(): Promise<void> {
         db = getFirestore(app);
       }
       auth = getAuth(app);
+      // Complete a redirect-based Google sign-in when the page returns.
+      getRedirectResult(auth).catch(() => {});
       armFirestoreHeal();
       onAuthStateChanged(auth, async (user) => {
         const isGoogle = !!user && user.providerData.some((p) => p?.providerId === 'google.com');
@@ -303,13 +307,25 @@ async function flush(): Promise<void> {
   }
 }
 
+const isTouchDevice =
+  typeof window !== 'undefined' &&
+  ('ontouchstart' in window || (navigator.maxTouchPoints || 0) > 0);
+
 export async function signIn(): Promise<boolean> {
   try {
     await boot();
     if (!auth) return false;
+    if (isTouchDevice) {
+      // Phones and installed PWAs block OAuth popups; the redirect route is
+      // the reliable one. getRedirectResult() completes it when we come back.
+      await signInWithRedirect(auth, new GoogleAuthProvider());
+      return true;
+    }
     await signInWithPopup(auth, new GoogleAuthProvider());
     return true;
-  } catch {
+  } catch (e) {
+    const code = (e as { code?: string })?.code || 'unknown';
+    console.warn('[ink-studio] Google sign-in failed:', code);
     return false;
   }
 }
