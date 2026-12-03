@@ -891,19 +891,6 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
           <span className="pointer-events-none text-[9px] font-mono-tabular font-semibold tracking-[0.2em] uppercase text-slate-500 dark:text-zinc-400/90">
             {caption}
           </span>
-          {onCaptionAction && captionActionLabel && (
-            <button
-              type="button"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => {
-                e.stopPropagation();
-                onCaptionAction();
-              }}
-              className="pointer-events-auto px-1.5 py-0.5 rounded-md bg-white/85 dark:bg-[#1E1E22]/90 border border-slate-200 dark:border-white/15 text-[9px] font-mono-tabular font-bold uppercase tracking-wider text-[#EB631B] shadow-sm hover:bg-[#EB631B] hover:text-[#13151A] transition-colors focus-ring"
-            >
-              {captionActionLabel}
-            </button>
-          )}
         </div>
       )}
 

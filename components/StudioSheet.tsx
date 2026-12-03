@@ -112,7 +112,7 @@ interface StudioSheetProps {
   onAnnounce: (msg: string) => void;
 }
 
-const SWATCHES = ['#13151A', '#18181B', '#F4EFE6', '#EB631B', '#F59E0B', '#2563EB', '#059669', '#FFFFFF'];
+const SWATCHES = ['#000000', '#18181B', '#F4EFE6', '#EB631B', '#F59E0B', '#2563EB', '#059669', '#FFFFFF'];
 
 export const StudioSheet: React.FC<StudioSheetProps> = ({
   activeTab,
@@ -529,28 +529,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                       {selectedNode.name}
                     </div>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {onDuplicate && (
-                      <button
-                        type="button"
-                        onClick={onDuplicate}
-                        aria-label="Duplicate item"
-                        title="Duplicate"
-                        className="min-w-[40px] min-h-[40px] rounded-xl border border-slate-200 dark:border-white/10 flex items-center justify-center focus-ring"
-                      >
-                        <Copy size={15} />
-                      </button>
-                    )}
-                    {onDelete && (
-                      <button
-                        type="button"
-                        onClick={onDelete}
-                        className="min-h-[40px] px-3 rounded-xl border border-rose-500/30 text-rose-500 text-xs font-semibold focus-ring"
-                      >
-                        Delete
-                      </button>
-                    )}
-                  </div>
+                  
                 </div>
 
                 {/* DIMENSIONS (Width for every item; Height only where height is a real property) */}
@@ -1136,7 +1115,9 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                   selectedNode.type === 'star' ||
                   selectedNode.type === 'line' ||
                   selectedNode.type === 'path' ||
-                  selectedNode.type === 'blob') && (
+                  selectedNode.type === 'blob' ||
+                  selectedNode.type === 'ellipse' ||
+                  selectedNode.type === 'image') && (
                   <section className="space-y-2">
                     <h3 className="text-xs font-semibold text-slate-500 dark:text-zinc-400">Transform</h3>
                     <div className={`grid ${selectedNode.type === 'line' ? 'grid-cols-2' : 'grid-cols-4'} gap-2`}>

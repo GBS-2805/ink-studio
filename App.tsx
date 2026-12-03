@@ -587,7 +587,31 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {/* Bottom Action Row: undo / redo always; edit / duplicate / delete with a selection.
+      {/* Bottom Center Thumb Pocket: Undo / Redo nestled cleanly between Left & Right Wheels (user's placement) */}
+      <div className="fixed bottom-3.5 left-1/2 -translate-x-1/2 pb-safe z-30 flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={handleUndo}
+          disabled={!canUndo}
+          aria-label="Undo"
+          title="Undo"
+          className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white/90 dark:bg-[#161618]/90 backdrop-blur-md border border-slate-200 dark:border-white/10 text-[#13151A] dark:text-[#F4EFE6] flex items-center justify-center disabled:opacity-35 shadow-lg focus-ring"
+        >
+          <Undo2 size={16} />
+        </button>
+        <button
+          type="button"
+          onClick={handleRedo}
+          disabled={!canRedo}
+          aria-label="Redo"
+          title="Redo"
+          className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white/90 dark:bg-[#161618]/90 backdrop-blur-md border border-slate-200 dark:border-white/10 text-[#13151A] dark:text-[#F4EFE6] flex items-center justify-center disabled:opacity-35 shadow-lg focus-ring"
+        >
+          <Redo2 size={16} />
+        </button>
+      </div>
+
+      {/* Selection Action Row: edit / duplicate / delete with a selection.
           Sits above the corner wheels so the wheels never eat its taps (approved fix). */}
       {(() => {
         const firstSel = nodes.find((n) => n.id === selectedIds[0]);
@@ -598,30 +622,9 @@ export const App: React.FC = () => {
             ? `Edit ${firstSel.type.charAt(0).toUpperCase() + firstSel.type.slice(1)}`
             : 'Edit Item';
         const hasSel = selectedIds.length > 0 && activeSheet === null;
+        if (!hasSel) return null;
         return (
           <div className="fixed bottom-[150px] left-1/2 -translate-x-1/2 pb-safe z-30 flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={handleUndo}
-              disabled={!canUndo}
-              aria-label="Undo"
-              title="Undo"
-              className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white/90 dark:bg-[#161618]/90 backdrop-blur-md border border-slate-200 dark:border-white/10 text-[#13151A] dark:text-[#F4EFE6] flex items-center justify-center disabled:opacity-35 shadow-lg focus-ring"
-            >
-              <Undo2 size={16} />
-            </button>
-            <button
-              type="button"
-              onClick={handleRedo}
-              disabled={!canRedo}
-              aria-label="Redo"
-              title="Redo"
-              className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white/90 dark:bg-[#161618]/90 backdrop-blur-md border border-slate-200 dark:border-white/10 text-[#13151A] dark:text-[#F4EFE6] flex items-center justify-center disabled:opacity-35 shadow-lg focus-ring"
-            >
-              <Redo2 size={16} />
-            </button>
-            {hasSel && (
-              <>
                 <button
                   type="button"
                   onClick={() => setActiveSheet('inspector')}
@@ -648,8 +651,6 @@ export const App: React.FC = () => {
                 >
                   <Trash2 size={14} />
                 </button>
-              </>
-            )}
           </div>
         );
       })()}
