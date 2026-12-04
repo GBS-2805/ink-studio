@@ -30,10 +30,7 @@ import {
   type Auth,
 } from 'firebase/auth';
 import {
-  initializeFirestore,
   getFirestore,
-  persistentLocalCache,
-  persistentMultipleTabManager,
   doc,
   getDoc,
   setDoc,
@@ -174,7 +171,10 @@ function armFirestoreHeal(): void {
     }
   });
   window.addEventListener('error', (e) => {
-    if (isFsAssertion((e as { message?: string }).message ?? '')) heal();
+    if (isFsAssertion((e as { message?: string }).message ?? '')) {
+      e.preventDefault();
+      heal();
+    }
   });
   // The SDK logs these through console.error when it swallows them itself.
   const origError = window.console.error.bind(window.console);
@@ -194,16 +194,14 @@ function boot(): Promise<void> {
   bootPromise = (async () => {
     try {
       const app = initializeApp(firebaseConfig);
-      try {
-        db = initializeFirestore(app, {
-          localCache: persistentLocalCache({
-            tabManager: persistentMultipleTabManager(),
-          }),
-        });
-      } catch {
-        // Storage blocked (private mode etc.): fall back to default cache.
-        db = getFirestore(app);
-      }
+      // The SDK's persistent multi-tab cache is the known source of the
+      // b815/ca9 "Unexpected state" assertion flood (firebase-js-sdk #10558,
+      // #10310, #10614): a shared IndexedDB lease wedges the AsyncQueue and
+      // every later call throws until reload. Board truth lives in
+      // localStorage and every cloud call here is a plain getDoc/setDoc, so
+      // Firestore runs on its memory cache: no leases, no shared cache
+      // state, nothing to wedge. Local-first behavior is unchanged.
+      db = getFirestore(app);
       auth = getAuth(app);
       // Complete a redirect-based Google sign-in when the page returns.
       getRedirectResult(auth).catch(() => {});
