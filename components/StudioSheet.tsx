@@ -86,6 +86,93 @@ import { anchorsToPathD, buildRegularPolygonAnchors, nodeToAnchors, uid } from '
 import { ICON_CATALOG, ICON_CATEGORIES, type IconEntry } from '../services/iconCatalog';
 import { DS_TYPEFACES, ensureDsFontLoaded } from '../services/dsFonts';
 
+// ---- Plug-in link fetcher (client-side; GitHub Pages serves no API routes) ----
+async function fetchText(url: string): Promise<string> {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Couldn't load ${url} (HTTP ${res.status})`);
+  return await res.text();
+}
+
+async function fetchPluginFromLink(rawUrl: string): Promise<InstalledPlugin> {
+  const url = rawUrl.trim();
+  const now = Date.now();
+  // Raw file URLs: fetch the file itself.
+  if (/raw\.githubusercontent\.com/.test(url) || /\.(json|svg)([?#]|$)/i.test(url)) {
+    const text = await fetchText(url);
+    if (text.trimStart().startsWith('<svg') || /\.svg([?#]|$)/i.test(url)) {
+      const file = (url.split('/').pop() || '').split(/[?#]/)[0].replace(/\.svg$/i, '') || 'SVG import';
+      return { id: `svg-${now}`, name: file, sourceUrl: url, kind: 'svg', rawPayload: text, fetchedAt: now };
+    }
+    let parsed: Record<string, unknown> | null = null;
+    try { parsed = JSON.parse(text) as Record<string, unknown>; } catch { parsed = null; }
+    if (parsed && typeof parsed.name === 'string' && typeof parsed.main === 'string') {
+      // A plug-in manifest: pull its main source from next to it.
+      const base = url.replace(/manifest\.json([?#].*)?$/i, '');
+      let codeJs = '';
+      try { codeJs = await fetchText(base + parsed.main); } catch { codeJs = ''; }
+      return {
+        id: `gh-${now}`,
+        name: parsed.name,
+        sourceUrl: url,
+        kind: 'github',
+        description: typeof parsed.description === 'string' ? parsed.description : undefined,
+        manifestJson: text,
+        codeJs,
+        fetchedAt: now,
+      };
+    }
+    return {
+      id: `json-${now}`,
+      name: parsed && typeof parsed.name === 'string' ? parsed.name : 'JSON import',
+      sourceUrl: url,
+      kind: 'json',
+      rawPayload: text,
+      fetchedAt: now,
+    };
+  }
+  // GitHub repo (optionally /tree/<branch>/<folder>): manifest.json + main source.
+  const gh = url.match(/^https?:\/\/github\.com\/([^/?#]+)\/([^/?#]+?)(?:\.git)?(?:\/tree\/([^/?#]+)(?:\/(.+))?)?\/?$/i);
+  if (gh) {
+    const owner = gh[1];
+    const repo = gh[2];
+    let branch = gh[3] || '';
+    const sub = (gh[4] || '').replace(/\/+$/, '');
+    if (!branch) {
+      const meta = JSON.parse(await fetchText(`https://api.github.com/repos/${owner}/${repo}`)) as Record<string, unknown>;
+      branch = typeof meta.default_branch === 'string' ? meta.default_branch : 'main';
+    }
+    const root = `https://raw.githubusercontent.com/${owner}/${repo}/${branch}/`;
+    const dir = sub ? `${sub}/` : '';
+    let manifestText = '';
+    try {
+      manifestText = await fetchText(`${root}${dir}manifest.json`);
+    } catch {
+      throw new Error(`No manifest.json found at ${dir || 'the repo root'}. Paste the /tree/<branch>/<folder> link to the folder that holds it, or a raw manifest.json URL.`);
+    }
+    const manifest = JSON.parse(manifestText) as Record<string, unknown>;
+    let codeJs = '';
+    if (typeof manifest.main === 'string') {
+      try { codeJs = await fetchText(`${root}${dir}${manifest.main}`); } catch { codeJs = ''; }
+    }
+    return {
+      id: `gh-${now}`,
+      name: typeof manifest.name === 'string' ? manifest.name : repo,
+      sourceUrl: url,
+      kind: 'github',
+      description: typeof manifest.description === 'string' ? manifest.description : undefined,
+      manifestJson: manifestText,
+      codeJs,
+      author: owner,
+      fetchedAt: now,
+    };
+  }
+  // Figma Community pages aren't readable from the browser (no CORS-friendly endpoint).
+  if (/figma\.com\/(community\/plugin|c\/plugin)/i.test(url)) {
+    throw new Error("Figma Community pages can't be read from the browser. Paste the plug-in's GitHub repo, or a raw manifest.json / JSON / SVG URL.");
+  }
+  throw new Error('Unsupported link. Paste a GitHub repo, or a raw manifest.json / JSON / SVG URL.');
+}
+
 interface StudioSheetProps {
   activeTab: SheetTab;
   activeTool: ToolId;
@@ -2407,25 +2494,15 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                     setFetchingPlugin(true);
                     setPluginError(null);
                     try {
-                      const resp = await fetch('/api/fetch-plugin', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ url: pluginUrlInput.trim() }),
-                      });
-                      const data = await resp.json();
-                      if (!resp.ok || !data?.plugin) {
-                        setPluginError(data?.error || 'Could not fetch plugin from that link.');
-                      } else {
-                        const fetched = data.plugin as InstalledPlugin;
-                        setInstalledPlugins((prev) => [
-                          fetched,
-                          ...prev.filter((p) => p.sourceUrl !== fetched.sourceUrl),
-                        ]);
-                        setPluginUrlInput('');
-                        onAnnounce(`Fetched plug-in: ${fetched.name}`);
-                      }
-                    } catch {
-                      setPluginError('Network error while fetching plugin.');
+                      const fetched = await fetchPluginFromLink(pluginUrlInput);
+                      setInstalledPlugins((prev) => [
+                        fetched,
+                        ...prev.filter((p) => p.sourceUrl !== fetched.sourceUrl),
+                      ]);
+                      setPluginUrlInput('');
+                      onAnnounce(`Fetched plug-in: ${fetched.name}`);
+                    } catch (err) {
+                      setPluginError((err as Error)?.message || 'Could not fetch plugin from that link.');
                     } finally {
                       setFetchingPlugin(false);
                     }
@@ -2450,7 +2527,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
               </div>
               {installedPlugins.length === 0 ? (
                 <div className="p-3 rounded-xl border border-dashed border-slate-200 dark:border-white/15 text-xs text-slate-500 dark:text-zinc-400">
-                  Paste any GitHub Figma plugin URL, raw manifest/JSON/SVG URL, or Figma Community link above to pull it into this shelf.
+                  Paste a GitHub plug-in repo (or a raw manifest.json / JSON / SVG URL) above to pull it into this shelf.
                 </div>
               ) : (
                 <div className="space-y-2">
