@@ -1,0 +1,198 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * BenchoLayer: mounts the REAL bencho blocks (cabralorenzo/bencho, MIT) as live
+ * React components over the SVG scene. Each node carrying benchoBlock renders an
+ * interactive HTML layer aligned with the camera transform; press pops, knobs and
+ * sounds are the block's own. Drag on a block moves the node; press interacts.
+ */
+import React, { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { getBenchoComponent } from '../services/benchoRegistry';
+import type { Artboard, SceneNode } from '../types';
+import '../bencho/tokens-scope.css';
+
+interface BenchoLayerProps {
+  nodes: SceneNode[];
+  selectedIds: string[];
+  viewport: { panX: number; panY: number; zoom: number };
+  artboard: Artboard;
+  canvasSize: { w: number; h: number };
+  onSelectIds: (ids: string[]) => void;
+  onLiveUpdateNodes: (nodes: SceneNode[]) => void;
+  onCommitNodes: (nodes: SceneNode[], historyLabel?: string) => void;
+}
+
+interface DragState {
+  id: string;
+  sx: number;
+  sy: number;
+  ox: number;
+  oy: number;
+  lx: number;
+  ly: number;
+  moved: boolean;
+}
+
+export const BenchoLayer: React.FC<BenchoLayerProps> = ({
+  nodes,
+  selectedIds,
+  viewport,
+  artboard,
+  canvasSize,
+  onSelectIds,
+  onLiveUpdateNodes,
+  onCommitNodes,
+}) => {
+  const benchoNodes = nodes.filter((n) => (n as { benchoBlock?: string }).benchoBlock);
+  if (benchoNodes.length === 0) return null;
+  return (
+    <div className="absolute inset-0" style={{ pointerEvents: 'none', overflow: 'hidden' }}>
+      <div
+        style={{
+          position: 'absolute',
+          left: 0,
+          top: 0,
+          transformOrigin: '0 0',
+          transform: `translate(${canvasSize.w / 2 + viewport.panX}px, ${
+            canvasSize.h / 2 + viewport.panY
+          }px) scale(${viewport.zoom}) translate(${-artboard.width / 2}px, ${-artboard.height / 2}px)`,
+        }}
+      >
+        {benchoNodes.map((node) => (
+          <BenchoMount
+            key={node.id}
+            node={node}
+            selected={selectedIds.includes(node.id)}
+            zoom={viewport.zoom}
+            nodes={nodes}
+            onSelectIds={onSelectIds}
+            onLiveUpdateNodes={onLiveUpdateNodes}
+            onCommitNodes={onCommitNodes}
+          />
+        ))}
+      </div>
+    </div>
+  );
+};
+
+const BenchoMount: React.FC<{
+  node: SceneNode;
+  selected: boolean;
+  zoom: number;
+  nodes: SceneNode[];
+  onSelectIds: (ids: string[]) => void;
+  onLiveUpdateNodes: (nodes: SceneNode[]) => void;
+  onCommitNodes: (nodes: SceneNode[], historyLabel?: string) => void;
+}> = ({ node, selected, zoom, nodes, onSelectIds, onLiveUpdateNodes, onCommitNodes }) => {
+  const dir = (node as { benchoBlock?: string }).benchoBlock as string;
+  const Comp = getBenchoComponent(dir);
+  const contentRef = useRef<HTMLDivElement | null>(null);
+  const [nat, setNat] = useState<{ w: number; h: number } | null>(null);
+  const appliedRef = useRef(false);
+  const dragRef = useRef<DragState | null>(null);
+  const nodesRef = useRef(nodes);
+  nodesRef.current = nodes;
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
+
+  /* fresh measurement when the block under this node changes */
+  useEffect(() => {
+    appliedRef.current = false;
+    setNat(null);
+  }, [dir]);
+
+  /* measure the block's natural size and fit the scene node to it once */
+  useLayoutEffect(() => {
+    const el = contentRef.current;
+    if (!el || appliedRef.current || nat) return;
+    const w = el.offsetWidth;
+    const h = el.offsetHeight;
+    if (w > 8 && h > 8) {
+      appliedRef.current = true;
+      setNat({ w, h });
+      if (Math.abs(w - node.width) > 1 || Math.abs(h - node.height) > 1) {
+        onCommitNodes(
+          nodesRef.current.map((n) =>
+            n.id === node.id ? { ...n, x: Math.round(n.x + (n.width - w) / 2), y: Math.round(n.y + (n.height - h) / 2), width: w, height: h } : n
+          ),
+          'Fit bencho block'
+        );
+      }
+    }
+  });
+
+  const handleMove = useCallback((e: PointerEvent) => {
+    const d = dragRef.current;
+    if (!d) return;
+    if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) > 6) d.moved = true;
+    if (!d.moved) return;
+    d.lx = e.clientX;
+    d.ly = e.clientY;
+    const nx = Math.round(d.ox + (e.clientX - d.sx) / zoomRef.current);
+    const ny = Math.round(d.oy + (e.clientY - d.sy) / zoomRef.current);
+    onLiveUpdateNodes(nodesRef.current.map((n) => (n.id === d.id ? { ...n, x: nx, y: ny } : n)));
+  }, [onLiveUpdateNodes]);
+
+  const handleUp = useCallback(() => {
+    const d = dragRef.current;
+    window.removeEventListener('pointermove', handleMove, true);
+    window.removeEventListener('pointerup', handleUp, true);
+    dragRef.current = null;
+    if (d && d.moved) {
+      const nx = Math.round(d.ox + (d.lx - d.sx) / zoomRef.current);
+      const ny = Math.round(d.oy + (d.ly - d.sy) / zoomRef.current);
+      onCommitNodes(
+        nodesRef.current.map((n) => (n.id === d.id ? { ...n, x: nx, y: ny } : n)),
+        'Moved bencho block'
+      );
+    }
+  }, [handleMove, onCommitNodes]);
+
+  const handleDown = (e: React.PointerEvent) => {
+    onSelectIds([node.id]);
+    e.stopPropagation();
+    dragRef.current = { id: node.id, sx: e.clientX, sy: e.clientY, ox: node.x, oy: node.y, lx: e.clientX, ly: e.clientY, moved: false };
+    window.addEventListener('pointermove', handleMove, true);
+    window.addEventListener('pointerup', handleUp, true);
+  };
+
+  const sx = nat ? node.width / nat.w : 1;
+  const sy = nat ? node.height / nat.h : 1;
+
+  return (
+    <div
+      onPointerDown={handleDown}
+      style={{
+        position: 'absolute',
+        left: node.x,
+        top: node.y,
+        width: node.width,
+        height: node.height,
+        transform: `rotate(${node.rotation}deg) scale(${node.scaleX}, ${node.scaleY})`,
+        transformOrigin: '50% 50%',
+        pointerEvents: 'auto',
+        cursor: 'default',
+        outline: selected ? '1px dashed rgba(235,99,27,0.45)' : 'none',
+        outlineOffset: 3,
+      }}
+    >
+      <div
+        ref={contentRef}
+        className="bencho-scope"
+        style={{
+          width: nat ? nat.w : 'fit-content',
+          height: nat ? nat.h : 'fit-content',
+          transform: `scale(${sx}, ${sy})`,
+          transformOrigin: '0 0',
+        }}
+      >
+        {Comp ? (
+          <Suspense fallback={null}>
+            <Comp />
+          </Suspense>
+        ) : null}
+      </div>
+    </div>
+  );
+};

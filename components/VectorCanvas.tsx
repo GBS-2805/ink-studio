@@ -33,6 +33,8 @@ import {
 import { evaluateNodeAtTime } from '../services/motionEngine';
 import { ensureGoogleFontLoaded, getFontCssStack } from '../services/googleFonts';
 
+import { BenchoLayer } from './BenchoLayer';
+
 interface VectorCanvasProps {
   nodes: SceneNode[];
   selectedIds: string[];
@@ -1366,7 +1368,7 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
                   </text>
                 )}
 
-                {node.type === 'card' && (() => {
+                {node.type === 'card' && !node.benchoBlock && (() => {
                   const isDarkCard =
                     paintFill === '#18181B' ||
                     paintFill === '#0F172A' ||
@@ -1976,6 +1978,18 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
             })()}
         </g>
       </svg>
+
+      {/* Real bencho blocks: live components mounted over the SVG scene */}
+      <BenchoLayer
+        nodes={nodes}
+        selectedIds={selectedIds}
+        viewport={viewport}
+        artboard={artboard}
+        canvasSize={canvasSize}
+        onSelectIds={onSelectIds}
+        onLiveUpdateNodes={onLiveUpdateNodes}
+        onCommitNodes={onCommitNodes}
+      />
 
       {/* Live Snap / Transform Readout */}
       {snapBadge && (

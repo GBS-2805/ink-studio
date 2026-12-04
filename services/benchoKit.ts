@@ -8,6 +8,7 @@
  */
 import type { DesignTokens, SceneNode } from '../types';
 import { uid } from './vectorMath';
+import { BENCHO_DIRS } from './benchoRegistry';
 
 export type BenchoCat = 'all' | 'press' | 'hover' | 'drag' | 'swipe' | 'slide' | 'type' | 'select' | 'sounds';
 
@@ -104,36 +105,29 @@ const isDarkSurface = (hex: string): boolean => {
   }
 };
 
-/** A bencho block lands on the board as a token-bound card carrying its name, description and interaction tag. */
-export function buildBenchoNodes(tokens: DesignTokens, c: { x: number; y: number }, block: BenchoBlock): SceneNode[] {
-  const dark = isDarkSurface(tokens.surface);
-  const borderCol = dark ? '#3F3F46' : '#D4D4D8';
+/** A bencho block lands on the board as its REAL interactive component (see BenchoLayer). */
+export function buildBenchoNodes(_tokens: DesignTokens, c: { x: number; y: number }, block: BenchoBlock): SceneNode[] {
   return [
     {
       id: uid('ben'),
       name: block.name,
       type: 'card',
       kitId: 'bencho-block',
-      tokenBound: true,
-      x: Math.round(c.x - 95),
-      y: Math.round(c.y - 55),
-      width: 190,
-      height: 110,
+      benchoBlock: BENCHO_DIRS[block.id] || block.id,
+      x: Math.round(c.x - 120),
+      y: Math.round(c.y - 65),
+      width: 240,
+      height: 130,
       rotation: 0,
       scaleX: 1,
       scaleY: 1,
-      fill: tokens.surface,
-      stroke: borderCol,
-      strokeWidth: 1.25,
+      fill: 'transparent',
+      stroke: 'transparent',
+      strokeWidth: 0,
       opacity: 1,
       blendMode: 'normal',
       visible: true,
       locked: false,
-      cornerRadius: Math.min(tokens.radius, 8),
-      cardEyebrow: block.cat.toUpperCase(),
-      cardTitle: block.name,
-      cardSubtitle: block.desc,
-      cardAction: 'BENCHO.DEV →',
       effects: [],
       keyframes: {},
       staggerMs: 0,
