@@ -213,15 +213,15 @@ function parsePath(d) {
 }
 
 // ---------- primitive elements ----------
-function circleSubs(cx, cy, r) {
-  const k = K * r;
+function circleSubs(cx, cy, rx, ry = rx) {
+  const kx = K * rx, ky = K * ry;
   return [{
     closed: true,
     points: [
-      { x: cx + r, y: cy, inX: cx + r, inY: cy - k, outX: cx + r, outY: cy + k },
-      { x: cx, y: cy + r, inX: cx + k, inY: cy + r, outX: cx - k, inY2: 0, outY: cy + r },
-      { x: cx - r, y: cy, inX: cx - r, inY: cy + k, outX: cx - r, outY: cy - k },
-      { x: cx, y: cy - r, inX: cx - k, inY: cy - r, outX: cx + k, outY: cy - r, close: true },
+      { x: cx + rx, y: cy, inX: cx + rx, inY: cy - ky, outX: cx + rx, outY: cy + ky },
+      { x: cx, y: cy + ry, inX: cx + kx, inY: cy + ry, outX: cx - kx, outY: cy + ry },
+      { x: cx - rx, y: cy, inX: cx - rx, inY: cy + ky, outX: cx - rx, outY: cy - ky },
+      { x: cx, y: cy - ry, inX: cx - kx, inY: cy - ry, outX: cx + kx, outY: cy - ry, close: true },
     ],
   }];
 }
