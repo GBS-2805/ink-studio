@@ -6,7 +6,7 @@
  * keeps its size, position and color and its path atoms stay editable.
  * Kept out of the main bundle: the icon catalog loads lazily on first open.
  */
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { SceneNode } from '../types';
 import {
   ensureCatalog,
@@ -35,6 +35,11 @@ export const SwapIconSheet: React.FC<Props> = ({ target, nodes, onClose, onPick 
   const [list, setList] = useState<IconGeom[] | null>(() => (getCatalog() ? Array.from(getCatalog()!.values()) : null));
   const [q, setQ] = useState('');
   const [cat, setCat] = useState<string>('All');
+  /* When the sheet opens from a block-icon tap, that same tap's trailing click
+   * lands inside the freshly mounted sheet and would instantly pick an icon or
+   * close it. Swallow clicks for a beat after the sheet opens. */
+  const openedAt = useRef(0);
+  const freshTap = () => performance.now() - openedAt.current < 450;
 
   useEffect(() => {
     let on = true;
@@ -43,7 +48,7 @@ export const SwapIconSheet: React.FC<Props> = ({ target, nodes, onClose, onPick 
   }, []);
 
   useEffect(() => {
-    if (target) { setQ(''); setCat('All'); }
+    if (target) { setQ(''); setCat('All'); openedAt.current = performance.now(); }
   }, [target]);
 
   const currentId = useMemo<string | null>(() => {
@@ -68,7 +73,7 @@ export const SwapIconSheet: React.FC<Props> = ({ target, nodes, onClose, onPick 
 
   return (
     <div className="fixed inset-0 z-[90]" role="dialog" aria-label="Swap icon">
-      <div className="absolute inset-0 bg-black/50" onClick={onClose} />
+      <div className="absolute inset-0 bg-black/50" onClick={() => { if (!freshTap()) onClose(); }} />
       <div className="absolute inset-x-2 bottom-2 top-[14%] md:inset-y-2 md:left-auto md:right-2 md:w-[380px] rounded-3xl bg-[#141419]/95 backdrop-blur-md border border-white/15 shadow-2xl flex flex-col overflow-hidden">
         <div className="pt-2 flex justify-center">
           <div className="w-9 h-1 rounded-full bg-white/25" />
@@ -138,7 +143,7 @@ export const SwapIconSheet: React.FC<Props> = ({ target, nodes, onClose, onPick 
                   <button
                     key={e.id}
                     type="button"
-                    onClick={() => { onPick(e); onClose(); }}
+                    onClick={() => { if (freshTap()) return; onPick(e); onClose(); }}
                     className={`rounded-xl p-2 pt-2.5 flex flex-col items-center gap-1.5 transition active:scale-95 border ${
                       cur
                         ? 'bg-[#7c5cfa]/25 border-[#a78bfa]/90'

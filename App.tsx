@@ -4,8 +4,11 @@
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ChevronLeft,
+  ChevronRight,
   Copy,
   FileCode,
+  GitBranch,
   Image as ImageIcon,
   LayoutGrid,
   MousePointer,
@@ -45,7 +48,7 @@ import { KIT_CATALOG } from './services/kitsData';
 import { clamp, performBooleanOp, uid } from './services/vectorMath';
 import { VectorCanvas } from './components/VectorCanvas';
 import { SwapIconSheet, type SwapTarget } from './components/SwapIconSheet';
-import type { IconGeom } from './services/blockIcons';
+import { ensureCatalog, getCatalog, type IconGeom } from './services/blockIcons';
 import { GooeyToolWheel, WheelItem } from './components/GooeyToolWheel';
 import { WheelSettingsSheet } from './components/WheelSettingsSheet';
 import { exportPoster, exportPosterBlob } from './services/posterExport';
@@ -267,6 +270,94 @@ export const App: React.FC = () => {
     commitNodes([...nodes, ...clones], `Duplicated ${clones.length} object(s)`);
     setSelectedIds(newIds);
   }, [selectedIds, nodes, commitNodes]);
+
+  /* Variants: a linked copy of one block type. Every member keeps its own
+     icon, count and transform; the chip cycles the selected member's icon in
+     place through the group's icon set (per-variant iconOverrides). */
+  const [, bumpIconCatalogV] = useState(0);
+  useEffect(() => {
+    let on = true;
+    ensureCatalog().then(() => { if (on) bumpIconCatalogV((t) => t + 1); });
+    return () => { on = false; };
+  }, []);
+
+  const handleMakeVariant = useCallback(() => {
+    if (selectedIds.length === 0) return;
+    const clones: SceneNode[] = [];
+    const newIds: string[] = [];
+    const groupPatch = new Map<string, string>();
+    nodes.forEach((n) => {
+      if (selectedIds.includes(n.id)) {
+        const gid = n.variantGroupId || uid('vargroup');
+        if (!n.variantGroupId) groupPatch.set(n.id, gid);
+        const cloneId = uid(n.type);
+        clones.push({
+          ...JSON.parse(JSON.stringify(n)),
+          id: cloneId,
+          variantGroupId: gid,
+          name: `${n.name} Copy`,
+          x: n.x + 16,
+          y: n.y + 16,
+        });
+        newIds.push(cloneId);
+      }
+    });
+    if (clones.length === 0) return;
+    const next = nodes.map((n) => (groupPatch.has(n.id) ? { ...n, variantGroupId: groupPatch.get(n.id) } : n));
+    commitNodes([...next, ...clones], `Created ${clones.length} variant(s)`);
+    setSelectedIds(newIds);
+    announce('Variant created');
+  }, [selectedIds, nodes, commitNodes, announce]);
+
+  const handleCycleVariant = useCallback((dir: 1 | -1) => {
+    if (selectedIds.length !== 1) return;
+    const sel = nodes.find((n) => n.id === selectedIds[0]);
+    if (!sel || !sel.variantGroupId) return;
+    const group = nodes.filter((n) => n.variantGroupId === sel.variantGroupId);
+    const sig = (n: SceneNode) => JSON.stringify(n.iconOverrides || {});
+    const configs: { sig: string; overrides: Record<string, string> }[] = [];
+    for (const m of group) {
+      const sg = sig(m);
+      if (!configs.some((c) => c.sig === sg)) configs.push({ sig: sg, overrides: m.iconOverrides || {} });
+    }
+    if (configs.length < 2) return;
+    const cur = sig(sel);
+    const at = Math.max(0, configs.findIndex((c) => c.sig === cur));
+    const pick = configs[(at + dir + configs.length) % configs.length];
+    const nameOf = (ov: Record<string, string>) => {
+      const vals = Object.values(ov);
+      const g = vals.length ? getCatalog()?.get(vals[0]) : null;
+      return g ? g.name : 'Original';
+    };
+    const label = nameOf(pick.overrides);
+    commitNodes(
+      nodes.map((n) => (n.id === sel.id ? { ...n, iconOverrides: { ...pick.overrides } } : n)),
+      `Switched variant to ${label}`
+    );
+    announce(`Switched variant to ${label}`);
+  }, [selectedIds, nodes, commitNodes, announce]);
+
+  const variantChip = useMemo(() => {
+    if (selectedIds.length !== 1) return null;
+    const sel = nodes.find((n) => n.id === selectedIds[0]);
+    if (!sel || !sel.variantGroupId) return null;
+    const group = nodes.filter((n) => n.variantGroupId === sel.variantGroupId);
+    const sig = (n: SceneNode) => JSON.stringify(n.iconOverrides || {});
+    const configs: { sig: string; overrides: Record<string, string> }[] = [];
+    for (const m of group) {
+      const sg = sig(m);
+      if (!configs.some((c) => c.sig === sg)) configs.push({ sig: sg, overrides: m.iconOverrides || {} });
+    }
+    if (configs.length < 2) return null;
+    const cur = sig(sel);
+    const idx = Math.max(0, configs.findIndex((c) => c.sig === cur));
+    const nameOf = (ov: Record<string, string>) => {
+      const vals = Object.values(ov);
+      const g = vals.length ? getCatalog()?.get(vals[0]) : null;
+      return g ? g.name : 'Original';
+    };
+    return { idx, count: configs.length, label: nameOf(configs[idx].overrides) };
+  }, [selectedIds, nodes, bumpIconCatalogV]);
 
   const [swapTarget, setSwapTarget] = useState<SwapTarget | null>(null);
   const handleSwapIconPick = useCallback((entry: IconGeom) => {
@@ -928,7 +1019,7 @@ export const App: React.FC = () => {
             : 'Edit Item';
         const hasSel = selectedIds.length > 0 && activeSheet === null;
         if (!hasSel || isPhone) return null;
-        const bh = 44, bw = 244;
+        const bh = 44 + (variantChip ? 50 : 0), bw = variantChip ? 420 : 380;
         const vw = window.innerWidth, vh = window.innerHeight;
         let bubbleTop = vh - 150 - bh, bubbleLeft = vw / 2;
         if (selScreenBox) {
@@ -941,7 +1032,16 @@ export const App: React.FC = () => {
             className="fixed z-30"
             style={{ left: bubbleLeft, top: bubbleTop, transform: 'translateX(-50%)' }}
           >
-            <div className="sel-bubble-pop flex items-center gap-1.5">
+            <div className="sel-bubble-pop flex flex-col items-center gap-1.5">
+              {variantChip && (
+                <div className="flex items-center gap-0.5 rounded-full bg-[#8A8A8A]/85 shadow-lg" style={{ padding: '0 2px' }}>
+                  <button type="button" onClick={() => handleCycleVariant(-1)} aria-label="Previous variant" className="min-w-[40px] min-h-[40px] rounded-full text-white flex items-center justify-center focus-ring"><ChevronLeft size={14} /></button>
+                  <span className="text-[10px] font-mono-tabular uppercase tracking-wider text-white/90" style={{ minWidth: 74, textAlign: 'center' }}>{variantChip.label}</span>
+                  <span className="text-[9px] font-mono-tabular font-bold text-[#13151A] bg-[#EE6B7F] rounded-full px-1.5 py-0.5">{variantChip.idx + 1}/{variantChip.count}</span>
+                  <button type="button" onClick={() => handleCycleVariant(1)} aria-label="Next variant" className="min-w-[40px] min-h-[40px] rounded-full text-white flex items-center justify-center focus-ring"><ChevronRight size={14} /></button>
+                </div>
+              )}
+              <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => setActiveSheet('inspector')}
@@ -961,6 +1061,17 @@ export const App: React.FC = () => {
                 </button>
                 <button
                   type="button"
+                  onClick={handleMakeVariant}
+                  aria-label="Create variant"
+                  title="Variant"
+                  className="min-h-[40px] px-3 rounded-full bg-[#EE6B7F] text-[#13151A] text-xs font-bold flex items-center gap-1.5 shadow-lg focus-ring active:scale-[0.97] transition-transform"
+                >
+                  <GitBranch size={13} strokeWidth={2.4} />
+                  <span>VARIANT</span>
+                  <span className="text-[8px] font-black bg-[#13151A] text-[#F4EFE6] rounded px-1 py-px tracking-wider">NEW</span>
+                </button>
+                <button
+                  type="button"
                   onClick={handleDelete}
                   aria-label="Delete selection"
                   title="Delete"
@@ -968,6 +1079,7 @@ export const App: React.FC = () => {
                 >
                   <Trash2 size={14} />
                 </button>
+              </div>
             </div>
           </div>
         );
@@ -1004,7 +1116,7 @@ export const App: React.FC = () => {
       {isPhone && (() => {
         const hasSelB = selectedIds.length > 0 && activeSheet === null;
         if (!hasSelB) return null;
-        const bh = 40, bw = 140;
+        const bh = 40 + (variantChip ? 46 : 0), bw = variantChip ? 252 : 140;
         const vw = window.innerWidth, vh = window.innerHeight;
         let bubbleTop = vh - 87 - bh, bubbleLeft = vw / 2;
         if (selScreenBox) {
@@ -1014,16 +1126,31 @@ export const App: React.FC = () => {
         }
         return (
           <div className="fixed z-30" style={{ left: bubbleLeft, top: bubbleTop, transform: 'translateX(-50%)' }}>
-            <div className="sel-bubble-pop flex items-center gap-2">
+            <div className="sel-bubble-pop flex flex-col items-center gap-1.5">
+              {variantChip && (
+                <div className="flex items-center gap-0.5 rounded-full bg-[#222228]/90 shadow-lg" style={{ padding: '0 2px' }}>
+                  <button type="button" onClick={() => handleCycleVariant(-1)} aria-label="Previous variant" className="min-w-[40px] min-h-[40px] rounded-full text-white flex items-center justify-center focus-ring"><ChevronLeft size={14} /></button>
+                  <span className="text-[10px] font-mono-tabular uppercase tracking-wider text-white/90" style={{ minWidth: 74, textAlign: 'center' }}>{variantChip.label}</span>
+                  <span className="text-[9px] font-mono-tabular font-bold text-[#13151A] bg-[#EE6B7F] rounded-full px-1.5 py-0.5">{variantChip.idx + 1}/{variantChip.count}</span>
+                  <button type="button" onClick={() => handleCycleVariant(1)} aria-label="Next variant" className="min-w-[40px] min-h-[40px] rounded-full text-white flex items-center justify-center focus-ring"><ChevronRight size={14} /></button>
+                </div>
+              )}
+              <div className="flex items-center gap-2">
               <button type="button" onClick={() => setActiveSheet('inspector')} aria-label="Edit selection" className="min-w-[40px] min-h-[40px] rounded-full bg-[#222228]/90 text-white flex items-center justify-center shadow-lg focus-ring">
                 <Pencil size={14} />
               </button>
               <button type="button" onClick={handleDuplicate} aria-label="Duplicate selection" className="min-w-[40px] min-h-[40px] rounded-full bg-[#222228]/90 text-white flex items-center justify-center shadow-lg focus-ring">
                 <Copy size={14} />
               </button>
+              <button type="button" onClick={handleMakeVariant} aria-label="Create variant" className="min-h-[40px] px-3 rounded-full bg-[#EE6B7F] text-[#13151A] flex items-center gap-1.5 shadow-lg focus-ring active:scale-[0.97] transition-transform">
+                <GitBranch size={13} strokeWidth={2.4} />
+                <span className="text-[10px] font-bold tracking-wide">VARIANT</span>
+                <span className="text-[7px] font-black bg-[#13151A] text-[#F4EFE6] rounded px-1 py-px tracking-wider">NEW</span>
+              </button>
               <button type="button" onClick={handleDelete} aria-label="Delete selection" className="min-w-[40px] min-h-[40px] rounded-full bg-[#222228]/90 text-rose-400 flex items-center justify-center shadow-lg focus-ring">
                 <Trash2 size={14} />
               </button>
+              </div>
             </div>
           </div>
         );

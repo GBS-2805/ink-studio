@@ -134,6 +134,7 @@ export interface SceneNode {
   benchoBlock?: string;
   iconId?: string;
   iconOverrides?: Record<string, string>;
+  variantGroupId?: string;
   tokenBound?: boolean;
   effects: MotionAtomType[];
   keyframes: KeyframeTracks;
