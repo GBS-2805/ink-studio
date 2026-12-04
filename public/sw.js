@@ -1,6 +1,6 @@
 /* Ink Studio offline shell. Navigations are network-first so every deploy
    reaches the phone on the next reload; hashed assets are cache-first. */
-const CACHE = 'ink-studio-v2';
+const CACHE = 'ink-studio-v3';
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', './index.html'])).then(() => self.skipWaiting()));
 });
@@ -14,7 +14,7 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET' || req.url.startsWith('chrome-extension://')) return;
   if (req.mode === 'navigate') {
     e.respondWith(
-      fetch(req)
+      fetch(req, { cache: 'reload' })
         .then((res) => {
           const copy = res.clone();
           caches.open(CACHE).then((c) => c.put('./index.html', copy));
