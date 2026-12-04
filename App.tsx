@@ -47,6 +47,7 @@ import { exportPoster, exportPosterBlob } from './services/posterExport';
 import { TopBar } from './components/TopBar';
 import { StudioSheet } from './components/StudioSheet';
 import { TimelinePocket } from './components/TimelinePocket';
+import { loadWheelSettings, subscribeWheelSettings } from './services/wheelSettings';
 import { BoardsScreen } from './components/BoardsScreen';
 import { renderBoardThumb } from './services/boardThumb';
 import { boardCloud, type BoardMeta } from './services/boardCloud';
@@ -78,6 +79,8 @@ export const App: React.FC = () => {
   const [activeAsset, setActiveAsset] = useState<'shapes' | 'kits' | 'images' | 'figma'>('shapes');
   const [activeSheet, setActiveSheet] = useState<SheetTab>(null);
   const [wheelSettingsOpen, setWheelSettingsOpen] = useState(false);
+  const [wheelPalette, setWheelPalette] = useState<'goo' | 'heat'>(() => loadWheelSettings().palette);
+  useEffect(() => subscribeWheelSettings(() => setWheelPalette(loadWheelSettings().palette)), []);
   const [activeColor, setActiveColor] = useState<string>(COLOR_SYSTEMS[0].primary);
 
   const openStudioSheet = useCallback((tab: SheetTab) => {
@@ -733,6 +736,7 @@ export const App: React.FC = () => {
           activeColor={activeColor}
           reducedMotion={reducedMotion}
           theme={theme}
+          palette={wheelPalette}
           onViewportChange={setViewport}
           onSelectIds={setSelectedIds}
           onCommitNodes={commitNodes}
@@ -836,18 +840,23 @@ export const App: React.FC = () => {
         );
       })()}
 
-      {/* Phone action row (approved mock hi-A): undo/redo + zoom pill;
-          edit / duplicate / delete join the row while something is selected. */}
+      {/* Phone thumb pocket: undo/redo nestled between the wheels (user's placement, restored) */}
+      {isPhone && (
+        <div className="fixed bottom-[56px] left-1/2 -translate-x-1/2 pb-safe z-30 flex items-center gap-4">
+          <button type="button" onClick={handleUndo} disabled={!canUndo} aria-label="Undo" className="w-10 h-10 flex items-center justify-center text-[#C9C9CF] disabled:opacity-35 focus-ring">
+            <Undo2 size={22} />
+          </button>
+          <button type="button" onClick={handleRedo} disabled={!canRedo} aria-label="Redo" className="w-10 h-10 flex items-center justify-center text-[#C9C9CF] disabled:opacity-35 focus-ring">
+            <Redo2 size={22} />
+          </button>
+        </div>
+      )}
+
+      {/* Phone action row: zoom pill centered; edit / duplicate / delete join while something is selected. */}
       {isPhone && (() => {
         const hasSelRow = selectedIds.length > 0 && activeSheet === null;
         return (
-          <div className={`fixed bottom-[150px] left-1/2 -translate-x-1/2 pb-safe z-30 flex items-center ${hasSelRow ? 'gap-2' : 'gap-[26px]'}`}>
-            <button type="button" onClick={handleUndo} disabled={!canUndo} aria-label="Undo" className="w-10 h-10 flex items-center justify-center text-[#C9C9CF] disabled:opacity-35 focus-ring">
-              <Undo2 size={22} />
-            </button>
-            <button type="button" onClick={handleRedo} disabled={!canRedo} aria-label="Redo" className="w-10 h-10 flex items-center justify-center text-[#C9C9CF] disabled:opacity-35 focus-ring">
-              <Redo2 size={22} />
-            </button>
+          <div className="fixed bottom-[150px] left-1/2 -translate-x-1/2 pb-safe z-30 flex items-center gap-2">
             {hasSelRow && (
               <>
                 <button type="button" onClick={() => setActiveSheet('inspector')} aria-label="Edit selection" className="min-w-[40px] min-h-[40px] rounded-full bg-[#16161D]/90 backdrop-blur-md text-white flex items-center justify-center shadow-lg focus-ring">

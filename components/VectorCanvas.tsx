@@ -48,6 +48,7 @@ interface VectorCanvasProps {
   activeColor: string;
   reducedMotion: boolean;
   theme: 'dark' | 'light';
+  palette?: 'goo' | 'heat';
   onViewportChange: (vp: CanvasViewport) => void;
   onSelectIds: (ids: string[]) => void;
   onCommitNodes: (nodes: SceneNode[], historyLabel?: string) => void;
@@ -94,6 +95,7 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
   activeColor,
   reducedMotion,
   theme,
+  palette = 'goo',
   onViewportChange,
   onSelectIds,
   onCommitNodes,
@@ -400,6 +402,13 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
           const sampled = typeof hit.fill === 'string' ? hit.fill : hit.fill.stops[0].color;
           onSampleColor(sampled);
           onAnnounce(`Sampled color ${sampled}`);
+        } else {
+          // Empty canvas: sample the board background itself
+          const bg = artboard.background && artboard.background !== 'transparent'
+            ? artboard.background
+            : theme === 'dark' ? '#0D0D0F' : '#F7F7F8';
+          onSampleColor(bg);
+          onAnnounce(`Sampled background ${bg}`);
         }
         onToolReturnSelect();
         return;
@@ -1053,6 +1062,7 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
     [nodes, selectedIds]
   );
 
+  const selAccent = palette === 'heat' ? '#FB4F8F' : '#C98FE0';
   const selectionBox = useMemo(() => {
     if (selectedNodes.length === 0) return null;
     if (selectedNodes.length === 1) {
@@ -1668,27 +1678,25 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
                 const off = 6 / viewport.zoom;
                 const b = (x: number, y: number, sx: number, sy: number) =>
                   `M ${x + sx * arm} ${y} L ${x} ${y} L ${x} ${y + sy * arm}`;
+                const dPath = `${b(-off, -off, 1, 1)} ${b(w + off, -off, -1, 1)} ${b(w + off, h + off, -1, -1)} ${b(-off, h + off, 1, -1)}`;
                 return (
-                  <path
-                    d={`${b(-off, -off, 1, 1)} ${b(w + off, -off, -1, 1)} ${b(w + off, h + off, -1, -1)} ${b(-off, h + off, 1, -1)}`}
-                    fill="none"
-                    stroke="rgba(19,21,26,0.55)"
-                    strokeWidth={1.5 / viewport.zoom}
-                    pointerEvents="none"
-                  />
+                  <>
+                    <path d={dPath} fill="none" stroke={selAccent} strokeWidth={4 / viewport.zoom} opacity={0.3} pointerEvents="none" />
+                    <path d={dPath} fill="none" stroke={selAccent} strokeWidth={1.5 / viewport.zoom} pointerEvents="none" />
+                  </>
                 );
               })()}
               {/* Fine crosshair at the selection center */}
-              <g pointerEvents="none" opacity={0.65}>
-                <line x1={selectionBox.width / 2 - 9 / viewport.zoom} y1={selectionBox.height / 2} x2={selectionBox.width / 2 + 9 / viewport.zoom} y2={selectionBox.height / 2} stroke="#3B1F4A" strokeWidth={1.2 / viewport.zoom} />
-                <line x1={selectionBox.width / 2} y1={selectionBox.height / 2 - 9 / viewport.zoom} x2={selectionBox.width / 2} y2={selectionBox.height / 2 + 9 / viewport.zoom} stroke="#3B1F4A" strokeWidth={1.2 / viewport.zoom} />
-                <circle cx={selectionBox.width / 2} cy={selectionBox.height / 2} r={2 / viewport.zoom} fill="#3B1F4A" />
+              <g pointerEvents="none" opacity={0.9}>
+                <line x1={selectionBox.width / 2 - 9 / viewport.zoom} y1={selectionBox.height / 2} x2={selectionBox.width / 2 + 9 / viewport.zoom} y2={selectionBox.height / 2} stroke={selAccent} strokeWidth={1.2 / viewport.zoom} />
+                <line x1={selectionBox.width / 2} y1={selectionBox.height / 2 - 9 / viewport.zoom} x2={selectionBox.width / 2} y2={selectionBox.height / 2 + 9 / viewport.zoom} stroke={selAccent} strokeWidth={1.2 / viewport.zoom} />
+                <circle cx={selectionBox.width / 2} cy={selectionBox.height / 2} r={2 / viewport.zoom} fill={selAccent} />
               </g>
 
               {/* Single-selection Rotation Stem & Handle */}
               {selectedNodes.length === 1 && (
                 <g>
-                  <line x1={selectionBox.width / 2} y1={0} x2={selectionBox.width / 2} y2={-24 / viewport.zoom} stroke="rgba(19,21,26,0.4)" strokeWidth={1.2 / viewport.zoom} />
+                  <line x1={selectionBox.width / 2} y1={0} x2={selectionBox.width / 2} y2={-24 / viewport.zoom} stroke={selAccent} strokeOpacity={0.75} strokeWidth={1.2 / viewport.zoom} />
                   <circle
                     cx={selectionBox.width / 2}
                     cy={-24 / viewport.zoom}
@@ -1708,7 +1716,7 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
                       };
                     }}
                   />
-                  <circle cx={selectionBox.width / 2} cy={-24 / viewport.zoom} r={3.5 / viewport.zoom} fill="#13151A" pointerEvents="none" />
+                  <circle cx={selectionBox.width / 2} cy={-24 / viewport.zoom} r={3.5 / viewport.zoom} fill={selAccent} pointerEvents="none" />
                 </g>
               )}
 
@@ -1990,13 +1998,13 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
             <input
               type="color"
               aria-label="Pick custom color"
-              value={activeColor.startsWith('#') && activeColor.length === 7 ? activeColor : '#EB631B'}
+              value={activeColor.startsWith('#') && activeColor.length === 7 ? activeColor : '#C98FE0'}
               onChange={(e) => onSampleColor(e.target.value)}
               className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
             />
             <span className="block w-full h-full" style={{ backgroundColor: activeColor }} />
           </label>
-          {['#EB631B', '#F59E0B', '#2563EB', '#10B981', '#F4EFE6', '#18181B'].map((hex) => (
+          {['#C98FE0', '#F59E0B', '#2563EB', '#10B981', '#F4EFE6', '#18181B'].map((hex) => (
             <button
               key={hex}
               type="button"
