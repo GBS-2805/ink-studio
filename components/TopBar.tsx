@@ -91,19 +91,19 @@ export const TopBar: React.FC<TopBarProps> = ({
           >
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#F2F2F5" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5" /><path d="M11 6l-6 6 6 6" /></svg>
           </button>
+          <button
+            type="button"
+            onClick={() => { setMoreMenuOpen((v) => !v); setBoardMenuOpen(false); }}
+            aria-label="More studio actions"
+            className="pointer-events-auto ml-1.5 w-9 h-9 flex items-center justify-center focus-ring"
+          >
+            <svg width="21" height="21" viewBox="0 0 24 24" fill="#F2F2F5"><circle cx="5" cy="12" r="1.7" /><circle cx="12" cy="12" r="1.7" /><circle cx="19" cy="12" r="1.7" /></svg>
+          </button>
           <span className="absolute left-0 right-0 text-center text-[14.5px] text-[#8E8E99] tracking-[0.01em] pointer-events-none truncate px-16">
             {artboard.name}
           </span>
           <div className="relative ml-auto flex items-center gap-[22px] pointer-events-auto pr-1">
-            <button
-              type="button"
-              onClick={() => { setMoreMenuOpen((v) => !v); setBoardMenuOpen(false); }}
-              aria-label="More studio actions"
-              className="w-9 h-9 flex items-center justify-center focus-ring"
-            >
-              <svg width="21" height="21" viewBox="0 0 24 24" fill="#F2F2F5"><circle cx="5" cy="12" r="1.7" /><circle cx="12" cy="12" r="1.7" /><circle cx="19" cy="12" r="1.7" /></svg>
-            </button>
-            <button
+  <button
               type="button"
               onClick={onExportPoster}
               aria-label="Export poster"
