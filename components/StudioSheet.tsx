@@ -83,7 +83,7 @@ import {
   getFontCssStack,
 } from '../services/googleFonts';
 import { anchorsToPathD, buildRegularPolygonAnchors, nodeToAnchors, uid } from '../services/vectorMath';
-import { ICON_CATALOG, ICON_CATEGORIES, type IconEntry } from '../services/iconCatalog';
+import type { IconEntry } from '../services/iconCatalog';
 import { importDocumentFile, tryVectorDocumentImport } from '../services/fileImport';
 import { tryPsdLayerImport } from '../services/psdImport';
 import { DS_TYPEFACES, ensureDsFontLoaded } from '../services/dsFonts';
@@ -250,6 +250,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
   const [catKit, setCatKit] = useState<'bencho' | CatalogueKitId>('bencho');
   const [catFilter, setCatFilter] = useState<'all' | 'Primitive' | 'Block' | 'Interface'>('all');
   const [customFontInput, setCustomFontInput] = useState('');
+  const [iconData, setIconData] = useState<{ cats: readonly string[]; list: IconEntry[] } | null>(null);
   const [imageUrlInput, setImageUrlInput] = useState('');
   const [polygonCreateSides, setPolygonCreateSides] = useState(6);
   const [pluginUrlInput, setPluginUrlInput] = useState('');
@@ -264,6 +265,16 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
       return [];
     }
   });
+  useEffect(() => {
+    if (activeTab === 'icons' && !iconData) {
+      let alive = true;
+      import('../services/iconCatalog').then((m) => {
+        if (alive) setIconData({ cats: m.ICON_CATEGORIES, list: m.ICON_CATALOG });
+      });
+      return () => { alive = false; };
+    }
+  }, [activeTab, iconData]);
+
   useEffect(() => {
     try {
       localStorage.setItem('ink-studio-plugins-v1', JSON.stringify(installedPlugins));
@@ -1589,13 +1600,15 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
               <p className="text-[11px] leading-snug text-slate-500 dark:text-slate-400">
                 Monoline marks on a 24 grid. Tap one to drop it at the board center as a real vector path, then pull its vertices in direct select.
               </p>
-              {ICON_CATEGORIES.map((cat) => (
+              {!iconData ? (
+                <div className="text-[11px] text-slate-500 dark:text-slate-400 py-4 text-center">Loading icons…</div>
+              ) : iconData.cats.map((cat) => (
                 <div key={cat} className="space-y-2">
                   <div className="text-[10px] font-semibold tracking-widest uppercase text-slate-400 dark:text-slate-500">
                     {cat}
                   </div>
                   <div className="grid grid-cols-4 gap-2">
-                    {ICON_CATALOG.filter((i) => i.category === cat).map((icon) => (
+                    {iconData.list.filter((i) => i.category === cat).map((icon) => (
                       <button
                         key={icon.id}
                         type="button"
