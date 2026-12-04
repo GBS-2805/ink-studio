@@ -151,7 +151,7 @@ function walkLayers(
   for (const l of ordered) {
     const name = l.name || 'Layer';
     if (l.hidden) { counts.hidden++; skipped.push(`hidden: ${name}`); continue; }
-    const opacity = typeof l.opacity === 'number' && l.opacity < 255 ? Math.round((l.opacity / 255) * 100) / 100 : 1;
+    const opacity = typeof l.opacity === 'number' ? Math.max(0, Math.min(1, l.opacity)) : 1;
 
     const rawText = (l.text?.text || '').replace(/\r/g, '\n').trim();
     if (rawText) {
