@@ -8,9 +8,17 @@
  * auto-pin — after an export, the poster PNG uploads to the shared "posters"
  * collection when the user is signed in, so the school wall can pin it
  * automatically. Signed-out exports keep the download-only behavior.
+ * Sanctioned deviation (approved by the user Dec 4, 2026, "chase it"): the
+ * Firestore client SDK was replaced with thin REST calls carrying the Auth
+ * SDK's ID token. The SDK's internal sync layer kept throwing "INTERNAL
+ * ASSERTION FAILED: Unexpected state (ID: b815/ca9)" (firebase-js-sdk #10310,
+ * #10558, #10614, #10662) even on the memory cache, wedging every later call
+ * until reload. Every call here is a plain read/write, so the client SDK's
+ * watch streams and caches bought nothing; REST cannot hit that bug class.
+ * Same doc paths, same security rules, same local-first behavior.
  *
  * - Local cache: localStorage (instant paint, offline-first).
- * - Cloud: Firestore doc keyed to a silent anonymous sign-in.
+ * - Cloud: Firestore REST, doc keyed to a silent anonymous sign-in.
  * - On load, the newer of local vs cloud wins; offline edits are kept and
  *   written through on the next save.
  * - Sign-in: one-tap Google from the settings menu. Signing in carries the
@@ -29,18 +37,6 @@ import {
   signOut as fbSignOut,
   type Auth,
 } from 'firebase/auth';
-import {
-  getFirestore,
-  doc,
-  getDoc,
-  setDoc,
-  addDoc,
-  deleteDoc,
-  collection,
-  serverTimestamp,
-  terminate,
-  type Firestore,
-} from 'firebase/firestore';
 
 const firebaseConfig = {
   apiKey: 'AIzaSyB_XKIDwvWyZA7UIEax6il87fiZSl481Cg',
@@ -50,6 +46,9 @@ const firebaseConfig = {
   messagingSenderId: '718328506329',
   appId: '1:718328506329:web:3b4893f5c1ffe8616f1bc8',
 };
+
+const FS_BASE =
+  'https://firestore.googleapis.com/v1/projects/ink-studio-boards-c7f2/databases/(default)/documents';
 
 const LS_KEY = 'ink-studio-board-v1';
 const LS_INDEX_KEY = 'ink-studio-boards-index-v1';
@@ -83,7 +82,6 @@ export interface StudioUser {
   isGoogle: boolean;
 }
 
-let db: Firestore | null = null;
 let auth: Auth | null = null;
 let uid: string | null = null;
 let me: StudioUser | null = null;
@@ -91,121 +89,145 @@ let userCb: ((u: StudioUser | null) => void) | null = null;
 let migratedUid: string | null = null;
 let bootPromise: Promise<void> | null = null;
 
-// Self-heal for the Firestore SDK's wedged persistent cache: when the SDK
-// starts throwing "INTERNAL ASSERTION FAILED" in a loop, its local IndexedDB
-// state is stuck. Wipe that cache (board data lives in localStorage; the
-// cloud copy re-syncs) and reload once. The sessionStorage flag keeps the
-// heal one-shot per tab session so it can never loop.
-let healArmed = false;
-function armFirestoreHeal(): void {
-  if (healArmed) return;
-  healArmed = true;
-  // Observable: if a heal already ran in this tab session, mark the title so
-  // a page snapshot can confirm the reload happened.
-  let priorTries = 0;
-  try {
-    priorTries = Number(sessionStorage.getItem('ink-studio-fs-heals') || '0');
-    if (priorTries > 0) document.title = `${document.title} [fs-heal]`;
-  } catch { /* storage blocked: no marker */ }
-  const isFsAssertion = (msg: string) =>
-    /FIRESTORE/i.test(msg) && /INTERNAL ASSERTION FAILED/.test(msg);
-  const heal = (): void => {
-    if (typeof window === 'undefined') return;
-    try {
-      if (priorTries >= 2) return;
-      sessionStorage.setItem('ink-studio-fs-heals', String(priorTries + 1));
-    } catch { /* no storage: heal anyway */ }
-    const finish = (): void => {
-      try { window.location.reload(); } catch { /* ignore */ }
-    };
-    const instance = db;
-    if (!instance) { finish(); return; }
-    // Safety net: never wait longer than 3s before reloading.
-    window.setTimeout(finish, 3000);
-    terminate(instance).catch(() => {});
-    // Wipe every Firestore cache database. The real cache name is
-    // firestore/<app>/<projectId>/main, so enumerate and match rather than
-    // guess one name; the SDK's own clearPersistence() API is not exposed in
-    // this build.
-    let done = false;
-    const finishOnce = (): void => {
-      if (done) return;
-      done = true;
-      finish();
-    };
-    const deleteDb = (name: string, onDone: () => void): void => {
-      try {
-        const req = indexedDB.deleteDatabase(name);
-        req.onsuccess = onDone;
-        req.onerror = onDone;
-        req.onblocked = onDone;
-      } catch { onDone(); }
-    };
-    const fallback = (): void => {
-      deleteDb('firestore/[DEFAULT]/ink-studio-boards-c7f2/main', finishOnce);
-    };
-    try {
-      if (typeof indexedDB.databases === 'function') {
-        indexedDB.databases()
-          .then((dbs) => {
-            const names = (dbs || [])
-              .map((d) => d.name || '')
-              .filter((n) => /firestore/i.test(n));
-            if (!names.length) { fallback(); return; }
-            let pending = names.length;
-            names.forEach((n) => {
-              deleteDb(n, () => { if (--pending === 0) finishOnce(); });
-            });
-          })
-          .catch(fallback);
-      } else {
-        fallback();
+// ---- Firestore REST helpers -------------------------------------------------
+// Plain JSON over HTTPS with the signed-in user's ID token. Values are
+// converted to/from Firestore's typed field JSON; board payloads are plain
+// JSON (they round-trip through localStorage already), so only the standard
+// value types can appear.
+
+function toFs(v: unknown): Record<string, unknown> {
+  if (v === null || v === undefined) return { nullValue: null };
+  switch (typeof v) {
+    case 'string':
+      return { stringValue: v };
+    case 'boolean':
+      return { booleanValue: v };
+    case 'number':
+      return { doubleValue: v };
+    case 'object': {
+      if (Array.isArray(v)) {
+        return { arrayValue: { values: v.map(toFs) } };
       }
-    } catch { fallback(); }
-  };
-  window.addEventListener('unhandledrejection', (e) => {
-    const msg = e.reason instanceof Error ? e.reason.message : String(e.reason ?? '');
-    if (isFsAssertion(msg)) {
-      e.preventDefault();
-      heal();
+      const fields: Record<string, unknown> = {};
+      for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+        if (x === undefined) continue;
+        fields[k] = toFs(x);
+      }
+      return { mapValue: { fields } };
     }
+    default:
+      return { nullValue: null };
+  }
+}
+
+function fromFs(f: unknown): unknown {
+  if (!f || typeof f !== 'object') return null;
+  const v = f as Record<string, unknown>;
+  if ('stringValue' in v) return v.stringValue ?? '';
+  if ('booleanValue' in v) return v.booleanValue ?? false;
+  if ('integerValue' in v) return Number(v.integerValue ?? 0);
+  if ('doubleValue' in v) return Number(v.doubleValue ?? 0);
+  if ('nullValue' in v) return null;
+  if ('mapValue' in v) {
+    const out: Record<string, unknown> = {};
+    const fields = ((v.mapValue as { fields?: Record<string, unknown> }) ?? {}).fields ?? {};
+    for (const [k, x] of Object.entries(fields)) out[k] = fromFs(x);
+    return out;
+  }
+  if ('arrayValue' in v) {
+    const vals = ((v.arrayValue as { values?: unknown[] }) ?? {}).values ?? [];
+    return vals.map(fromFs);
+  }
+  if ('timestampValue' in v) return v.timestampValue;
+  return null;
+}
+
+function fieldsFrom(value: unknown): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  const fields = ((value as { fields?: Record<string, unknown> }) ?? {}).fields ?? {};
+  for (const [k, x] of Object.entries(fields)) out[k] = fromFs(x);
+  return out;
+}
+
+async function authHeaders(json: boolean): Promise<Record<string, string>> {
+  const user = auth?.currentUser;
+  if (!user || !uid) throw new Error('signed-out');
+  const token = await user.getIdToken();
+  const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
+  if (json) headers['Content-Type'] = 'application/json';
+  return headers;
+}
+
+/** GET a document. Returns its plain fields, or null when it does not exist. */
+async function fsGet(path: string): Promise<Record<string, unknown> | null> {
+  const res = await fetch(`${FS_BASE}/${path}`, {
+    headers: await authHeaders(false),
   });
-  window.addEventListener('error', (e) => {
-    if (isFsAssertion((e as { message?: string }).message ?? '')) {
-      e.preventDefault();
-      heal();
-    }
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`fs-get-${res.status}`);
+  return fieldsFrom(await res.json());
+}
+
+/** setDoc semantics: create or fully overwrite the document. */
+async function fsSet(path: string, payload: Record<string, unknown>): Promise<void> {
+  const res = await fetch(`${FS_BASE}/${path}`, {
+    method: 'PATCH',
+    headers: await authHeaders(true),
+    body: JSON.stringify({ fields: toFs(payload) }),
   });
-  // The SDK logs these through console.error when it swallows them itself.
-  const origError = window.console.error.bind(window.console);
-  window.console.error = (...args: unknown[]) => {
-    try {
-      const msg = args
-        .map((a) => (a instanceof Error ? a.message : String(a)))
-        .join(' ');
-      if (isFsAssertion(msg)) return;
-    } catch { /* ignore */ }
-    origError(...args);
-  };
+  if (!res.ok) throw new Error(`fs-set-${res.status}`);
+}
+
+async function fsDelete(path: string): Promise<void> {
+  const res = await fetch(`${FS_BASE}/${path}`, {
+    method: 'DELETE',
+    headers: await authHeaders(false),
+  });
+  if (!res.ok && res.status !== 404) throw new Error(`fs-delete-${res.status}`);
+}
+
+/**
+ * addDoc equivalent for the shared posters collection, with a real server
+ * timestamp for createdAt (setToServerValue REQUEST_TIME), matching what the
+ * client SDK's serverTimestamp() produced. Firestore generates document IDs
+ * client-side, so a random 20-char ID here is exactly what the SDK did.
+ */
+async function fsAddPoster(payload: Record<string, unknown>): Promise<void> {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+  let id = '';
+  const rand = typeof crypto !== 'undefined' && 'getRandomValues' in crypto
+    ? crypto.getRandomValues(new Uint8Array(20))
+    : null;
+  for (let i = 0; i < 20; i++) {
+    id += chars[(rand ? rand[i] : Math.floor(Math.random() * 256)) % chars.length];
+  }
+  const name = `projects/ink-studio-boards-c7f2/databases/(default)/documents/posters/${id}`;
+  const res = await fetch(`${FS_BASE}:commit`, {
+    method: 'POST',
+    headers: await authHeaders(true),
+    body: JSON.stringify({
+      writes: [
+        { update: { name, fields: toFs(payload) } },
+        {
+          transform: {
+            document: name,
+            fieldTransforms: [{ fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' }],
+          },
+        },
+      ],
+    }),
+  });
+  if (!res.ok) throw new Error(`fs-poster-${res.status}`);
 }
 
 function boot(): Promise<void> {
   if (bootPromise) return bootPromise;
   bootPromise = (async () => {
     try {
-      const app = initializeApp(firebaseConfig);
-      // The SDK's persistent multi-tab cache is the known source of the
-      // b815/ca9 "Unexpected state" assertion flood (firebase-js-sdk #10558,
-      // #10310, #10614): a shared IndexedDB lease wedges the AsyncQueue and
-      // every later call throws until reload. Board truth lives in
-      // localStorage and every cloud call here is a plain getDoc/setDoc, so
-      // Firestore runs on its memory cache: no leases, no shared cache
-      // state, nothing to wedge. Local-first behavior is unchanged.
-      db = getFirestore(app);
-      auth = getAuth(app);
+      initializeApp(firebaseConfig);
+      auth = getAuth();
       // Complete a redirect-based Google sign-in when the page returns.
       getRedirectResult(auth).catch(() => {});
-      armFirestoreHeal();
       onAuthStateChanged(auth, async (user) => {
         const isGoogle = !!user && user.providerData.some((p) => p?.providerId === 'google.com');
         if (user) {
@@ -221,7 +243,7 @@ function boot(): Promise<void> {
         }
         if (!user) {
           // Back to the silent anonymous identity so sync keeps working.
-          signInAnonymously(auth).catch(() => {});
+          signInAnonymously(auth as Auth).catch(() => {});
         }
       });
       signInAnonymously(auth).catch(() => {});
@@ -240,7 +262,6 @@ function boot(): Promise<void> {
       });
     } catch {
       // Offline or blocked: local-only mode.
-      db = null;
       auth = null;
       uid = null;
     }
@@ -251,11 +272,10 @@ function boot(): Promise<void> {
 async function migrateLocal(newUid: string): Promise<void> {
   try {
     const local = readLocal();
-    if (!local || !db) return;
-    const ref = doc(db, 'users', newUid, 'boards', 'default');
-    const snap = await getDoc(ref);
-    if (!snap.exists() || ((snap.data() as BoardSnapshot).savedAt ?? 0) < (local.savedAt ?? 0)) {
-      await setDoc(ref, local);
+    if (!local) return;
+    const cloud = await fsGet(`users/${newUid}/boards/default`);
+    if (!cloud || ((cloud.savedAt as number) ?? 0) < (local.savedAt ?? 0)) {
+      await fsSet(`users/${newUid}/boards/default`, local as unknown as Record<string, unknown>);
     }
   } catch {
     /* keep local; the next save writes through */
@@ -266,8 +286,8 @@ function localKey(id: string): string {
   return id === 'default' ? LS_KEY : `ink-studio-board-${id}`;
 }
 
-function cloudRef(id: string) {
-  return doc(db as Firestore, 'users', uid as string, 'boards', id);
+function boardPath(id: string): string {
+  return `users/${uid as string}/boards/${id}`;
 }
 
 function readLocal(id: string = 'default'): BoardSnapshot | null {
@@ -295,14 +315,11 @@ export async function load(id: string = 'default'): Promise<BoardSnapshot | null
   const local = readLocal(id);
   try {
     await boot();
-    if (db && uid) {
-      const snap = await getDoc(cloudRef(id));
-      if (snap.exists()) {
-        const cloud = snap.data() as BoardSnapshot;
-        if (!local || (cloud.savedAt ?? 0) > (local.savedAt ?? 0)) {
-          writeLocal(cloud, id);
-          return cloud;
-        }
+    if (auth && uid) {
+      const cloud = (await fsGet(boardPath(id))) as BoardSnapshot | null;
+      if (cloud && ((cloud.savedAt as number) ?? 0) > (local?.savedAt ?? 0)) {
+        writeLocal(cloud, id);
+        return cloud;
       }
     }
   } catch {
@@ -328,8 +345,8 @@ async function flush(): Promise<void> {
   if (!job) return;
   try {
     await boot();
-    if (db && uid) {
-      await setDoc(cloudRef(job.id), job.payload);
+    if (auth && uid) {
+      await fsSet(boardPath(job.id), job.payload as unknown as Record<string, unknown>);
       if (pending === job) pending = null;
     }
   } catch {
@@ -418,7 +435,7 @@ export async function deleteBoard(id: string): Promise<void> {
   writeIndex(readIndex().filter((b) => b.id !== id));
   try {
     await boot();
-    if (db && uid) await deleteDoc(cloudRef(id));
+    if (auth && uid) await fsDelete(boardPath(id));
   } catch {
     /* best effort; the doc may not exist */
   }
@@ -477,14 +494,13 @@ export async function uploadPoster(
 ): Promise<boolean> {
   try {
     await boot();
-    if (!db || !uid) return false;
-    await addDoc(collection(db, 'posters'), {
+    if (!auth || !uid) return false;
+    await fsAddPoster({
       owner: uid,
       board: boardName || 'Poster',
       data: dataUrl,
       w,
       h,
-      createdAt: serverTimestamp(),
     });
     return true;
   } catch (e) {
