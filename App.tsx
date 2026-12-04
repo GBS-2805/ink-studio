@@ -39,6 +39,8 @@ import {
   STARTER_TOKENS,
 } from './services/kitsData';
 import { BENCHO_BLOCKS, buildBenchoNodes } from './services/benchoKit';
+import { buildCardNodes, buildCatalogueNodes, type CatalogueItem, type CatalogueKitId } from './services/kitsCatalogue';
+import { KIT_CATALOG } from './services/kitsData';
 import { clamp, performBooleanOp, uid } from './services/vectorMath';
 import { VectorCanvas } from './components/VectorCanvas';
 import { GooeyToolWheel, WheelItem } from './components/GooeyToolWheel';
@@ -323,6 +325,34 @@ export const App: React.FC = () => {
       const center = { x: artboard.width / 2, y: artboard.height / 2 };
       const created = buildBenchoNodes(tokens, center, block);
       commitNodes([...nodes, ...created], `Added ${block.name} to board`);
+      setSelectedIds(created.map((c) => c.id));
+      if (window.innerWidth < 768) {
+        setActiveSheet(null);
+      }
+    },
+    [artboard, tokens, nodes, commitNodes]
+  );
+
+  const handleDropCatalogue = useCallback(
+    (kitId: CatalogueKitId, item: CatalogueItem) => {
+      const center = { x: artboard.width / 2, y: artboard.height / 2 };
+      const created = buildCatalogueNodes(tokens, center, kitId, item);
+      commitNodes([...nodes, ...created], `Added ${item.name} to board`);
+      setSelectedIds(created.map((c) => c.id));
+      if (window.innerWidth < 768) {
+        setActiveSheet(null);
+      }
+    },
+    [artboard, tokens, nodes, commitNodes]
+  );
+
+  const handleDropKit = useCallback(
+    (kitId: string) => {
+      const kit = KIT_CATALOG.find((k) => k.id === kitId);
+      if (!kit) return;
+      const center = { x: artboard.width / 2, y: artboard.height / 2 };
+      const created = buildCardNodes(tokens, center, { kitId: kit.id, eyebrow: kit.tag, title: kit.name, subtitle: kit.subtitle, action: 'LANDINGKIT \u00b7 DROP' });
+      commitNodes([...nodes, ...created], `Added ${kit.name} to board`);
       setSelectedIds(created.map((c) => c.id));
       if (window.innerWidth < 768) {
         setActiveSheet(null);
@@ -1077,6 +1107,8 @@ export const App: React.FC = () => {
         }}
         onApplyTokens={handleApplyTokens}
         onDropBencho={handleDropBencho}
+        onDropCatalogue={handleDropCatalogue}
+        onDropKit={handleDropKit}
         onMotionChange={(patch) => setMotion((prev) => ({ ...prev, ...patch }))}
         onDuplicate={handleDuplicate}
         onDelete={handleDelete}

@@ -60,6 +60,8 @@ import {
 } from '../services/kitsData';
 import type { KitCategory } from '../services/kitsData';
 import { BENCHO_BLOCKS, BENCHO_CATS } from '../services/benchoKit';
+import { CATALOGUE, CATALOGUE_TABS, CATALOGUE_ACCENT, type CatalogueKitId, type CatalogueItem } from '../services/kitsCatalogue';
+import { KitPreview, KitDots } from './KitPreview';
 import type { BenchoCat } from '../services/benchoKit';
 import { BenchoPreview } from './BenchoPreview';
 import {
@@ -108,6 +110,7 @@ interface StudioSheetProps {
   onChangeArtboard: (ab: Artboard) => void;
   onApplyTokens: (tokens: DesignTokens) => void;
   onDropBencho: (blockId: string) => void;
+  onDropCatalogue: (kitId: CatalogueKitId, item: CatalogueItem) => void;
   onMotionChange: (patch: Partial<MotionState>) => void;
   onDuplicate?: () => void;
   onDelete?: () => void;
@@ -142,6 +145,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
   onChangeArtboard,
   onApplyTokens,
   onDropBencho,
+  onDropCatalogue,
   onMotionChange,
   onDuplicate,
   onDelete,
@@ -150,6 +154,8 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
   const [selectedEasing, setSelectedEasing] = useState<EasingType>('spring');
   const [kitFilter, setKitFilter] = useState<BenchoCat>('all');
   const [industrialFilter, setIndustrialFilter] = useState<'all' | KitCategory>('all');
+  const [catKit, setCatKit] = useState<'bencho' | CatalogueKitId>('bencho');
+  const [catFilter, setCatFilter] = useState<'all' | 'Primitive' | 'Block' | 'Interface'>('all');
   const [customFontInput, setCustomFontInput] = useState('');
   const [imageUrlInput, setImageUrlInput] = useState('');
   const [polygonCreateSides, setPolygonCreateSides] = useState(6);
@@ -293,7 +299,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
     <aside
       aria-label="Studio panel"
       onClickCapture={swallowJustOpenedClick}
-      className="fixed bottom-0 inset-x-0 md:inset-x-auto md:right-4 md:bottom-4 md:top-16 md:w-96 z-40 bg-white/95 dark:bg-[#222227]/95 backdrop-blur-lg border-t md:border border-slate-200 dark:border-white/10 text-[#13151A] dark:text-[#F4EFE6] rounded-t-3xl md:rounded-2xl shadow-2xl flex flex-col max-h-[68vh] md:max-h-none pb-safe"
+      className="fixed bottom-0 inset-x-0 md:inset-x-auto md:right-4 md:bottom-4 md:top-16 md:w-96 z-40 bg-white/95 dark:bg-[#222227]/95 backdrop-blur-lg border-t md:border border-slate-200 dark:border-white/10 text-[#13151A] dark:text-[#F4EFE6] rounded-t-3xl md:rounded-2xl shadow-2xl flex flex-col max-h-[58vh] md:max-h-none pb-safe"
     >
       {/* Mobile Drag Handle */}
       <div className="md:hidden w-10 h-1.5 bg-slate-300 dark:bg-zinc-700 rounded-full mx-auto mt-2.5 mb-1 shrink-0" />
@@ -1907,9 +1913,29 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
           </div>
         )}
 
-        {/* ================= KITS TAB (BENCHO + LANDINGKIT INDUSTRIAL) ================= */}
+        {/* ================= KITS TAB ================= */}
         {activeTab === 'kits' && (
           <div className="space-y-4">
+            <section className="space-y-2.5">
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 studio-scroll">
+                {CATALOGUE_TABS.map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => { setCatKit(t.id); setCatFilter('all'); }}
+                    className={`min-h-[36px] px-3.5 rounded-full text-[12px] font-semibold whitespace-nowrap border transition-colors focus-ring ${
+                      catKit === t.id
+                        ? 'bg-[#EB631B] text-[#18181B] border-[#EB631B]'
+                        : 'border-slate-200 dark:border-white/10 bg-white/60 dark:bg-[#111214] text-slate-600 dark:text-zinc-300'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            {catKit === 'bencho' && (
             <section className="space-y-2.5">
               <div className="flex items-center justify-between">
                 <h3 className="text-xs font-semibold font-mono-tabular uppercase tracking-wider text-slate-500 dark:text-zinc-400">
@@ -1975,6 +2001,63 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
             </section>
 
 
+            )}
+
+            {catKit !== 'bencho' && (
+              <section className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-semibold font-mono-tabular uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                    LandingKit // {catKit.charAt(0).toUpperCase() + catKit.slice(1)}
+                  </h3>
+                  <span className="text-[10px] font-mono-tabular text-slate-500 dark:text-zinc-500">designprompts.dev</span>
+                </div>
+                <p className="text-[11px] font-mono-tabular text-slate-500 dark:text-zinc-500">
+                  98 items in {catKit.charAt(0).toUpperCase() + catKit.slice(1)}: 37 Primitives, 58 Blocks, 3 Interfaces
+                </p>
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-1 studio-scroll">
+                  {([['all', 'All 98'], ['Primitive', 'Primitives 37'], ['Block', 'Blocks 58'], ['Interface', 'Interfaces 3']] as ['all' | 'Primitive' | 'Block' | 'Interface', string][]).map(([fid, flabel]) => (
+                    <button
+                      key={fid}
+                      type="button"
+                      onClick={() => setCatFilter(fid)}
+                      className={`min-h-[36px] px-2.5 rounded-full text-[11px] font-mono-tabular font-semibold whitespace-nowrap border transition-colors focus-ring ${
+                        catFilter === fid
+                          ? 'border-[#EB631B] text-[#EB631B] bg-[#EB631B]/10'
+                          : 'border-slate-200 dark:border-white/10 text-slate-600 dark:text-zinc-300'
+                      }`}
+                    >
+                      {flabel}
+                    </button>
+                  ))}
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {CATALOGUE[catKit].filter((it) => catFilter === 'all' || it.type === catFilter).map((item) => (
+                    <button
+                      key={item.slug}
+                      type="button"
+                      onClick={() => onDropCatalogue(catKit, item)}
+                      className="rounded-xl border border-slate-200 dark:border-white/10 bg-white/60 dark:bg-[#111214] hover:border-[#EB631B] overflow-hidden text-left transition-colors focus-ring"
+                    >
+                      <div className="m-1.5 mb-0 h-[86px] rounded-lg bg-[#F4EFE6] border border-black/5 overflow-hidden">
+                        <svg viewBox="0 0 160 90" className="h-full w-full" role="img" aria-label={`${item.name} preview`}>
+                          <KitPreview slug={item.slug} accent={CATALOGUE_ACCENT[catKit]} />
+                        </svg>
+                      </div>
+                      <div className="px-2 pt-1.5 pb-2">
+                        <div className="text-xs font-bold text-[#13151A] dark:text-[#F4EFE6] truncate">{item.name}</div>
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-[9px] font-mono-tabular text-[#EB631B]">{item.type}</span>
+                          <KitDots />
+                        </div>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {catKit === 'industrial' && (
+            <>
             {/* Industrial Color & Token Systems */}
             <section className="space-y-2">
               <div className="flex items-center justify-between">
@@ -2153,6 +2236,8 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                 ))}
               </div>
             </section>
+            </>
+            )}
           </div>
         )}
 
