@@ -60,7 +60,9 @@ const INITIAL_BOARD_ID = boardCloud.lastOpenId() || 'default';
 const LOCAL_BOOT = boardCloud.localSnapshot(INITIAL_BOARD_ID);
 
 export const App: React.FC = () => {
-  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    try { return localStorage.getItem('ink-studio-theme') === 'light' ? 'light' : 'dark'; } catch { return 'dark'; }
+  });
   const [tokens, setTokens] = useState<DesignTokens>(() => {
     const t = LOCAL_BOOT?.tokens as Partial<DesignTokens> | undefined;
     return t ? { ...COLOR_SYSTEMS[0], ...t } : COLOR_SYSTEMS[0];
@@ -131,6 +133,11 @@ export const App: React.FC = () => {
     } else {
       root.classList.remove('dark');
     }
+  }, [theme]);
+
+  // Theme persists across reloads (light mode toggle, Dec 4, 2026).
+  useEffect(() => {
+    try { localStorage.setItem('ink-studio-theme', theme); } catch { /* private mode */ }
   }, [theme]);
 
   // Accessibility: prefers-reduced-motion gating
@@ -646,6 +653,50 @@ export const App: React.FC = () => {
 
 
 
+  // Header import: the export/import side tab flips the header arrow, and in
+  // import mode the arrow picks a local image and drops it centered on the
+  // board (same insertion the assets sheet uses).
+  const importImageRef = useRef<HTMLInputElement>(null);
+  const handleImportImagePick = useCallback((file: File) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = String(reader.result || '');
+      const img = new Image();
+      img.onload = () => {
+        const ratio = img.width / Math.max(1, img.height);
+        const w = Math.min(260, artboard.width - 48);
+        const h = Math.max(64, Math.round(w / Math.max(0.25, ratio)));
+        const imgNode = {
+          id: uid('img'),
+          name: file.name.replace(/\.[^.]+$/, '') || 'Image',
+          type: 'image',
+          x: Math.round(artboard.width / 2 - w / 2),
+          y: Math.round(artboard.height / 2 - h / 2),
+          width: w,
+          height: h,
+          rotation: 0,
+          scaleX: 1,
+          scaleY: 1,
+          fill: '#18181B',
+          stroke: 'transparent',
+          strokeWidth: 0,
+          opacity: 1,
+          blendMode: 'normal',
+          visible: true,
+          locked: false,
+          cornerRadius: 12,
+          imageUrl: dataUrl,
+          effects: [],
+        } as unknown as SceneNode;
+        commitNodes([...nodes, imgNode], `Imported ${imgNode.name}`);
+        setSelectedIds([imgNode.id]);
+        announce(`Imported ${imgNode.name}`);
+      };
+      img.src = dataUrl;
+    };
+    reader.readAsDataURL(file);
+  }, [artboard, nodes, commitNodes, announce]);
+
   const canUndo = undoStackRef.current.length > 0 || historyTick < 0;
   const canRedo = redoStackRef.current.length > 0;
 
@@ -653,6 +704,7 @@ export const App: React.FC = () => {
     return (
       <div className="relative w-full h-full overflow-hidden bg-[#0A0A0D]">
         <BoardsScreen
+          theme={theme}
           boards={boards}
           activeId={activeBoardId}
           onOpenBoard={(id) => switchBoard(id, 'canvas')}
@@ -664,7 +716,7 @@ export const App: React.FC = () => {
 
 
   return (
-    <div className="relative w-full h-full overflow-hidden bg-[#ECEEF2] dark:bg-[#0D0D0F] text-[#13151A] dark:text-[#F4EFE6]">
+    <div className="relative w-full h-full overflow-hidden bg-[#F5F5F5] dark:bg-[#161616] text-[#13151A] dark:text-[#F4EFE6]">
       {/* Floating Top Utility Bar */}
       <TopBar
         artboard={artboard}
@@ -703,7 +755,20 @@ export const App: React.FC = () => {
         onExportPoster={handleExportPoster}
         variant={isPhone ? 'phone' : 'desktop'}
         onBack={() => setPhoneNav('boards')}
+        onImportImage={() => importImageRef.current?.click()}
         onShare={handleSharePoster}
+      />
+
+      <input
+        ref={importImageRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) handleImportImagePick(f);
+          e.target.value = '';
+        }}
       />
 
       {/* Top Timeline Strip directly under TopBar */}
@@ -766,7 +831,7 @@ export const App: React.FC = () => {
             selectedIds.length > 0 ? 'bottom-[212px]' : 'bottom-[208px]'
           } left-1/2 -translate-x-1/2 z-20 px-3`}
         >
-          <div className="px-3 py-1 rounded-full bg-[#8A8A8A]/85 dark:bg-[#16161D]/90 text-[10px] font-medium tracking-wider uppercase text-white backdrop-blur-md whitespace-nowrap shadow-sm">
+          <div className="px-3 py-1 rounded-full bg-[#8A8A8A]/85 dark:bg-[#222228]/90 text-[10px] font-medium tracking-wider uppercase text-white backdrop-blur-md whitespace-nowrap shadow-sm">
             {announcement}
           </div>
         </div>
@@ -780,7 +845,7 @@ export const App: React.FC = () => {
           disabled={!canUndo}
           aria-label="Undo"
           title="Undo"
-          className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#8A8A8A]/85 dark:bg-[#16161D]/90 backdrop-blur-md text-white flex items-center justify-center disabled:opacity-35 shadow-lg focus-ring"
+          className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#8A8A8A]/85 dark:bg-[#222228]/90 backdrop-blur-md text-white flex items-center justify-center disabled:opacity-35 shadow-lg focus-ring"
         >
           <Undo2 size={16} />
         </button>
@@ -790,7 +855,7 @@ export const App: React.FC = () => {
           disabled={!canRedo}
           aria-label="Redo"
           title="Redo"
-          className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#8A8A8A]/85 dark:bg-[#16161D]/90 backdrop-blur-md text-white flex items-center justify-center disabled:opacity-35 shadow-lg focus-ring"
+          className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#8A8A8A]/85 dark:bg-[#222228]/90 backdrop-blur-md text-white flex items-center justify-center disabled:opacity-35 shadow-lg focus-ring"
         >
           <Redo2 size={16} />
         </button>
@@ -842,11 +907,11 @@ export const App: React.FC = () => {
 
       {/* Phone thumb pocket: undo/redo nestled between the wheels (user's placement, restored) */}
       {isPhone && (
-        <div className="fixed bottom-[56px] left-1/2 -translate-x-1/2 pb-safe z-30 flex items-center gap-4">
-          <button type="button" onClick={handleUndo} disabled={!canUndo} aria-label="Undo" className="w-10 h-10 flex items-center justify-center text-[#C9C9CF] disabled:opacity-35 focus-ring">
+        <div className="fixed bottom-[4px] left-1/2 -translate-x-1/2 pb-safe z-30 flex items-center gap-4">
+          <button type="button" onClick={handleUndo} disabled={!canUndo} aria-label="Undo" className={`w-10 h-10 flex items-center justify-center ${theme === 'dark' ? 'text-[#C9C9CF]' : 'text-[#3A3A42]'} disabled:opacity-35 focus-ring`}>
             <Undo2 size={22} />
           </button>
-          <button type="button" onClick={handleRedo} disabled={!canRedo} aria-label="Redo" className="w-10 h-10 flex items-center justify-center text-[#C9C9CF] disabled:opacity-35 focus-ring">
+          <button type="button" onClick={handleRedo} disabled={!canRedo} aria-label="Redo" className={`w-10 h-10 flex items-center justify-center ${theme === 'dark' ? 'text-[#C9C9CF]' : 'text-[#3A3A42]'} disabled:opacity-35 focus-ring`}>
             <Redo2 size={22} />
           </button>
         </div>
@@ -855,25 +920,26 @@ export const App: React.FC = () => {
       {/* Phone action row: zoom pill centered; edit / duplicate / delete join while something is selected. */}
       {isPhone && (() => {
         const hasSelRow = selectedIds.length > 0 && activeSheet === null;
+        const pillInk = theme === 'dark' ? '#A8A8B2' : '#FFFFFF';
         return (
-          <div className="fixed bottom-[150px] left-1/2 -translate-x-1/2 pb-safe z-30 flex items-center gap-2">
+          <div className="fixed bottom-[87px] left-1/2 -translate-x-1/2 pb-safe z-30 flex items-center gap-2">
             {hasSelRow && (
               <>
-                <button type="button" onClick={() => setActiveSheet('inspector')} aria-label="Edit selection" className="min-w-[40px] min-h-[40px] rounded-full bg-[#16161D]/90 backdrop-blur-md text-white flex items-center justify-center shadow-lg focus-ring">
+                <button type="button" onClick={() => setActiveSheet('inspector')} aria-label="Edit selection" className="min-w-[40px] min-h-[40px] rounded-full bg-[#222228]/90 backdrop-blur-md text-white flex items-center justify-center shadow-lg focus-ring">
                   <Pencil size={14} />
                 </button>
-                <button type="button" onClick={handleDuplicate} aria-label="Duplicate selection" className="min-w-[40px] min-h-[40px] rounded-full bg-[#16161D]/90 backdrop-blur-md text-white flex items-center justify-center shadow-lg focus-ring">
+                <button type="button" onClick={handleDuplicate} aria-label="Duplicate selection" className="min-w-[40px] min-h-[40px] rounded-full bg-[#222228]/90 backdrop-blur-md text-white flex items-center justify-center shadow-lg focus-ring">
                   <Copy size={14} />
                 </button>
-                <button type="button" onClick={handleDelete} aria-label="Delete selection" className="min-w-[40px] min-h-[40px] rounded-full bg-[#16161D]/90 backdrop-blur-md text-rose-400 flex items-center justify-center shadow-lg focus-ring">
+                <button type="button" onClick={handleDelete} aria-label="Delete selection" className="min-w-[40px] min-h-[40px] rounded-full bg-[#222228]/90 backdrop-blur-md text-rose-400 flex items-center justify-center shadow-lg focus-ring">
                   <Trash2 size={14} />
                 </button>
               </>
             )}
-            <div style={{ display: 'flex', gap: 20, alignItems: 'center', background: 'rgba(26,26,32,0.92)', borderRadius: 999, padding: '10px 16px', boxShadow: '0 8px 20px rgba(0,0,0,0.35)' }}>
-              <button type="button" onClick={handleZoomOut} aria-label="Zoom out" className="focus-ring"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#A8A8B2" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 12h12" /></svg></button>
-              <button type="button" onClick={handleZoomToFit} aria-label="Zoom to fit" className="focus-ring"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#A8A8B2" strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="3.4" /><path d="M12 3v3M12 18v3M3 12h3M18 12h3" /></svg></button>
-              <button type="button" onClick={handleZoomIn} aria-label="Zoom in" className="focus-ring"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#A8A8B2" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14" /><path d="M5 12h14" /></svg></button>
+            <div style={{ display: 'flex', gap: 20, alignItems: 'center', background: theme === 'dark' ? 'rgba(38,38,44,0.94)' : 'rgba(155,155,161,0.94)', borderRadius: 999, padding: '10px 16px', boxShadow: theme === 'dark' ? '0 8px 20px rgba(0,0,0,0.35)' : '0 8px 20px rgba(0,0,0,0.18)' }}>
+              <button type="button" onClick={handleZoomOut} aria-label="Zoom out" className="focus-ring"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={pillInk} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 12h12" /></svg></button>
+              <button type="button" onClick={handleZoomToFit} aria-label="Zoom to fit" className="focus-ring"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={pillInk} strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="3.4" /><path d="M12 3v3M12 18v3M3 12h3M18 12h3" /></svg></button>
+              <button type="button" onClick={handleZoomIn} aria-label="Zoom in" className="focus-ring"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={pillInk} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14" /><path d="M5 12h14" /></svg></button>
             </div>
           </div>
         );

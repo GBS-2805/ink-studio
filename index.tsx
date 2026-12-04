@@ -22,7 +22,7 @@ class RootErrorBoundary extends React.Component<
   render() {
     if (this.state.error) {
       return (
-        <div className="w-full h-full flex items-center justify-center p-6 bg-[#0D0D0F] text-[#F4EFE6]">
+        <div className="w-full h-full flex items-center justify-center p-6 bg-[#161616] text-[#F4EFE6]">
           <div className="max-w-sm w-full rounded-2xl border border-white/15 bg-[#161619] p-5 space-y-3 text-center">
             <h1 className="text-sm font-bold">Preview recovery</h1>
             <p className="text-xs text-zinc-400">

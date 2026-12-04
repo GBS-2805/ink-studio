@@ -13,6 +13,7 @@ interface BoardsScreenProps {
   activeId: string;
   onOpenBoard: (id: string) => void;
   onNewBoard: () => void;
+  theme: 'dark' | 'light';
 }
 
 function relTime(ts: number): string {
@@ -30,13 +31,13 @@ function relTime(ts: number): string {
   return `Modified ${d.toLocaleDateString([], { month: 'short', year: 'numeric' })}`;
 }
 
-export const BoardsScreen: React.FC<BoardsScreenProps> = ({ boards, activeId, onOpenBoard, onNewBoard }) => {
+export const BoardsScreen: React.FC<BoardsScreenProps> = ({ boards, activeId, onOpenBoard, onNewBoard, theme }) => {
   const sorted = [...boards].sort((a, b) => (b.savedAt ?? 0) - (a.savedAt ?? 0));
   return (
-    <div style={{ position: 'absolute', inset: 0, background: '#0A0A0D', color: '#F2F2F5', overflowY: 'auto', WebkitOverflowScrolling: 'touch', fontFamily: 'inherit' }}>
+    <div style={{ position: 'absolute', inset: 0, background: theme === 'dark' ? '#0A0A0D' : '#F5F5F5', color: theme === 'dark' ? '#F2F2F5' : '#1B1B20', overflowY: 'auto', WebkitOverflowScrolling: 'touch', fontFamily: 'inherit' }}>
       <div style={{ paddingTop: 'calc(env(safe-area-inset-top, 0px) + 20px)', padding: 'calc(env(safe-area-inset-top, 0px) + 20px) 24px 0' }}>
         <div style={{ fontSize: 24, fontWeight: 500, letterSpacing: '-0.01em' }}>Boards</div>
-        <div style={{ fontSize: 13, color: '#8E8E99', marginTop: 5 }}>
+        <div style={{ fontSize: 13, color: theme === 'dark' ? '#8E8E99' : '#6B6B75', marginTop: 5 }}>
           {sorted.length} board{sorted.length === 1 ? '' : 's'}
         </div>
       </div>
@@ -48,16 +49,16 @@ export const BoardsScreen: React.FC<BoardsScreenProps> = ({ boards, activeId, on
             onClick={() => onOpenBoard(b.id)}
             style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '14px 24px', width: '100%', background: 'none', border: 'none', borderBottom: '1px solid rgba(255,255,255,0.055)', textAlign: 'left', cursor: 'pointer' }}
           >
-            <div style={{ width: 60, height: 60, borderRadius: 10, background: '#1B1B22', border: '1px solid rgba(255,255,255,0.05)', overflow: 'hidden', flex: 'none', position: 'relative' }}>
+            <div style={{ width: 60, height: 60, borderRadius: 10, background: theme === 'dark' ? '#1B1B22' : '#FFFFFF', border: theme === 'dark' ? '1px solid rgba(255,255,255,0.05)' : '1px solid rgba(0,0,0,0.08)', overflow: 'hidden', flex: 'none', position: 'relative' }}>
               {b.thumb ? (
                 <img src={b.thumb} alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
               ) : (
-                <div style={{ position: 'absolute', inset: 0, backgroundImage: 'radial-gradient(circle, #33333E 1px, transparent 1.1px)', backgroundSize: '14px 14px' }} />
+                <div style={{ position: 'absolute', inset: 0, backgroundImage: 'radial-gradient(circle, ' + (theme === 'dark' ? '#33333E' : '#DFDFE3') + ' 1px, transparent 1.1px)', backgroundSize: '14px 14px' }} />
               )}
             </div>
             <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: 17, fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{b.name}</div>
-              <div style={{ fontSize: 13, color: '#8E8E99', marginTop: 3 }}>{relTime(b.savedAt ?? Date.now())}</div>
+              <div style={{ fontSize: 13, color: theme === 'dark' ? '#8E8E99' : '#6B6B75', marginTop: 3 }}>{relTime(b.savedAt ?? Date.now())}</div>
             </div>
             <div style={{ marginLeft: 'auto', width: 40, height: 40, borderRadius: '50%', border: '2px solid #7A4A8C', display: 'flex', alignItems: 'center', justifyContent: 'center', flex: 'none', opacity: b.id === activeId ? 1 : 0 }}>
               <div style={{ width: 32, height: 32, borderRadius: '50%', background: '#E3B4F5', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -77,7 +78,7 @@ export const BoardsScreen: React.FC<BoardsScreenProps> = ({ boards, activeId, on
         </div>
         <div>
           <div style={{ fontSize: 17, fontWeight: 600 }}>New board</div>
-          <div style={{ fontSize: 12.5, color: '#5A5A66', marginTop: 3 }}>starts a blank 1080 × 1080</div>
+          <div style={{ fontSize: 12.5, color: theme === 'dark' ? '#5A5A66' : '#8A8A93', marginTop: 3 }}>starts a blank 1080 × 1080</div>
         </div>
       </button>
       <div style={{ height: 'calc(env(safe-area-inset-bottom, 0px) + 28px)' }} />

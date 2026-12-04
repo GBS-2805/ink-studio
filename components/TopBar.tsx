@@ -46,6 +46,7 @@ interface TopBarProps {
   variant?: 'desktop' | 'phone';
   onBack?: () => void;
   onShare?: () => void;
+  onImportImage?: () => void;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
@@ -69,17 +70,21 @@ export const TopBar: React.FC<TopBarProps> = ({
   variant = 'desktop',
   onBack,
   onShare,
+  onImportImage,
 }) => {
   const [boardMenuOpen, setBoardMenuOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [importMode, setImportMode] = useState(false);
 
   const pillSurface =
-    'bg-[#8A8A8A]/85 dark:bg-[#16161D]/90 backdrop-blur-md text-white shadow-lg';
+    'bg-[#8A8A8A]/85 dark:bg-[#222228]/90 backdrop-blur-md text-white shadow-lg';
 
-  // ---- Phone header (approved mobile-first mock hi-A): flat bar, back
-  // chevron, centered board name, and the studio menu / download / share on
-  // the right. The desktop pill cluster stays untouched on desktop.
+  // ---- Phone header (approved mock, Dec 3, 2026): back and board name on the
+  // left, then theme toggle, the export/import pair with a thin mode tab, and
+  // the studio menu dots on the right. The desktop pill cluster is untouched.
   if (variant === 'phone') {
+    const ink = theme === 'dark' ? '#F2F2F5' : '#141419';
+    const subInk = theme === 'dark' ? '#8E8E99' : '#66666E';
     return (
       <header className="fixed top-0 inset-x-0 z-30 pointer-events-none">
         <div className="relative h-[52px] flex items-center px-[18px]">
@@ -89,27 +94,51 @@ export const TopBar: React.FC<TopBarProps> = ({
             aria-label="Back to boards"
             className="pointer-events-auto -ml-1.5 w-11 h-11 flex items-center justify-center focus-ring"
           >
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#F2F2F5" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5" /><path d="M11 6l-6 6 6 6" /></svg>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={ink} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5" /><path d="M11 6l-6 6 6 6" /></svg>
           </button>
-          <button
-            type="button"
-            onClick={() => { setMoreMenuOpen((v) => !v); setBoardMenuOpen(false); }}
-            aria-label="More studio actions"
-            className="pointer-events-auto ml-1.5 w-9 h-9 flex items-center justify-center focus-ring"
+          <span
+            className="ml-1.5 text-[14.5px] pointer-events-none truncate"
+            style={{ color: subInk, letterSpacing: '0.01em', maxWidth: '44vw' }}
           >
-            <svg width="21" height="21" viewBox="0 0 24 24" fill="#F2F2F5"><circle cx="5" cy="12" r="1.7" /><circle cx="12" cy="12" r="1.7" /><circle cx="19" cy="12" r="1.7" /></svg>
-          </button>
-          <span className="absolute left-0 right-0 text-center text-[14.5px] text-[#8E8E99] tracking-[0.01em] pointer-events-none truncate px-16">
             {artboard.name}
           </span>
-          <div className="relative ml-auto flex items-center gap-[22px] pointer-events-auto pr-1">
-  <button
+          <div className="relative ml-auto flex items-center gap-[14px] pointer-events-auto pr-1">
+            <button
               type="button"
-              onClick={onExportPoster}
-              aria-label="Export poster"
+              onClick={onToggleTheme}
+              aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
               className="w-9 h-9 flex items-center justify-center focus-ring"
             >
-              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#F2F2F5" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M12 4v11" /><path d="M7.5 10.5L12 15l4.5-4.5" /><path d="M5 19.5h14" /></svg>
+              {theme === 'dark' ? (
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke={ink} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="4.2" /><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.2 5.2l1.6 1.6M17.2 17.2l1.6 1.6M18.8 5.2l-1.6 1.6M6.8 17.2l-1.6 1.6" /></svg>
+              ) : (
+                <svg width="21" height="21" viewBox="0 0 24 24" fill={ink}><path d="M20.2 14.2A8.3 8.3 0 0 1 9.8 3.8 8.5 8.5 0 1 0 20.2 14.2Z" /></svg>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={importMode ? onImportImage : onExportPoster}
+              aria-label={importMode ? 'Import image onto board' : 'Export poster'}
+              className="w-9 h-9 flex items-center justify-center focus-ring"
+            >
+              {importMode ? (
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke={ink} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M12 15V4" /><path d="M7.5 8.5L12 4l4.5 4.5" /><path d="M5 19.5h14" /></svg>
+              ) : (
+                <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke={ink} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M12 4v11" /><path d="M7.5 10.5L12 15l4.5-4.5" /><path d="M5 19.5h14" /></svg>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setImportMode((v) => !v)}
+              aria-label={importMode ? 'Mode: import, tap to switch to export' : 'Mode: export, tap to switch to import'}
+              className="w-3.5 h-9 flex items-center justify-center focus-ring"
+            >
+              <span className="relative block w-[4px] h-[15px] rounded-full" style={{ background: 'rgba(201,166,232,0.5)' }}>
+                <span
+                  className="absolute left-[-0.5px] w-[5px] h-[5px] rounded-full"
+                  style={{ background: '#E3B4F5', top: importMode ? 9 : -1, transition: 'top 0.18s ease' }}
+                />
+              </span>
             </button>
             <button
               type="button"
@@ -117,7 +146,15 @@ export const TopBar: React.FC<TopBarProps> = ({
               aria-label="Share poster"
               className="w-9 h-9 flex items-center justify-center focus-ring"
             >
-              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#F2F2F5" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M8.5 9.5H7a2 2 0 0 0-2 2V18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6.5a2 2 0 0 0-2-2h-1.5" /><path d="M12 14V3.5" /><path d="M8.5 6.5L12 3l3.5 3.5" /></svg>
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke={ink} strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M8.5 9.5H7a2 2 0 0 0-2 2V18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6.5a2 2 0 0 0-2-2h-1.5" /><path d="M12 14V3.5" /><path d="M8.5 6.5L12 3l3.5 3.5" /></svg>
+            </button>
+            <button
+              type="button"
+              onClick={() => { setMoreMenuOpen((v) => !v); setBoardMenuOpen(false); }}
+              aria-label="More studio actions"
+              className="w-9 h-9 flex items-center justify-center focus-ring"
+            >
+              <svg width="21" height="21" viewBox="0 0 24 24" fill={ink}><circle cx="5" cy="12" r="1.7" /><circle cx="12" cy="12" r="1.7" /><circle cx="19" cy="12" r="1.7" /></svg>
             </button>
             {moreMenuOpen && (
               <div className={`absolute right-0 top-10 w-56 rounded-2xl p-1.5 z-50 space-y-1 ${pillSurface}`}>

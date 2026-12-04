@@ -406,7 +406,7 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
           // Empty canvas: sample the board background itself
           const bg = artboard.background && artboard.background !== 'transparent'
             ? artboard.background
-            : theme === 'dark' ? '#0D0D0F' : '#F7F7F8';
+            : theme === 'dark' ? '#161616' : '#F7F7F8';
           onSampleColor(bg);
           onAnnounce(`Sampled background ${bg}`);
         }
@@ -1089,7 +1089,7 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
   return (
     <div
       ref={containerRef}
-      className="relative w-full h-full overflow-hidden touch-none select-none bg-[#F7F7F8] dark:bg-[#0D0D0F] transition-colors"
+      className="relative w-full h-full overflow-hidden touch-none select-none bg-[#F7F7F8] dark:bg-[#161616] transition-colors"
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
@@ -1992,7 +1992,7 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
           data-canvas-hud="true"
           onPointerDown={(e) => e.stopPropagation()}
           onPointerUp={(e) => e.stopPropagation()}
-          className="absolute top-[118px] sm:top-[122px] left-1/2 -translate-x-1/2 flex items-center gap-2 bg-white/95 dark:bg-[#161619]/95 text-[#13151A] dark:text-[#F4EFE6] px-3 py-1.5 rounded-2xl shadow-xl backdrop-blur-md z-20 border border-slate-200 dark:border-white/15"
+          className="absolute top-[118px] sm:top-[122px] left-1/2 -translate-x-1/2 flex items-center gap-2 bg-white/95 dark:bg-[#222227]/95 text-[#13151A] dark:text-[#F4EFE6] px-3 py-1.5 rounded-2xl shadow-xl backdrop-blur-md z-20 border border-slate-200 dark:border-white/15"
         >
           <label className="relative w-8 h-8 rounded-full border border-slate-300 dark:border-white/20 overflow-hidden cursor-pointer shrink-0">
             <input
@@ -2144,7 +2144,7 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
           onPointerDown={(e) => e.stopPropagation()}
           onPointerUp={(e) => e.stopPropagation()}
         >
-          <div className="w-full max-w-md bg-white dark:bg-[#161619] border border-slate-300 dark:border-white/15 rounded-2xl shadow-2xl p-3 flex flex-col gap-2">
+          <div className="w-full max-w-md bg-white dark:bg-[#222227] border border-slate-300 dark:border-white/15 rounded-2xl shadow-2xl p-3 flex flex-col gap-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-slate-600 dark:text-zinc-300">
                 Edit {editingNode.type === 'card' ? 'Card Title' : 'Text'}
@@ -2182,7 +2182,7 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
                   commitInlineText();
                 }
               }}
-              className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#0D0D0F] px-3 py-2 text-sm text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B] resize-none"
+              className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] px-3 py-2 text-sm text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B] resize-none"
             />
           </div>
         </div>

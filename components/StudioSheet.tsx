@@ -290,7 +290,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
     <aside
       aria-label="Studio panel"
       onClickCapture={swallowJustOpenedClick}
-      className="fixed bottom-0 inset-x-0 md:inset-x-auto md:right-4 md:bottom-4 md:top-16 md:w-96 z-40 bg-white/95 dark:bg-[#161619]/95 backdrop-blur-lg border-t md:border border-slate-200 dark:border-white/10 text-[#13151A] dark:text-[#F4EFE6] rounded-t-3xl md:rounded-2xl shadow-2xl flex flex-col max-h-[68vh] md:max-h-none pb-safe"
+      className="fixed bottom-0 inset-x-0 md:inset-x-auto md:right-4 md:bottom-4 md:top-16 md:w-96 z-40 bg-white/95 dark:bg-[#222227]/95 backdrop-blur-lg border-t md:border border-slate-200 dark:border-white/10 text-[#13151A] dark:text-[#F4EFE6] rounded-t-3xl md:rounded-2xl shadow-2xl flex flex-col max-h-[68vh] md:max-h-none pb-safe"
     >
       {/* Mobile Drag Handle */}
       <div className="md:hidden w-10 h-1.5 bg-slate-300 dark:bg-zinc-700 rounded-full mx-auto mt-2.5 mb-1 shrink-0" />
@@ -547,7 +547,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                         const w = Math.max(8, parseInt(e.target.value, 10) || 8);
                         onUpdateNode(selectedNode.id, { width: w }, true);
                       }}
-                      className="w-full min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#0D0D0F] px-3 text-xs font-mono-tabular text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
+                      className="w-full min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] px-3 text-xs font-mono-tabular text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
                     />
                   </div>
                   {selectedNode.type !== 'text' && (
@@ -564,7 +564,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                         const h = Math.max(4, parseInt(e.target.value, 10) || 4);
                         onUpdateNode(selectedNode.id, { height: h }, true);
                       }}
-                      className="w-full min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#0D0D0F] px-3 text-xs font-mono-tabular text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
+                      className="w-full min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] px-3 text-xs font-mono-tabular text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
                     />
                   </div>
                   )}
@@ -578,7 +578,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                       rows={2}
                       value={selectedNode.text || ''}
                       onChange={(e) => onUpdateNode(selectedNode.id, { text: e.target.value }, true)}
-                      className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#0D0D0F] px-3 py-2 text-sm text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B] resize-none"
+                      className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] px-3 py-2 text-sm text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B] resize-none"
                     />
                   </section>
                 )}
@@ -595,7 +595,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                           type="text"
                           value={selectedNode.cardEyebrow || ''}
                           onChange={(e) => onUpdateNode(selectedNode.id, { cardEyebrow: e.target.value }, true)}
-                          className="w-full min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#0D0D0F] px-3 text-xs font-mono-tabular text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
+                          className="w-full min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] px-3 text-xs font-mono-tabular text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
                         />
                       </div>
                     )}
@@ -605,7 +605,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                         type="text"
                         value={selectedNode.cardTitle || ''}
                         onChange={(e) => onUpdateNode(selectedNode.id, { cardTitle: e.target.value }, true)}
-                        className="w-full min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#0D0D0F] px-3 text-sm text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
+                        className="w-full min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] px-3 text-sm text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
                       />
                     </div>
                     {selectedNode.cardSubtitle !== undefined && (
@@ -615,7 +615,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                           rows={2}
                           value={selectedNode.cardSubtitle || ''}
                           onChange={(e) => onUpdateNode(selectedNode.id, { cardSubtitle: e.target.value }, true)}
-                          className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#0D0D0F] px-3 py-2 text-xs text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B] resize-none"
+                          className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] px-3 py-2 text-xs text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B] resize-none"
                         />
                       </div>
                     )}
@@ -626,7 +626,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                           type="text"
                           value={selectedNode.cardAction || ''}
                           onChange={(e) => onUpdateNode(selectedNode.id, { cardAction: e.target.value }, true)}
-                          className="w-full min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#0D0D0F] px-3 text-xs font-mono-tabular text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
+                          className="w-full min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] px-3 text-xs font-mono-tabular text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
                         />
                       </div>
                     )}
@@ -685,7 +685,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                             onAnnounce(`Loaded Google Font: ${loaded}`);
                           }
                         }}
-                        className="flex-1 min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#0D0D0F] px-3 text-xs text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
+                        className="flex-1 min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] px-3 text-xs text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
                       />
                       <button
                         type="button"
@@ -856,7 +856,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                       placeholder="https://... or data:image/..."
                       value={selectedNode.imageUrl || ''}
                       onChange={(e) => onUpdateNode(selectedNode.id, { imageUrl: e.target.value }, true)}
-                      className="w-full min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#0D0D0F] px-3 text-xs text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
+                      className="w-full min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] px-3 text-xs text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
                     />
                   </section>
                 )}
@@ -984,7 +984,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                             aria-label="Hex color value"
                             value={activeHex}
                             onChange={(e) => applyPrimaryHex(e.target.value)}
-                            className="flex-1 min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#0D0D0F] px-3 text-xs font-mono-tabular uppercase text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
+                            className="flex-1 min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] px-3 text-xs font-mono-tabular uppercase text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
                           />
                         </div>
                         <div className="flex items-center gap-2 flex-wrap">
@@ -1461,7 +1461,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                   placeholder="https://images.unsplash.com/..."
                   value={imageUrlInput}
                   onChange={(e) => setImageUrlInput(e.target.value)}
-                  className="flex-1 min-h-[42px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#0D0D0F] px-3 text-xs text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
+                  className="flex-1 min-h-[42px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] px-3 text-xs text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
                 />
                 <button
                   type="button"
@@ -2107,7 +2107,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                     placeholder="https://github.com/owner/figma-plugin or figma.com/community/plugin/..."
                     value={pluginUrlInput}
                     onChange={(e) => setPluginUrlInput(e.target.value)}
-                    className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#0D0D0F] pl-8 pr-3 text-xs text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
+                    className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] pl-8 pr-3 text-xs text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
                   />
                 </div>
                 <button
@@ -2321,7 +2321,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                 rows={4}
                 value={figmaInput}
                 onChange={(e) => setFigmaInput(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#0D0D0F] p-2.5 text-xs font-mono-tabular text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
+                className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#161616] p-2.5 text-xs font-mono-tabular text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
               />
               <button
                 type="button"
@@ -2396,7 +2396,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
       {/* Sandboxed Plugin UI Preview Modal */}
       {activePluginUi?.uiHtml && (
         <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-white dark:bg-[#161619] rounded-2xl shadow-2xl border border-slate-200 dark:border-white/10 overflow-hidden flex flex-col max-h-[78vh]">
+          <div className="w-full max-w-md bg-white dark:bg-[#222227] rounded-2xl shadow-2xl border border-slate-200 dark:border-white/10 overflow-hidden flex flex-col max-h-[78vh]">
             <div className="px-4 py-3 border-b border-slate-200 dark:border-white/10 flex items-center justify-between">
               <span className="text-sm font-bold text-[#13151A] dark:text-[#F4EFE6] truncate">
                 {activePluginUi.name} · UI Preview
@@ -2423,7 +2423,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
       {/* Code / JSON Export Modal Overlay */}
       {exportOutput && (
         <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-lg bg-white dark:bg-[#161619] rounded-2xl shadow-2xl border border-slate-200 dark:border-white/10 overflow-hidden flex flex-col max-h-[80vh]">
+          <div className="w-full max-w-lg bg-white dark:bg-[#222227] rounded-2xl shadow-2xl border border-slate-200 dark:border-white/10 overflow-hidden flex flex-col max-h-[80vh]">
             <div className="px-4 py-3 border-b border-slate-200 dark:border-white/10 flex items-center justify-between">
               <span className="text-sm font-bold text-[#13151A] dark:text-[#F4EFE6]">{exportOutput.title}</span>
               <button
