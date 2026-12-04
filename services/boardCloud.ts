@@ -175,7 +175,10 @@ async function fsSet(path: string, payload: Record<string, unknown>): Promise<vo
     headers: await authHeaders(true),
     body: JSON.stringify({ fields: toFs(payload) }),
   });
-  if (!res.ok) throw new Error(`fs-set-${res.status}`);
+  if (!res.ok) {
+    const body = await res.text().catch(() => '');
+    throw new Error(`fs-set-${res.status}: ${body.slice(0, 400)}`);
+  }
 }
 
 async function fsDelete(path: string): Promise<void> {
@@ -349,7 +352,8 @@ async function flush(): Promise<void> {
       await fsSet(boardPath(job.id), job.payload as unknown as Record<string, unknown>);
       if (pending === job) pending = null;
     }
-  } catch {
+  } catch (e) {
+    console.warn('[ink-studio] cloud save failed:', (e as Error)?.message || String(e));
     /* keep pending; the next save retries */
   }
 }
