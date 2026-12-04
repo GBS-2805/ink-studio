@@ -2205,7 +2205,16 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
       />
 
       {/* Real LandingKit items: bundled live previews mounted over the SVG scene */}
-      <LKLayer nodes={nodes} viewport={viewport} artboard={artboard} canvasSize={canvasSize} />
+      <LKLayer
+        nodes={nodes}
+        selectedIds={selectedIds}
+        viewport={viewport}
+        artboard={artboard}
+        canvasSize={canvasSize}
+        onSelectIds={onSelectIds}
+        onLiveUpdateNodes={onLiveUpdateNodes}
+        onCommitNodes={onCommitNodes}
+      />
 
       {/* Live Snap / Transform Readout */}
       {snapBadge && (
