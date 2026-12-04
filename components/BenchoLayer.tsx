@@ -226,10 +226,8 @@ const BenchoMount: React.FC<{
           <Suspense fallback={null}>
             <BlockIconCtx.Provider
               value={{
-                selected,
                 dir: node.benchoBlock,
                 overrides: (node as { iconOverrides?: Record<string, string> }).iconOverrides,
-                onSwap: onSwapBlockIcon ? (iconName: string) => onSwapBlockIcon(node.id, iconName) : undefined,
               }}
             >
               <Comp text={blockText} />

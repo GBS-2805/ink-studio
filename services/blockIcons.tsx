@@ -68,9 +68,7 @@ export function matchCatalogAnchors(anchors: PathAnchor[] | undefined): IconGeom
 }
 
 export interface BlockIconCtxValue {
-  selected: boolean;
   overrides: Record<string, string> | undefined;
-  onSwap?: (iconName: string) => void;
   /** The bencho dir of the block currently rendering, for icon registration. */
   dir?: string;
 }
@@ -87,7 +85,7 @@ export function getBlockIcons(dir: string | undefined): string[] {
   return Array.from(blockIconRegistry.get(dir) ?? []);
 }
 
-export const BlockIconCtx = createContext<BlockIconCtxValue>({ selected: false, overrides: undefined });
+export const BlockIconCtx = createContext<BlockIconCtxValue>({ overrides: undefined });
 
 export function anchorsToSvgD(anchors: PathAnchor[], closed: boolean): string {
   const n = anchors.length;
@@ -104,9 +102,8 @@ export function anchorsToSvgD(anchors: PathAnchor[], closed: boolean): string {
   return segs.join(' ');
 }
 
-/** Wraps a lucide icon component so it renders catalog path data when overridden and taps to swap when its block is selected. */
+/** Wraps a lucide icon component so it renders catalog path data when overridden. Touch behavior stays the block's own; swaps are driven from the inspector only. */
 export function wrapLucide(name: string, C: React.ComponentType<any>): React.ComponentType<any> {
-  const intercept = (ctx: BlockIconCtxValue) => (ctx.selected && ctx.onSwap ? (e: React.SyntheticEvent) => { e.stopPropagation(); e.preventDefault(); ctx.onSwap!(name); } : undefined);
   const Wrapped: React.FC<any> = (props) => {
     const ctx = useContext(BlockIconCtx);
     const overrideId = ctx.overrides?.[name];
@@ -124,7 +121,6 @@ export function wrapLucide(name: string, C: React.ComponentType<any>): React.Com
     useEffect(() => {
       if (ctx.dir) registerBlockIcon(ctx.dir, name);
     }, [ctx.dir]);
-    const onInt = intercept(ctx);
     if (geom) {
       const { size, width, height, strokeWidth = 2, color, fill, className, style, ...rest } = props;
       const wpx = size ?? width ?? 24;
@@ -143,14 +139,12 @@ export function wrapLucide(name: string, C: React.ComponentType<any>): React.Com
           strokeLinejoin="round"
           className={className}
           style={style}
-          onPointerDownCapture={onInt}
-          onClickCapture={onInt}
         >
           <path d={anchorsToSvgD(geom.anchors, !!geom.anchors[geom.anchors.length - 1]?.close)} />
         </svg>
       );
     }
-    return <C {...props} onPointerDownCapture={onInt} onClickCapture={onInt} />;
+    return <C {...props} />;
   };
   Wrapped.displayName = `IconSwap(${name})`;
   return Wrapped;
