@@ -314,7 +314,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
 
       {/* Sheet Header + Tabs */}
       <div className="px-3 pt-2 pb-2 border-b border-slate-200 dark:border-white/10 flex items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-1 overflow-x-auto studio-scroll">
+        <div className="flex items-center gap-1 overflow-x-auto studio-scroll min-w-0 flex-1">
           {(
             [
               [

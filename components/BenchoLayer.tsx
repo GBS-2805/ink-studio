@@ -7,7 +7,7 @@
  * interactive HTML layer aligned with the camera transform; press pops, knobs and
  * sounds are the block's own. Drag on a block moves the node; press interacts.
  */
-import React, { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { getBenchoComponent } from '../services/benchoRegistry';
 import type { Artboard, SceneNode } from '../types';
 import '../bencho/tokens-scope.css';
@@ -96,6 +96,33 @@ const BenchoMount: React.FC<{
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
 
+  /* Z-order press rule: when any higher-stacked scene node (visible, unlocked)
+     overlaps this block's rotated bounding box, the block yields its presses to
+     the canvas hit test so the topmost vector wins. Blocks stay fully
+     interactive whenever nothing sits above them. */
+  const occluded = useMemo(() => {
+    const aabb = (r: SceneNode) => {
+      const cx = r.x + r.width / 2;
+      const cy = r.y + r.height / 2;
+      const rad = ((r.rotation || 0) * Math.PI) / 180;
+      const c = Math.abs(Math.cos(rad));
+      const sn = Math.abs(Math.sin(rad));
+      const w = r.width * c + r.height * sn;
+      const h = r.width * sn + r.height * c;
+      return { x0: cx - w / 2, y0: cy - h / 2, x1: cx + w / 2, y1: cy + h / 2 };
+    };
+    const myIdx = nodes.findIndex((n) => n.id === node.id);
+    if (myIdx < 0) return false;
+    const a = aabb(node);
+    for (let i = nodes.length - 1; i > myIdx; i--) {
+      const n = nodes[i];
+      if (!n.visible || n.locked) continue;
+      const b = aabb(n);
+      if (b.x0 < a.x1 && b.x1 > a.x0 && b.y0 < a.y1 && b.y1 > a.y0) return true;
+    }
+    return false;
+  }, [nodes, node.id, node.x, node.y, node.width, node.height, node.rotation]);
+
   /* fresh measurement when the block under this node changes */
   useEffect(() => {
     appliedRef.current = false;
@@ -171,7 +198,7 @@ const BenchoMount: React.FC<{
         height: node.height,
         transform: `rotate(${node.rotation}deg) scale(${node.scaleX}, ${node.scaleY})`,
         transformOrigin: '50% 50%',
-        pointerEvents: 'auto',
+        pointerEvents: occluded ? 'none' : 'auto',
         cursor: 'default',
         outline: selected ? '1px dashed rgba(235,99,27,0.45)' : 'none',
         outlineOffset: 3,
