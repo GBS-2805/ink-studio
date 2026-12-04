@@ -134,6 +134,11 @@ export interface SceneNode {
   benchoBlock?: string;
   iconId?: string;
   iconOverrides?: Record<string, string>;
+  lkSlug?: string;
+  lkKit?: string;
+  lkStyle?: string;
+  lkAccent?: string;
+  blockProps?: Record<string, unknown>;
   variantGroupId?: string;
   tokenBound?: boolean;
   effects: MotionAtomType[];

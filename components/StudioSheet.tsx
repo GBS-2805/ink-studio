@@ -211,6 +211,8 @@ interface StudioSheetProps {
   onSwapBlockIcon?: (nodeId: string, iconName: string) => void;
 }
 
+import { BENCHO_SETTINGS } from '../services/benchoSettings';
+import { LK_STYLES } from '../services/lkStyles';
 import { getBlockIcons } from '../services/blockIcons';
 import { BENCHO_TEXT } from '../services/benchoRegistry';
 
@@ -346,6 +348,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
 
   const selectedNode = nodes.find((n) => n.id === selectedIds[0]) || null;
   const isBencho = !!selectedNode && selectedNode.type === 'card' && (selectedNode as { kitId?: string }).kitId === 'bencho-block';
+  const isLk = !!selectedNode && !!(selectedNode as { lkSlug?: string }).lkSlug;
 
   const copyText = (text: string, label: string) => {
     navigator.clipboard.writeText(text).then(() => {
@@ -414,7 +417,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
     <aside
       aria-label="Studio panel"
       onClickCapture={swallowJustOpenedClick}
-      className="fixed bottom-0 inset-x-0 md:inset-x-auto md:right-4 md:bottom-4 md:top-16 md:w-96 z-40 bg-white/95 dark:bg-[#222227]/95 backdrop-blur-lg border-t md:border border-slate-200 dark:border-white/10 text-[#13151A] dark:text-[#F4EFE6] rounded-t-3xl md:rounded-2xl shadow-2xl flex flex-col max-h-[58vh] md:max-h-none pb-safe"
+      className="fixed bottom-0 inset-x-0 md:inset-x-auto md:right-4 md:bottom-4 md:top-16 md:w-96 z-40 bg-white/95 dark:bg-[#222227]/95 backdrop-blur-lg border-t md:border border-slate-200 dark:border-white/10 text-[#13151A] dark:text-[#F4EFE6] rounded-t-3xl md:rounded-2xl shadow-2xl flex flex-col max-h-[38vh] md:max-h-none pb-safe"
     >
       {/* Mobile Drag Handle */}
       <div className="md:hidden w-10 h-1.5 bg-slate-300 dark:bg-zinc-700 rounded-full mx-auto mt-2.5 mb-1 shrink-0" />
@@ -1044,7 +1047,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                   <section className="space-y-2 pt-1 border-t border-slate-200 dark:border-white/10">
                     <div className="flex items-center justify-between">
                       <h3 className="text-xs font-semibold text-slate-500 dark:text-zinc-400">Block Icons</h3>
-                      <span className="text-[10px] font-mono-tabular uppercase tracking-wider text-slate-400 dark:text-zinc-500">or tap an icon on the block</span>
+                      <span className="text-[10px] font-mono-tabular uppercase tracking-wider text-slate-400 dark:text-zinc-500">swap here; block taps stay with the block</span>
                     </div>
                     {(() => {
                       const dir = (selectedNode as { benchoBlock?: string }).benchoBlock || '';
@@ -1052,7 +1055,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                       const ov = (selectedNode as { iconOverrides?: Record<string, string> }).iconOverrides;
                       if (names.length === 0) return (
                         <p className="text-xs text-slate-400 dark:text-zinc-500">
-                          Tap any icon inside the block on the board to swap it.
+                          This block has no icons to swap.
                         </p>
                       );
                       return (
@@ -1075,6 +1078,145 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                     })()}
                   </section>
                 )}
+
+                {/* BLOCK SETTINGS (each block's own real knobs, from its real component signature) */}
+                {isBencho && (() => {
+                  const dir = (selectedNode as { benchoBlock?: string }).benchoBlock || '';
+                  const spec = BENCHO_SETTINGS[dir];
+                  if (!spec) return null;
+                  const bp = ((selectedNode as { blockProps?: Record<string, unknown> }).blockProps || {}) as Record<string, unknown>;
+                  const setProp = (name: string, value: unknown) =>
+                    onUpdateNode(selectedNode.id, { blockProps: { ...bp, [name]: value } }, true);
+                  return (
+                    <section className="space-y-2 pt-1 border-t border-slate-200 dark:border-white/10">
+                      <div className="flex items-center justify-between">
+                        <h3 className="text-xs font-semibold text-slate-500 dark:text-zinc-400">{spec.name} settings</h3>
+                        <span className="text-[10px] font-mono-tabular uppercase tracking-wider text-slate-400 dark:text-zinc-500">{spec.cat}</span>
+                      </div>
+                      <p className="text-[11px] leading-snug text-slate-500 dark:text-zinc-400">{spec.desc}</p>
+                      {spec.props.length === 0 && (
+                        <p className="text-[11px] text-slate-400 dark:text-zinc-500">
+                          {spec.colors.length > 0 ? 'Built-in palette, no editable knobs yet.' : 'This block runs on its built-in settings.'}
+                        </p>
+                      )}
+                      {spec.props.map((p) => (
+                        <div key={p.name} className="flex items-center justify-between gap-2">
+                          <label className="text-[11px] font-semibold text-slate-500 dark:text-zinc-400 shrink-0">{p.label}</label>
+                          {p.kind === 'boolean' ? (
+                            <div className="flex gap-1">
+                              {[true, false].map((bval) => (
+                                <button
+                                  key={String(bval)}
+                                  type="button"
+                                  onClick={() => setProp(p.name, bval)}
+                                  className={`min-h-[32px] px-2.5 rounded-lg border text-[11px] font-semibold ${
+                                    bp[p.name] === bval
+                                      ? 'bg-[#EB631B] text-[#13151A] border-[#EB631B]'
+                                      : 'border-slate-200 dark:border-white/10 text-slate-600 dark:text-zinc-300'
+                                  }`}
+                                >
+                                  {bval ? 'On' : 'Off'}
+                                </button>
+                              ))}
+                            </div>
+                          ) : p.kind === 'choice' ? (
+                            <div className="flex gap-1">
+                              {(p.options || []).map((opt) => (
+                                <button
+                                  key={opt}
+                                  type="button"
+                                  onClick={() => setProp(p.name, opt)}
+                                  className={`min-h-[32px] px-2.5 rounded-lg border text-[11px] font-semibold ${
+                                    bp[p.name] === opt
+                                      ? 'bg-[#EB631B] text-[#13151A] border-[#EB631B]'
+                                      : 'border-slate-200 dark:border-white/10 text-slate-600 dark:text-zinc-300'
+                                  }`}
+                                >
+                                  {opt}
+                                </button>
+                              ))}
+                            </div>
+                          ) : p.kind === 'color' ? (
+                            <input
+                              type="color"
+                              value={String(bp[p.name] || '#EB631B')}
+                              onChange={(e) => setProp(p.name, e.target.value)}
+                              className="w-10 h-8 rounded-lg border border-slate-200 dark:border-white/15 bg-transparent cursor-pointer"
+                            />
+                          ) : p.kind === 'number' ? (
+                            <input
+                              type="number"
+                              min={p.min}
+                              max={p.max}
+                              value={bp[p.name] === undefined ? '' : String(bp[p.name])}
+                              placeholder="built-in"
+                              onChange={(e) => setProp(p.name, e.target.value === '' ? undefined : Number(e.target.value))}
+                              className="w-20 min-h-[34px] rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] px-2 text-xs font-mono-tabular text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
+                            />
+                          ) : (
+                            <input
+                              type="text"
+                              value={bp[p.name] === undefined ? '' : String(bp[p.name])}
+                              placeholder="built-in"
+                              onChange={(e) => setProp(p.name, e.target.value === '' ? undefined : e.target.value)}
+                              className="w-32 min-h-[34px] rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] px-2 text-xs text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
+                            />
+                          )}
+                        </div>
+                      ))}
+                    </section>
+                  );
+                })()}
+
+                {/* LANDINGKIT SETTINGS (kit items: token accent + style variant, live into the bundled component) */}
+                {isLk && (() => {
+                  const kit = (selectedNode as { lkKit?: string }).lkKit || 'industrial';
+                  const st = (selectedNode as { lkStyle?: string }).lkStyle || '';
+                  const acc = (selectedNode as { lkAccent?: string }).lkAccent || '';
+                  const idx = LK_STYLES.findIndex((x) => x.id === st);
+                  return (
+                    <section className="space-y-2 pt-1 border-t border-slate-200 dark:border-white/10">
+                      <div className="flex items-center justify-between">
+                        <h3 className="text-xs font-semibold text-slate-500 dark:text-zinc-400">Kit settings</h3>
+                        <span className="text-[10px] font-mono-tabular uppercase tracking-wider text-slate-400 dark:text-zinc-500">{kit}</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="text-[11px] font-semibold text-slate-500 dark:text-zinc-400 shrink-0">Accent color</label>
+                        <input
+                          type="color"
+                          value={acc || '#F59E0B'}
+                          onChange={(e) => onUpdateNode(selectedNode.id, { lkAccent: e.target.value }, true)}
+                          className="w-10 h-8 rounded-lg border border-slate-200 dark:border-white/15 bg-transparent cursor-pointer"
+                        />
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="text-[11px] font-semibold text-slate-500 dark:text-zinc-400 shrink-0">Style variant</label>
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => onUpdateNode(selectedNode.id, { lkStyle: LK_STYLES[idx <= 0 ? LK_STYLES.length - 1 : idx - 1].id }, true)}
+                            className="min-h-[32px] px-2.5 rounded-lg border border-slate-200 dark:border-white/10 text-[11px] font-semibold text-slate-600 dark:text-zinc-300 focus-ring"
+                          >
+                            Prev
+                          </button>
+                          <span className="text-[11px] font-mono-tabular text-[#13151A] dark:text-[#F4EFE6] min-w-[70px] text-center capitalize">
+                            {st || 'kit default'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => onUpdateNode(selectedNode.id, { lkStyle: LK_STYLES[idx < 0 ? 0 : (idx + 1) % LK_STYLES.length].id }, true)}
+                            className="min-h-[32px] px-2.5 rounded-lg border border-slate-200 dark:border-white/10 text-[11px] font-semibold text-slate-600 dark:text-zinc-300 focus-ring"
+                          >
+                            Next
+                          </button>
+                        </div>
+                      </div>
+                      <p className="text-[11px] leading-snug text-slate-500 dark:text-zinc-400">
+                        Accent recolors the component's accent tokens live; style swaps one of the 21 core token themes.
+                      </p>
+                    </section>
+                  );
+                })()}
 
                 {/* RECT / CARD / IMAGE CORNER RADIUS */}
                 {(selectedNode.type === 'rect' || selectedNode.type === 'card' || selectedNode.type === 'image') && (

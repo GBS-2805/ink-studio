@@ -34,6 +34,7 @@ import { evaluateNodeAtTime } from '../services/motionEngine';
 import { ensureGoogleFontLoaded, getFontCssStack } from '../services/googleFonts';
 
 import { BenchoLayer } from './BenchoLayer';
+import { LKLayer } from './LKLayer';
 import { ensureCatalog, matchCatalogAnchors } from '../services/blockIcons';
 
 /* Text layout: real wrapping for SVG text. SVG <text> never breaks lines, so a
@@ -2202,6 +2203,9 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
         onCommitNodes={onCommitNodes}
         onSwapBlockIcon={onSwapBlockIcon}
       />
+
+      {/* Real LandingKit items: bundled live previews mounted over the SVG scene */}
+      <LKLayer nodes={nodes} viewport={viewport} artboard={artboard} canvasSize={canvasSize} />
 
       {/* Live Snap / Transform Readout */}
       {snapBadge && (

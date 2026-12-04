@@ -230,7 +230,7 @@ const BenchoMount: React.FC<{
                 overrides: (node as { iconOverrides?: Record<string, string> }).iconOverrides,
               }}
             >
-              <Comp text={blockText} />
+              <Comp text={blockText} {...(node as { blockProps?: Record<string, unknown> }).blockProps} />
             </BlockIconCtx.Provider>
           </Suspense>
         ) : null}
