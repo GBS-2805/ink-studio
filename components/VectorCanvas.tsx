@@ -2030,7 +2030,7 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
           data-canvas-hud="true"
           onPointerDown={(e) => e.stopPropagation()}
           onPointerUp={(e) => e.stopPropagation()}
-          className="absolute top-[118px] sm:top-[122px] left-1/2 -translate-x-1/2 flex items-center gap-2 bg-[#13151A]/95 text-white px-2.5 py-1.5 rounded-2xl shadow-xl backdrop-blur-md z-20 border border-white/10"
+          className="absolute top-[118px] sm:top-[122px] left-1/2 -translate-x-1/2 flex items-center gap-2 bg-[#13151A]/95 text-white px-2.5 py-1.5 rounded-xl z-20 border border-white/10"
         >
           <span className="text-xs font-mono-tabular px-2 text-slate-300 whitespace-nowrap">
             {penSession.anchors.length} pts
@@ -2086,7 +2086,7 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
               data-canvas-hud="true"
               onPointerDown={(e) => e.stopPropagation()}
               onPointerUp={(e) => e.stopPropagation()}
-              className="absolute top-[118px] sm:top-[122px] left-1/2 -translate-x-1/2 flex items-center gap-2 bg-[#13151A]/95 text-white px-2.5 py-1.5 rounded-2xl shadow-xl backdrop-blur-md z-20 border border-white/10"
+              className="absolute top-[118px] sm:top-[122px] left-1/2 -translate-x-1/2 flex items-center gap-2 bg-[#13151A]/95 text-white px-2.5 py-1.5 rounded-xl z-20 border border-white/10"
             >
               <button
                 type="button"

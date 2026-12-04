@@ -855,7 +855,7 @@ export const App: React.FC = () => {
           disabled={!canRedo}
           aria-label="Redo"
           title="Redo"
-          className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#8A8A8A]/85 dark:bg-[#222228]/90 backdrop-blur-md text-white flex items-center justify-center disabled:opacity-35 shadow-lg focus-ring"
+          className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-[#8A8A8A]/85 dark:bg-[#222228]/90 text-white flex items-center justify-center disabled:opacity-35 shadow-lg focus-ring"
         >
           <Redo2 size={16} />
         </button>
@@ -888,7 +888,7 @@ export const App: React.FC = () => {
                   onClick={handleDuplicate}
                   aria-label="Duplicate selection"
                   title="Duplicate"
-                  className="min-w-[40px] min-h-[40px] rounded-full bg-[#8A8A8A]/85 backdrop-blur-md text-white flex items-center justify-center shadow-lg focus-ring"
+                  className="min-w-[40px] min-h-[40px] rounded-full bg-[#8A8A8A]/85 text-white flex items-center justify-center shadow-lg focus-ring"
                 >
                   <Copy size={14} />
                 </button>
@@ -897,7 +897,7 @@ export const App: React.FC = () => {
                   onClick={handleDelete}
                   aria-label="Delete selection"
                   title="Delete"
-                  className="min-w-[40px] min-h-[40px] rounded-full bg-[#8A8A8A]/85 backdrop-blur-md text-rose-500 flex items-center justify-center shadow-lg focus-ring"
+                  className="min-w-[40px] min-h-[40px] rounded-full bg-[#8A8A8A]/85 text-rose-500 flex items-center justify-center shadow-lg focus-ring"
                 >
                   <Trash2 size={14} />
                 </button>
@@ -925,13 +925,13 @@ export const App: React.FC = () => {
           <div className="fixed bottom-[87px] left-1/2 -translate-x-1/2 pb-safe z-30 flex items-center gap-2">
             {hasSelRow && (
               <>
-                <button type="button" onClick={() => setActiveSheet('inspector')} aria-label="Edit selection" className="min-w-[40px] min-h-[40px] rounded-full bg-[#222228]/90 backdrop-blur-md text-white flex items-center justify-center shadow-lg focus-ring">
+                <button type="button" onClick={() => setActiveSheet('inspector')} aria-label="Edit selection" className="min-w-[40px] min-h-[40px] rounded-full bg-[#222228]/90 text-white flex items-center justify-center shadow-lg focus-ring">
                   <Pencil size={14} />
                 </button>
-                <button type="button" onClick={handleDuplicate} aria-label="Duplicate selection" className="min-w-[40px] min-h-[40px] rounded-full bg-[#222228]/90 backdrop-blur-md text-white flex items-center justify-center shadow-lg focus-ring">
+                <button type="button" onClick={handleDuplicate} aria-label="Duplicate selection" className="min-w-[40px] min-h-[40px] rounded-full bg-[#222228]/90 text-white flex items-center justify-center shadow-lg focus-ring">
                   <Copy size={14} />
                 </button>
-                <button type="button" onClick={handleDelete} aria-label="Delete selection" className="min-w-[40px] min-h-[40px] rounded-full bg-[#222228]/90 backdrop-blur-md text-rose-400 flex items-center justify-center shadow-lg focus-ring">
+                <button type="button" onClick={handleDelete} aria-label="Delete selection" className="min-w-[40px] min-h-[40px] rounded-full bg-[#222228]/90 text-rose-400 flex items-center justify-center shadow-lg focus-ring">
                   <Trash2 size={14} />
                 </button>
               </>

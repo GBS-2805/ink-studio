@@ -226,6 +226,7 @@ export const WheelSettingsSheet: React.FC<WheelSettingsSheetProps> = ({ open, on
           background: linear-gradient(to right, ${LAV} var(--fill, 50%), #EBE2F2 var(--fill, 50%));
           outline: none;
         }
+        .wr-range:focus-visible { outline: 2px solid ${LAV}; outline-offset: 2px; }
         .wr-range::-webkit-slider-thumb {
           -webkit-appearance: none;
           appearance: none;

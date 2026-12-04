@@ -51,7 +51,7 @@ export const BoardsScreen: React.FC<BoardsScreenProps> = ({ boards, activeId, on
           >
             <div style={{ width: 60, height: 60, borderRadius: 10, background: theme === 'dark' ? '#1B1B22' : '#FFFFFF', border: theme === 'dark' ? '1px solid rgba(255,255,255,0.05)' : '1px solid rgba(0,0,0,0.08)', overflow: 'hidden', flex: 'none', position: 'relative' }}>
               {b.thumb ? (
-                <img src={b.thumb} alt="" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
+                <img src={b.thumb} alt="" width={60} height={60} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }} />
               ) : (
                 <div style={{ position: 'absolute', inset: 0, backgroundImage: 'radial-gradient(circle, ' + (theme === 'dark' ? '#33333E' : '#DFDFE3') + ' 1px, transparent 1.1px)', backgroundSize: '14px 14px' }} />
               )}

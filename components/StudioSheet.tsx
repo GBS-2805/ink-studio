@@ -29,7 +29,6 @@ import {
   Plus,
   RotateCw,
   Sliders,
-  Sparkles,
   Square,
   Star,
   Trash2,
@@ -1559,7 +1558,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                       }}
                       className="rounded-xl border border-slate-200 dark:border-white/10 overflow-hidden bg-slate-900 flex flex-col text-left hover:border-[#EB631B] transition-colors focus-ring"
                     >
-                      <img src={dataUri} alt={plate.title} className="w-full h-14 object-cover" />
+                      <img src={dataUri} alt={plate.title} width={160} height={56} className="w-full h-14 object-cover" />
                       <span className="px-2 py-1.5 text-[10px] font-semibold text-zinc-200 truncate w-full">
                         {plate.title}
                       </span>
@@ -2371,7 +2370,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                   }}
                   className="min-h-[44px] rounded-xl border border-slate-300 dark:border-white/15 text-xs font-semibold flex items-center justify-center gap-1.5 focus-ring"
                 >
-                  <Sparkles size={15} /> View code.ts
+                  <Code2 size={15} /> View code.ts
                 </button>
                 <button
                   type="button"
@@ -2395,7 +2394,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
 
       {/* Sandboxed Plugin UI Preview Modal */}
       {activePluginUi?.uiHtml && (
-        <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4">
           <div className="w-full max-w-md bg-white dark:bg-[#222227] rounded-2xl shadow-2xl border border-slate-200 dark:border-white/10 overflow-hidden flex flex-col max-h-[78vh]">
             <div className="px-4 py-3 border-b border-slate-200 dark:border-white/10 flex items-center justify-between">
               <span className="text-sm font-bold text-[#13151A] dark:text-[#F4EFE6] truncate">
@@ -2422,8 +2421,8 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
 
       {/* Code / JSON Export Modal Overlay */}
       {exportOutput && (
-        <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-lg bg-white dark:bg-[#222227] rounded-2xl shadow-2xl border border-slate-200 dark:border-white/10 overflow-hidden flex flex-col max-h-[80vh]">
+        <div className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4">
+          <div className="w-full max-w-lg bg-white dark:bg-[#222227] rounded-xl shadow-2xl border border-slate-200 dark:border-white/10 overflow-hidden flex flex-col max-h-[80vh]">
             <div className="px-4 py-3 border-b border-slate-200 dark:border-white/10 flex items-center justify-between">
               <span className="text-sm font-bold text-[#13151A] dark:text-[#F4EFE6]">{exportOutput.title}</span>
               <button
