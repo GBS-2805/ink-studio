@@ -103,6 +103,12 @@ function toFs(v: unknown): Record<string, unknown> {
     case 'boolean':
       return { booleanValue: v };
     case 'number':
+      // Firestore's wire form for non-finite doubles is the string 'NaN' /
+      // 'Infinity' / '-Infinity'; JSON.stringify(NaN) would emit null and the
+      // request would be rejected.
+      if (!Number.isFinite(v)) {
+        return { doubleValue: Number.isNaN(v) ? 'NaN' : v > 0 ? 'Infinity' : '-Infinity' };
+      }
       return { doubleValue: v };
     case 'object': {
       if (Array.isArray(v)) {
@@ -149,30 +155,44 @@ function fieldsFrom(value: unknown): Record<string, unknown> {
   return out;
 }
 
-async function authHeaders(json: boolean): Promise<Record<string, string>> {
+/**
+ * Every cloud call derives BOTH the token and the uid from the same
+ * currentUser read, so the request can never pair a stale uid with a fresh
+ * token (that pairing is exactly what security rules reject with 403).
+ */
+interface CloudUser {
+  uid: string;
+  token: string;
+}
+
+async function cloudUser(): Promise<CloudUser> {
   const user = auth?.currentUser;
-  if (!user || !uid) throw new Error('signed-out');
-  const token = await user.getIdToken();
-  const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
+  if (!user) throw new Error('signed-out');
+  return { uid: user.uid, token: await user.getIdToken() };
+}
+
+function restHeaders(u: CloudUser, json: boolean): Record<string, string> {
+  const headers: Record<string, string> = { Authorization: `Bearer ${u.token}` };
   if (json) headers['Content-Type'] = 'application/json';
   return headers;
 }
 
 /** GET a document. Returns its plain fields, or null when it does not exist. */
-async function fsGet(path: string): Promise<Record<string, unknown> | null> {
-  const res = await fetch(`${FS_BASE}/${path}`, {
-    headers: await authHeaders(false),
-  });
+async function fsGet(u: CloudUser, path: string): Promise<Record<string, unknown> | null> {
+  const res = await fetch(`${FS_BASE}/${path}`, { headers: restHeaders(u, false) });
   if (res.status === 404) return null;
-  if (!res.ok) throw new Error(`fs-get-${res.status}`);
+  if (!res.ok) {
+    const body = await res.text().catch(() => '');
+    throw new Error(`fs-get-${res.status}: ${body.slice(0, 300)}`);
+  }
   return fieldsFrom(await res.json());
 }
 
 /** setDoc semantics: create or fully overwrite the document. */
-async function fsSet(path: string, payload: Record<string, unknown>): Promise<void> {
+async function fsSet(u: CloudUser, path: string, payload: Record<string, unknown>): Promise<void> {
   const res = await fetch(`${FS_BASE}/${path}`, {
     method: 'PATCH',
-    headers: await authHeaders(true),
+    headers: restHeaders(u, true),
     body: JSON.stringify({ fields: toFs(payload) }),
   });
   if (!res.ok) {
@@ -181,12 +201,15 @@ async function fsSet(path: string, payload: Record<string, unknown>): Promise<vo
   }
 }
 
-async function fsDelete(path: string): Promise<void> {
+async function fsDelete(u: CloudUser, path: string): Promise<void> {
   const res = await fetch(`${FS_BASE}/${path}`, {
     method: 'DELETE',
-    headers: await authHeaders(false),
+    headers: restHeaders(u, false),
   });
-  if (!res.ok && res.status !== 404) throw new Error(`fs-delete-${res.status}`);
+  if (!res.ok && res.status !== 404) {
+    const body = await res.text().catch(() => '');
+    throw new Error(`fs-delete-${res.status}: ${body.slice(0, 300)}`);
+  }
 }
 
 /**
@@ -195,7 +218,7 @@ async function fsDelete(path: string): Promise<void> {
  * client SDK's serverTimestamp() produced. Firestore generates document IDs
  * client-side, so a random 20-char ID here is exactly what the SDK did.
  */
-async function fsAddPoster(payload: Record<string, unknown>): Promise<void> {
+async function fsAddPoster(u: CloudUser, payload: Record<string, unknown>): Promise<void> {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
   let id = '';
   const rand = typeof crypto !== 'undefined' && 'getRandomValues' in crypto
@@ -207,7 +230,7 @@ async function fsAddPoster(payload: Record<string, unknown>): Promise<void> {
   const name = `projects/ink-studio-boards-c7f2/databases/(default)/documents/posters/${id}`;
   const res = await fetch(`${FS_BASE}:commit`, {
     method: 'POST',
-    headers: await authHeaders(true),
+    headers: restHeaders(u, true),
     body: JSON.stringify({
       writes: [
         { update: { name, fields: toFs(payload) } },
@@ -220,7 +243,10 @@ async function fsAddPoster(payload: Record<string, unknown>): Promise<void> {
       ],
     }),
   });
-  if (!res.ok) throw new Error(`fs-poster-${res.status}`);
+  if (!res.ok) {
+    const body = await res.text().catch(() => '');
+    throw new Error(`fs-poster-${res.status}: ${body.slice(0, 400)}`);
+  }
 }
 
 function boot(): Promise<void> {
@@ -276,9 +302,11 @@ async function migrateLocal(newUid: string): Promise<void> {
   try {
     const local = readLocal();
     if (!local) return;
-    const cloud = await fsGet(`users/${newUid}/boards/default`);
+    const u = await cloudUser();
+    if (u.uid !== newUid) return;
+    const cloud = await fsGet(u, `users/${u.uid}/boards/default`);
     if (!cloud || ((cloud.savedAt as number) ?? 0) < (local.savedAt ?? 0)) {
-      await fsSet(`users/${newUid}/boards/default`, local as unknown as Record<string, unknown>);
+      await fsSet(u, `users/${u.uid}/boards/default`, local as unknown as Record<string, unknown>);
     }
   } catch {
     /* keep local; the next save writes through */
@@ -287,10 +315,6 @@ async function migrateLocal(newUid: string): Promise<void> {
 
 function localKey(id: string): string {
   return id === 'default' ? LS_KEY : `ink-studio-board-${id}`;
-}
-
-function boardPath(id: string): string {
-  return `users/${uid as string}/boards/${id}`;
 }
 
 function readLocal(id: string = 'default'): BoardSnapshot | null {
@@ -318,14 +342,14 @@ export async function load(id: string = 'default'): Promise<BoardSnapshot | null
   const local = readLocal(id);
   try {
     await boot();
-    if (auth && uid) {
-      const cloud = (await fsGet(boardPath(id))) as BoardSnapshot | null;
-      if (cloud && ((cloud.savedAt as number) ?? 0) > (local?.savedAt ?? 0)) {
-        writeLocal(cloud, id);
-        return cloud;
-      }
+    const u = await cloudUser();
+    const cloud = (await fsGet(u, `users/${u.uid}/boards/${id}`)) as BoardSnapshot | null;
+    if (cloud && ((cloud.savedAt as number) ?? 0) > (local?.savedAt ?? 0)) {
+      writeLocal(cloud, id);
+      return cloud;
     }
-  } catch {
+  } catch (e) {
+    console.warn('[ink-studio] cloud load failed:', (e as Error)?.message || String(e));
     /* offline: fall back to local */
   }
   return local;
@@ -348,10 +372,9 @@ async function flush(): Promise<void> {
   if (!job) return;
   try {
     await boot();
-    if (auth && uid) {
-      await fsSet(boardPath(job.id), job.payload as unknown as Record<string, unknown>);
-      if (pending === job) pending = null;
-    }
+    const u = await cloudUser();
+    await fsSet(u, `users/${u.uid}/boards/${job.id}`, job.payload as unknown as Record<string, unknown>);
+    if (pending === job) pending = null;
   } catch (e) {
     console.warn('[ink-studio] cloud save failed:', (e as Error)?.message || String(e));
     /* keep pending; the next save retries */
@@ -439,7 +462,8 @@ export async function deleteBoard(id: string): Promise<void> {
   writeIndex(readIndex().filter((b) => b.id !== id));
   try {
     await boot();
-    if (auth && uid) await fsDelete(boardPath(id));
+    const u = await cloudUser();
+    await fsDelete(u, `users/${u.uid}/boards/${id}`);
   } catch {
     /* best effort; the doc may not exist */
   }
@@ -498,8 +522,8 @@ export async function uploadPoster(
 ): Promise<boolean> {
   try {
     await boot();
-    if (!auth || !uid) return false;
-    await fsAddPoster({
+    const u = await cloudUser();
+    await fsAddPoster(u, {
       owner: uid,
       board: boardName || 'Poster',
       data: dataUrl,
