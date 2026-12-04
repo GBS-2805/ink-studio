@@ -63,7 +63,7 @@ import { BENCHO_BLOCKS, BENCHO_CATS } from '../services/benchoKit';
 import { CATALOGUE, CATALOGUE_TABS, CATALOGUE_ACCENT, type CatalogueKitId, type CatalogueItem } from '../services/kitsCatalogue';
 import { KitPreview, KitDots } from './KitPreview';
 import type { BenchoCat } from '../services/benchoKit';
-import { BenchoPreview } from './BenchoPreview';
+import { BenchoLivePreview } from './BenchoLivePreview';
 import {
   applyKineticPreset,
   applySpringBreathingPreset,
@@ -2223,9 +2223,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                       className="rounded-xl border border-slate-200 dark:border-white/10 bg-white/60 dark:bg-[#111214] hover:border-[#EB631B] overflow-hidden text-left transition-colors focus-ring"
                     >
                       <div className="m-1.5 mb-0 h-[86px] rounded-lg bg-[#CBCBCB] border border-black/5 overflow-hidden">
-                        <svg viewBox="0 0 160 90" className="h-full w-full" role="img" aria-label={`${b.name} preview`}>
-                          <BenchoPreview kind={b.kind} accent={b.accent} />
-                        </svg>
+                        <BenchoLivePreview id={b.id} name={b.name} />
                       </div>
                       <div className="px-2 pt-1.5 pb-2">
                         <div className="flex items-baseline justify-between gap-1">

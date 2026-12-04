@@ -49,8 +49,8 @@ function hsl(h: number, s: number, l: number): string {
    same files public/crowd serves there); you join as a peach orb
    (2026-11-21) */
 const ROOM = [
-  { name: "Ines", face: "/crowd/four.jpg" },
-  { name: "Tom", face: "/crowd/one.jpg" },
+  { name: "Ines", face: `${import.meta.env.BASE_URL}crowd/four.jpg` },
+  { name: "Tom", face: `${import.meta.env.BASE_URL}crowd/one.jpg` },
 ];
 const YOU = { name: "You", face: "" };
 const ME = ROOM.length;   // your index in the row once you are in
