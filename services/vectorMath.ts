@@ -98,12 +98,26 @@ export function anchorsToPathD(anchors: PathAnchor[], closed: boolean, cornerRad
 
   const first = anchors[0];
   let d = `M ${first.x.toFixed(2)} ${first.y.toFixed(2)}`;
+  let subStart = 0;
+  // Close the subpath ending at lastIdx with its REAL curve: the last anchor's
+  // out handle runs into the subpath start's in handle, so circles and arcs
+  // stay round instead of snapping shut with a straight Z chord. A straight
+  // closure (explicit z, polygon corners) still gets a plain Z.
+  const closeSubpath = (lastIdx: number) => {
+    const last = anchors[lastIdx];
+    const startA = anchors[subStart];
+    if (!isStraightSegment(last, startA)) {
+      d += ` C ${last.outX.toFixed(2)} ${last.outY.toFixed(2)}, ${startA.inX.toFixed(2)} ${startA.inY.toFixed(2)}, ${startA.x.toFixed(2)} ${startA.y.toFixed(2)}`;
+    }
+    d += ' Z';
+  };
   for (let i = 1; i < n; i++) {
     const prev = anchors[i - 1];
     const curr = anchors[i];
     if (curr.gap) {
-      if (prev.close) d += ' Z';
+      if (prev.close) closeSubpath(i - 1);
       d += ` M ${curr.x.toFixed(2)} ${curr.y.toFixed(2)}`;
+      subStart = i;
       continue;
     }
     if (!isStraightSegment(prev, curr)) {
@@ -112,13 +126,8 @@ export function anchorsToPathD(anchors: PathAnchor[], closed: boolean, cornerRad
       d += ` L ${curr.x.toFixed(2)} ${curr.y.toFixed(2)}`;
     }
   }
-  if (anchors[n - 1].close) d += ' Z';
-  if (closed && !hasGaps && n > 1) {
-    const last = anchors[n - 1];
-    if (!isStraightSegment(last, first)) {
-      d += ` C ${last.outX.toFixed(2)} ${last.outY.toFixed(2)}, ${first.inX.toFixed(2)} ${first.inY.toFixed(2)}, ${first.x.toFixed(2)} ${first.y.toFixed(2)}`;
-    }
-    d += ' Z';
+  if (anchors[n - 1].close || (closed && !hasGaps && n > 1)) {
+    closeSubpath(n - 1);
   }
   return d;
 }
