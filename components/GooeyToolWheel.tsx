@@ -132,17 +132,11 @@ void main() {
     vec3 hgrey = vec3(0.588, 0.588, 0.604);
     vec2 dhb = px - u_hot.xy;
     float rBloom = max(40.0, u_hot.z * 1.5);
-    // v6 pocket-editor ramp: one radial band across the bloom disc. The NEON
-    // LUT rises from the pale core at the dock through pink-red, amber and
-    // gold into the cyan-blue outer ring, and the body stays frost gray
-    // beyond the disc. The pink-red ring is the ramp's inner band, keyed to
-    // distance from the dock — never the blob outline.
-    float bandT = clamp(length(dhb) / rBloom, 0.0, 1.0);
-    float u = clamp(0.04 + bandT * 0.92, 0.0, 1.0);
-    vec3 heatCol = neonLut(u) * (0.82 + 0.18 * u_heatOn);
-    vec3 frostCol = hgrey * (0.88 + 0.28 * bodyDepth);
-    float fm = (1.0 - smoothstep(0.80, 1.0, bandT)) * u_heatOn;
-    colOut = mix(frostCol, heatCol, fm);
+    float qb = dot(dhb, dhb) / (rBloom * rBloom);
+    float tb = clamp(1.0 - qb, 0.0, 1.0);
+    float bloom = tb * tb * (3.0 - 2.0 * tb) * u_heatOn;
+    float u = clamp(bodyDepth - 0.78 * bloom, 0.0, 1.0);
+    colOut = mix(hgrey, neonLut(u), bloom);
   } else {
     // Goo palette (photo-d41623): soft multi-stop gradient cloud under the
     // cursor and icons — pale lavender edge out to a warm pink core, feathered.
@@ -171,9 +165,7 @@ function shadeCpuPixel(
   field: number,
   edge: number,
   reveal: number,
-  band: number,
-  palette: 'goo' | 'heat',
-  heatPower: number
+  palette: 'goo' | 'heat'
 ): [number, number, number] {
   const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
   const ss = (e0: number, e1: number, x: number) => {
@@ -203,14 +195,8 @@ function shadeCpuPixel(
       const f = clamp01((u - u0) / (u1 - u0));
       return mix3(c0, c1, f);
     };
-    const bandT = clamp01(band);
-    const u = Math.max(0, Math.min(1, 0.04 + bandT * 0.92));
-    const mut = 0.82 + 0.18 * heatPower;
-    const heatCol = neonLut(u).map((c) => c * mut) as [number, number, number];
-    const sh = 0.88 + 0.28 * bodyDepth;
-    const fm = (1 - ss(0.80, 1.0, bandT)) * heatPower;
-    const col = mix3([150 * sh, 150 * sh, 154 * sh], heatCol, fm);
-    return col;
+    const u = clamp01(bodyDepth - 0.78 * reveal);
+    return mix3([150, 150, 154], neonLut(u), reveal);
   }
   const d = clamp01((field - edge) / 0.22 + reveal * 0.15);
   const cRimC: [number, number, number] = [184, 142, 224];   // #B88EE0
@@ -766,9 +752,7 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
               const disc = Math.exp(-(distH * distH) / (2 * hot.radius * hot.radius));
               const reveal = Math.max(0, Math.min(1, disc * heatOn));
               const cm = coolAt(x, y);
-              const rBloom = Math.max(40, hot.radius * 1.5);
-              const band = Math.max(0, Math.min(1, distH / rBloom));
-              const [r, g, b] = shadeCpuPixel(field, edge, reveal, band, ws.palette, heatOn);
+              const [r, g, b] = shadeCpuPixel(field, edge, reveal, ws.palette);
               data[idx] = r;
               data[idx + 1] = g;
               data[idx + 2] = b;
