@@ -56,7 +56,9 @@ import {
   ARTBOARD_PRESETS,
   COLOR_SYSTEMS,
   MOTION_ATOMS,
+  KIT_CATALOG,
 } from '../services/kitsData';
+import type { KitCategory } from '../services/kitsData';
 import { BENCHO_BLOCKS, BENCHO_CATS } from '../services/benchoKit';
 import type { BenchoCat } from '../services/benchoKit';
 import { BenchoPreview } from './BenchoPreview';
@@ -147,6 +149,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
 }) => {
   const [selectedEasing, setSelectedEasing] = useState<EasingType>('spring');
   const [kitFilter, setKitFilter] = useState<BenchoCat>('all');
+  const [industrialFilter, setIndustrialFilter] = useState<'all' | KitCategory>('all');
   const [customFontInput, setCustomFontInput] = useState('');
   const [imageUrlInput, setImageUrlInput] = useState('');
   const [polygonCreateSides, setPolygonCreateSides] = useState(6);
@@ -1904,7 +1907,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
           </div>
         )}
 
-        {/* ================= KITS TAB (BENCHO BLOCK KIT) ================= */}
+        {/* ================= KITS TAB (BENCHO + LANDINGKIT INDUSTRIAL) ================= */}
         {activeTab === 'kits' && (
           <div className="space-y-4">
             <section className="space-y-2.5">
@@ -2030,6 +2033,185 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                   onChange={(e) => onApplyTokens({ ...tokens, radius: parseInt(e.target.value, 10) })}
                   className="w-full accent-[#F59E0B]"
                 />
+              </div>
+            </section>
+
+            {/* Industrial Color & Token Systems */}
+            <section className="space-y-2">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-semibold font-mono-tabular uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                  Industrial Tokens
+                </h3>
+                <span className="text-[10px] font-mono-tabular px-2 py-0.5 rounded bg-amber-500/15 text-amber-500">
+                  RADIUS {tokens.radius}PX
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {COLOR_SYSTEMS.map((sys) => (
+                  <button
+                    key={sys.name}
+                    type="button"
+                    onClick={() => onApplyTokens(sys)}
+                    className={`min-h-[52px] p-2.5 rounded border text-left flex items-center gap-2.5 focus-ring ${
+                      tokens.name === sys.name
+                        ? 'border-[#F59E0B] bg-amber-500/10'
+                        : 'border-slate-200 dark:border-white/10'
+                    }`}
+                  >
+                    <div className="flex -space-x-1 shrink-0">
+                      <span
+                        className="w-4 h-4 rounded-sm border border-white/30"
+                        style={{ backgroundColor: sys.surface }}
+                      />
+                      <span
+                        className="w-4 h-4 rounded-sm border border-white/30"
+                        style={{ backgroundColor: sys.primary }}
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-[#13151A] dark:text-[#F4EFE6] truncate">
+                        {sys.name}
+                      </div>
+                      <div className="text-[10px] font-mono-tabular text-slate-500 dark:text-zinc-400">
+                        {sys.radius}px corner
+                      </div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+
+              {/* Live Radius Token Slider */}
+              <div className="pt-2 space-y-1">
+                <div className="flex justify-between text-xs">
+                  <span className="font-medium text-slate-600 dark:text-zinc-400">Global Corner Radius</span>
+                  <span className="font-mono-tabular text-slate-500 dark:text-zinc-400">{tokens.radius}px</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={24}
+                  step={2}
+                  value={tokens.radius}
+                  onChange={(e) => onApplyTokens({ ...tokens, radius: parseInt(e.target.value, 10) })}
+                  className="w-full accent-[#F59E0B]"
+                />
+              </div>
+            </section>
+
+            {/* Category Tabs + Industrial Catalogue */}
+            <section className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-semibold font-mono-tabular uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                  LandingKit // Industrial
+                </h3>
+                <span className="text-[10px] font-mono-tabular text-slate-500 dark:text-zinc-500">
+                  ACME PLATFORM SPEC
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+                {(
+                  [
+                    ['all', 'All'],
+                    ['hero', 'Hero & Split'],
+                    ['metrics', 'Metrics'],
+                    ['pricing', 'Pricing'],
+                    ['controls', 'Controls'],
+                    ['shapes', 'Marks'],
+                  ] as ['all' | KitCategory, string][]
+                ).map(([catId, label]) => (
+                  <button
+                    key={catId}
+                    type="button"
+                    onClick={() => setIndustrialFilter(catId)}
+                    className={`min-h-[36px] px-2.5 rounded text-[11px] font-mono-tabular font-semibold whitespace-nowrap border transition-colors focus-ring ${
+                      industrialFilter === catId
+                        ? 'bg-[#F59E0B] text-[#111214] border-[#F59E0B]'
+                        : 'border-slate-200 dark:border-white/10 text-slate-600 dark:text-zinc-300'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="space-y-2">
+                {KIT_CATALOG.filter((k) => industrialFilter === 'all' || k.category === industrialFilter).map((kit) => (
+                  <button
+                    key={kit.id}
+                    type="button"
+                    onClick={() => onDropKit(kit.id)}
+                    className="w-full min-h-[72px] p-3 rounded border border-slate-200 dark:border-white/10 bg-white/60 dark:bg-[#111214] hover:border-[#F59E0B] flex items-center justify-between gap-3 text-left transition-colors focus-ring"
+                  >
+                    {/* Crisp Structural Mini-Schematic Preview */}
+                    <div className="w-16 h-12 rounded-sm border border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-[#18181B] p-1.5 shrink-0 flex flex-col justify-between">
+                      {kit.id === 'ind-hero' && (
+                        <>
+                          <div className="w-6 h-1 rounded-sm bg-[#F59E0B]" />
+                          <div className="w-11 h-1.5 rounded-sm bg-zinc-400 dark:bg-zinc-200" />
+                          <div className="flex gap-1">
+                            <div className="w-5 h-2 rounded-sm bg-[#F59E0B]" />
+                            <div className="w-5 h-2 rounded-sm border border-zinc-500" />
+                          </div>
+                        </>
+                      )}
+                      {kit.id === 'ind-split' && (
+                        <div className="grid grid-cols-2 gap-1 h-full">
+                          <div className="flex flex-col justify-center gap-1">
+                            <div className="w-full h-1 bg-zinc-400 dark:bg-zinc-300" />
+                            <div className="w-4/5 h-1 bg-zinc-500" />
+                          </div>
+                          <div className="border border-zinc-600 bg-amber-500/25 rounded-sm" />
+                        </div>
+                      )}
+                      {kit.id === 'ind-metrics' && (
+                        <div className="grid grid-cols-3 gap-1 h-full">
+                          <div className="border border-zinc-600 rounded-sm bg-zinc-800/40" />
+                          <div className="border border-[#F59E0B] rounded-sm bg-amber-500/20" />
+                          <div className="border border-zinc-600 rounded-sm bg-zinc-800/40" />
+                        </div>
+                      )}
+                      {kit.id === 'ind-pricing' && (
+                        <div className="grid grid-cols-2 gap-1 h-full">
+                          <div className="border border-zinc-600 rounded-sm" />
+                          <div className="border border-[#F59E0B] rounded-sm bg-amber-500/15" />
+                        </div>
+                      )}
+                      {kit.id === 'ind-command' && (
+                        <div className="flex items-center gap-1 my-auto">
+                          <div className="flex-1 h-3 border border-zinc-500 rounded-sm" />
+                          <div className="w-4 h-3 bg-[#F59E0B] rounded-sm" />
+                        </div>
+                      )}
+                      {kit.id === 'ind-tabs' && (
+                        <div className="flex items-center gap-0.5 border border-zinc-600 p-0.5 my-auto rounded-sm">
+                          <div className="w-4 h-2 bg-[#F59E0B] rounded-sm" />
+                          <div className="w-4 h-2 bg-zinc-700 rounded-sm" />
+                          <div className="w-4 h-2 bg-zinc-700 rounded-sm" />
+                        </div>
+                      )}
+                      {(kit.id === 'shape-starburst' || kit.id === 'shape-blob') && (
+                        <div className="w-6 h-6 m-auto rounded-full bg-amber-500/30 border border-[#F59E0B]" />
+                      )}
+                    </div>
+
+                    <div className="flex-1 min-w-0">
+                      <div className="text-[10px] font-mono-tabular font-semibold text-[#F59E0B] tracking-wider">
+                        {kit.tag}
+                      </div>
+                      <div className="text-xs font-bold text-[#13151A] dark:text-[#F4EFE6] truncate">
+                        {kit.name}
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-zinc-400 truncate">
+                        {kit.subtitle}
+                      </div>
+                    </div>
+
+                    <span className="min-w-[36px] min-h-[36px] rounded bg-slate-200/80 dark:bg-white/10 flex items-center justify-center text-[#13151A] dark:text-[#F4EFE6] shrink-0">
+                      <Plus size={16} />
+                    </span>
+                  </button>
+                ))}
               </div>
             </section>
           </div>
