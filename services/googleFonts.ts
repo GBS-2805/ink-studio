@@ -19,6 +19,26 @@ export const CURATED_GOOGLE_FONTS: GoogleFontOption[] = [
   { family: 'Bricolage Grotesque', category: 'sans-serif' },
   { family: 'Space Mono', category: 'monospace' },
   { family: 'Instrument Serif', category: 'serif' },
+  // Curated Free Fonts additions (are.na channel, Dec 4, 2026)
+  { family: 'Onest', category: 'sans-serif' },
+  { family: 'Montserrat', category: 'sans-serif' },
+  { family: 'Work Sans', category: 'sans-serif' },
+  { family: 'Cabin', category: 'sans-serif' },
+  { family: 'Questrial', category: 'sans-serif' },
+  { family: 'Athiti', category: 'sans-serif' },
+  { family: 'Sora', category: 'sans-serif' },
+  { family: 'Rethink Sans', category: 'sans-serif' },
+  { family: 'Young Serif', category: 'serif' },
+  { family: 'Courier Prime', category: 'monospace' },
+  { family: 'Xanh Mono', category: 'monospace' },
+  { family: 'Sometype Mono', category: 'monospace' },
+  { family: 'Kode Mono', category: 'monospace' },
+  { family: 'Pixelify Sans', category: 'display' },
+  { family: 'Caprasimo', category: 'display' },
+  { family: 'Jacquarda Bastarda 9', category: 'display' },
+  { family: 'Ojuju', category: 'display' },
+  { family: 'Madimi One', category: 'display' },
+  { family: 'UnifrakturMaguntia', category: 'display' },
 ];
 
 const loadedFamilies = new Set<string>([
