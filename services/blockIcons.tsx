@@ -71,6 +71,20 @@ export interface BlockIconCtxValue {
   selected: boolean;
   overrides: Record<string, string> | undefined;
   onSwap?: (iconName: string) => void;
+  /** The bencho dir of the block currently rendering, for icon registration. */
+  dir?: string;
+}
+
+/** dir -> lucide icon names that block rendered (drives the inspector's Icons list). */
+const blockIconRegistry = new Map<string, Set<string>>();
+export function registerBlockIcon(dir: string, name: string) {
+  let s = blockIconRegistry.get(dir);
+  if (!s) { s = new Set(); blockIconRegistry.set(dir, s); }
+  s.add(name);
+}
+export function getBlockIcons(dir: string | undefined): string[] {
+  if (!dir) return [];
+  return Array.from(blockIconRegistry.get(dir) ?? []);
 }
 
 export const BlockIconCtx = createContext<BlockIconCtxValue>({ selected: false, overrides: undefined });
@@ -107,6 +121,9 @@ export function wrapLucide(name: string, C: React.ComponentType<any>): React.Com
       ensureCatalog();
       return () => { on = false; listeners.delete(bump); };
     }, [overrideId]);
+    useEffect(() => {
+      if (ctx.dir) registerBlockIcon(ctx.dir, name);
+    }, [ctx.dir]);
     const onInt = intercept(ctx);
     if (geom) {
       const { size, width, height, strokeWidth = 2, color, fill, className, style, ...rest } = props;

@@ -62,6 +62,7 @@ import type { KitCategory } from '../services/kitsData';
 import { BENCHO_BLOCKS, BENCHO_CATS } from '../services/benchoKit';
 import { CATALOGUE, CATALOGUE_TABS, CATALOGUE_ACCENT, type CatalogueKitId, type CatalogueItem } from '../services/kitsCatalogue';
 import { KitPreview, KitDots } from './KitPreview';
+import { LK_PREVIEWS } from '../services/lkPreviews';
 import type { BenchoCat } from '../services/benchoKit';
 import { BenchoLivePreview } from './BenchoLivePreview';
 import {
@@ -207,7 +208,11 @@ interface StudioSheetProps {
   onDuplicate?: () => void;
   onDelete?: () => void;
   onAnnounce: (msg: string) => void;
+  onSwapBlockIcon?: (nodeId: string, iconName: string) => void;
 }
+
+import { getBlockIcons } from '../services/blockIcons';
+import { BENCHO_TEXT } from '../services/benchoRegistry';
 
 const SWATCHES = ['#000000', '#18181B', '#F4EFE6', '#EB631B', '#F59E0B', '#2563EB', '#059669', '#FFFFFF'];
 
@@ -239,6 +244,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
   onDropBencho,
   onDropKit,
   onDropCatalogue,
+  onSwapBlockIcon,
   onMotionChange,
   onDuplicate,
   onDelete,
@@ -339,6 +345,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
   if (!activeTab) return null;
 
   const selectedNode = nodes.find((n) => n.id === selectedIds[0]) || null;
+  const isBencho = !!selectedNode && selectedNode.type === 'card' && (selectedNode as { kitId?: string }).kitId === 'bencho-block';
 
   const copyText = (text: string, label: string) => {
     navigator.clipboard.writeText(text).then(() => {
@@ -704,7 +711,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                 {/* CARD-ONLY COPY */}
                 {selectedNode.type === 'card' && (
                   <section className="space-y-2.5">
-                    {selectedNode.cardEyebrow !== undefined && (
+                    {selectedNode.cardEyebrow !== undefined && !isBencho && (
                       <div className="space-y-1">
                         <label className="text-[11px] font-mono-tabular uppercase text-slate-500 dark:text-zinc-400">
                           Eyebrow Tag
@@ -717,16 +724,16 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                         />
                       </div>
                     )}
-                    <div className="space-y-1">
-                      <label className="text-[11px] font-semibold text-slate-500 dark:text-zinc-400">Title</label>
+                    {(!isBencho || selectedNode.cardTitle !== undefined || BENCHO_TEXT[(selectedNode as { benchoBlock?: string }).benchoBlock || ''] !== undefined) && (<div className="space-y-1">
+                      <label className="text-[11px] font-semibold text-slate-500 dark:text-zinc-400">{isBencho ? 'Block text' : 'Title'}</label>
                       <input
                         type="text"
                         value={selectedNode.cardTitle || ''}
                         onChange={(e) => onUpdateNode(selectedNode.id, { cardTitle: e.target.value }, true)}
                         className="w-full min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] px-3 text-sm text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
                       />
-                    </div>
-                    {selectedNode.cardSubtitle !== undefined && (
+                    </div>)}
+                    {selectedNode.cardSubtitle !== undefined && !isBencho && (
                       <div className="space-y-1">
                         <label className="text-[11px] font-semibold text-slate-500 dark:text-zinc-400">Subtitle</label>
                         <textarea
@@ -737,7 +744,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                         />
                       </div>
                     )}
-                    {selectedNode.cardAction !== undefined && (
+                    {selectedNode.cardAction !== undefined && !isBencho && (
                       <div className="space-y-1">
                         <label className="text-[11px] font-semibold text-slate-500 dark:text-zinc-400">Action Link</label>
                         <input
@@ -752,7 +759,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                 )}
 
                 {/* GOOGLE FONTS, SIZE & WEIGHT (for both Text & Card items) */}
-                {(selectedNode.type === 'text' || selectedNode.type === 'card') && (
+                {(selectedNode.type === 'text' || selectedNode.type === 'card') && !isBencho && (
                   <section className="space-y-3 pt-1 border-t border-slate-200 dark:border-white/10">
                     {/* DS-ASSETS TYPEFACES */}
                     <div className="space-y-2">
@@ -1032,6 +1039,43 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                   </section>
                 )}
 
+                {/* BLOCK ICONS (bencho blocks: every icon is a swappable atom) */}
+                {isBencho && (
+                  <section className="space-y-2 pt-1 border-t border-slate-200 dark:border-white/10">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-xs font-semibold text-slate-500 dark:text-zinc-400">Block Icons</h3>
+                      <span className="text-[10px] font-mono-tabular uppercase tracking-wider text-slate-400 dark:text-zinc-500">or tap an icon on the block</span>
+                    </div>
+                    {(() => {
+                      const dir = (selectedNode as { benchoBlock?: string }).benchoBlock || '';
+                      const names = getBlockIcons(dir);
+                      const ov = (selectedNode as { iconOverrides?: Record<string, string> }).iconOverrides;
+                      if (names.length === 0) return (
+                        <p className="text-xs text-slate-400 dark:text-zinc-500">
+                          Tap any icon inside the block on the board to swap it.
+                        </p>
+                      );
+                      return (
+                        <div className="grid grid-cols-2 gap-1.5">
+                          {names.map((nm) => (
+                            <button
+                              key={nm}
+                              type="button"
+                              onClick={() => onSwapBlockIcon?.(selectedNode.id, nm)}
+                              className="flex items-center justify-between gap-2 min-h-[38px] px-2.5 rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] text-xs focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
+                            >
+                              <span className="font-mono-tabular text-[#13151A] dark:text-[#F4EFE6] truncate">
+                                {(ov && ov[nm]) || nm}
+                              </span>
+                              <span className="text-[10px] font-semibold text-[#EB631B] shrink-0">Swap</span>
+                            </button>
+                          ))}
+                        </div>
+                      );
+                    })()}
+                  </section>
+                )}
+
                 {/* RECT / CARD / IMAGE CORNER RADIUS */}
                 {(selectedNode.type === 'rect' || selectedNode.type === 'card' || selectedNode.type === 'image') && (
                   <section className="space-y-1">
@@ -1056,7 +1100,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                 )}
 
                 {/* COLOR PICKER + SWATCHES (Fill/Surface for shapes & cards, Ink for text, Stroke for lines) */}
-                {selectedNode.type !== 'image' && (
+                {selectedNode.type !== 'image' && !isBencho && (
                 <section className="space-y-2.5 pt-1 border-t border-slate-200 dark:border-white/10">
                   <div className="flex items-center justify-between">
                     <h3 className="text-xs font-semibold text-slate-500 dark:text-zinc-400">
@@ -2277,9 +2321,18 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                       className="rounded-xl border border-slate-200 dark:border-white/10 bg-white/60 dark:bg-[#111214] hover:border-[#EB631B] overflow-hidden text-left transition-colors focus-ring"
                     >
                       <div className="m-1.5 mb-0 h-[86px] rounded-lg bg-[#F4EFE6] border border-black/5 overflow-hidden">
-                        <svg viewBox="0 0 160 90" className="h-full w-full" role="img" aria-label={`${item.name} preview`}>
-                          <KitPreview slug={item.slug} accent={CATALOGUE_ACCENT[catKit]} />
-                        </svg>
+                        {(LK_PREVIEWS[catKit] || []).includes(item.slug) ? (
+                          <img
+                            src={`${import.meta.env.BASE_URL}lk/${catKit}/${item.slug}.jpg`}
+                            alt={`${item.name} preview`}
+                            loading="lazy"
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <svg viewBox="0 0 160 90" className="h-full w-full" role="img" aria-label={`${item.name} preview`}>
+                            <KitPreview slug={item.slug} accent={CATALOGUE_ACCENT[catKit]} />
+                          </svg>
+                        )}
                       </div>
                       <div className="px-2 pt-1.5 pb-2">
                         <div className="text-xs font-bold text-[#13151A] dark:text-[#F4EFE6] truncate">{item.name}</div>

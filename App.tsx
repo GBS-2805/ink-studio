@@ -1296,6 +1296,7 @@ export const App: React.FC = () => {
         onApplyTokens={handleApplyTokens}
         onDropBencho={handleDropBencho}
         onDropCatalogue={handleDropCatalogue}
+          onSwapBlockIcon={(nodeId, iconName) => setSwapTarget({ kind: 'block', nodeId, iconName })}
         onDropKit={handleDropKit}
         onMotionChange={(patch) => setMotion((prev) => ({ ...prev, ...patch }))}
         onDuplicate={handleDuplicate}

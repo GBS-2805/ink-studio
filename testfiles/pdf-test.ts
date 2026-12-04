@@ -1,0 +1,13 @@
+import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
+import fs from 'fs';
+import { pdfOpsToSvg } from '../services/vectorExtract';
+const { OPS } = pdfjs;
+const named: Record<string, number> = {};
+for (const k of Object.keys(OPS)) named[k] = (OPS as Record<string, number>)[k];
+const data = new Uint8Array(fs.readFileSync('testfiles/make-pdf.pdf'));
+const doc = await pdfjs.getDocument({ data, isEvalSupported: false }).promise;
+const page = await doc.getPage(1);
+const ops = await page.getOperatorList();
+const pv = pdfOpsToSvg(ops.fnArray, ops.argsArray, named);
+console.log('PDF shapes:', pv.shapeCount, 'skipped:', pv.skipped);
+if (pv.svg) fs.writeFileSync('testfiles/pdf-extracted.svg', pv.svg);
