@@ -1974,67 +1974,6 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
               )}
             </section>
 
-            {/* Industrial Color & Token Systems */}
-            <section className="space-y-2">
-              <div className="flex items-center justify-between">
-                <h3 className="text-xs font-semibold font-mono-tabular uppercase tracking-wider text-slate-500 dark:text-zinc-400">
-                  Board Tokens
-                </h3>
-                <span className="text-[10px] font-mono-tabular px-2 py-0.5 rounded bg-amber-500/15 text-amber-500">
-                  RADIUS {tokens.radius}PX
-                </span>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                {COLOR_SYSTEMS.map((sys) => (
-                  <button
-                    key={sys.name}
-                    type="button"
-                    onClick={() => onApplyTokens(sys)}
-                    className={`min-h-[52px] p-2.5 rounded border text-left flex items-center gap-2.5 focus-ring ${
-                      tokens.name === sys.name
-                        ? 'border-[#F59E0B] bg-amber-500/10'
-                        : 'border-slate-200 dark:border-white/10'
-                    }`}
-                  >
-                    <div className="flex -space-x-1 shrink-0">
-                      <span
-                        className="w-4 h-4 rounded-sm border border-white/30"
-                        style={{ backgroundColor: sys.surface }}
-                      />
-                      <span
-                        className="w-4 h-4 rounded-sm border border-white/30"
-                        style={{ backgroundColor: sys.primary }}
-                      />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-xs font-semibold text-[#13151A] dark:text-[#F4EFE6] truncate">
-                        {sys.name}
-                      </div>
-                      <div className="text-[10px] font-mono-tabular text-slate-500 dark:text-zinc-400">
-                        {sys.radius}px corner
-                      </div>
-                    </div>
-                  </button>
-                ))}
-              </div>
-
-              {/* Live Radius Token Slider */}
-              <div className="pt-2 space-y-1">
-                <div className="flex justify-between text-xs">
-                  <span className="font-medium text-slate-600 dark:text-zinc-400">Global Corner Radius</span>
-                  <span className="font-mono-tabular text-slate-500 dark:text-zinc-400">{tokens.radius}px</span>
-                </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={24}
-                  step={2}
-                  value={tokens.radius}
-                  onChange={(e) => onApplyTokens({ ...tokens, radius: parseInt(e.target.value, 10) })}
-                  className="w-full accent-[#F59E0B]"
-                />
-              </div>
-            </section>
 
             {/* Industrial Color & Token Systems */}
             <section className="space-y-2">
