@@ -48,7 +48,6 @@ import { TopBar } from './components/TopBar';
 import { StudioSheet } from './components/StudioSheet';
 import { TimelinePocket } from './components/TimelinePocket';
 import { BoardsScreen } from './components/BoardsScreen';
-import { BoardDetailScreen } from './components/BoardDetailScreen';
 import { renderBoardThumb } from './services/boardThumb';
 import { boardCloud, type BoardMeta } from './services/boardCloud';
 
@@ -149,14 +148,13 @@ export const App: React.FC = () => {
   const [announcement, setAnnouncement] = useState<string>('');
   const announceTimerRef = useRef<number | null>(null);
 
-  // ---- Phone (mobile-first) shell: boards list / board detail / canvas.
+  // ---- Phone (mobile-first) shell: boards list / canvas.
   // Desktop keeps the existing single-tree layout untouched.
   const [isPhone, setIsPhone] = useState<boolean>(() => window.matchMedia('(max-width: 699px)').matches);
-  const [phoneNav, setPhoneNav] = useState<'boards' | 'detail' | 'canvas'>('boards');
+  const [phoneNav, setPhoneNav] = useState<'boards' | 'canvas'>('boards');
   const [boards, setBoards] = useState<BoardMeta[]>(() => boardCloud.ensureIndex());
   const [activeBoardId, setActiveBoardId] = useState<string>(INITIAL_BOARD_ID);
   const activeBoardIdRef = useRef(INITIAL_BOARD_ID);
-  const [detailBoardId, setDetailBoardId] = useState<string | null>(INITIAL_BOARD_ID);
   const latestRef = useRef({ nodes, artboard, tokens, motion });
   latestRef.current = { nodes, artboard, tokens, motion };
   useEffect(() => {
@@ -363,7 +361,7 @@ export const App: React.FC = () => {
 
   // ---- Multi-board handlers (phone mobile-first shell) ---------------------
 
-  const switchBoard = useCallback((id: string, nav: 'boards' | 'detail' | 'canvas') => {
+  const switchBoard = useCallback((id: string, nav: 'boards' | 'canvas') => {
     const from = activeBoardIdRef.current;
     if (id !== from) {
       const cur = latestRef.current;
@@ -401,7 +399,6 @@ export const App: React.FC = () => {
         if (cloud.motion) setMotion((prev) => ({ ...prev, ...(cloud.motion as object), isPlaying: false }));
       }).catch(() => {});
     }
-    setDetailBoardId(id);
     setPhoneNav(nav);
   }, []);
 
@@ -429,50 +426,8 @@ export const App: React.FC = () => {
     activeBoardIdRef.current = id;
     setActiveBoardId(id);
     boardCloud.setLastOpenId(id);
-    setDetailBoardId(id);
     setPhoneNav('canvas');
     announce('New board started');
-  }, [announce]);
-
-  const handleDeleteBoard = useCallback(async (id: string) => {
-    const all = boardCloud.listBoards();
-    if (all.length <= 1) {
-      announce('Keep at least one board');
-      return;
-    }
-    const remaining = all.filter((b) => b.id !== id);
-    await boardCloud.deleteBoard(id);
-    setBoards(boardCloud.listBoards());
-    if (activeBoardIdRef.current === id) {
-      switchBoard(remaining[0]?.id ?? 'default', 'boards');
-    } else {
-      setDetailBoardId(activeBoardIdRef.current);
-      setPhoneNav('boards');
-    }
-    announce('Board deleted');
-  }, [announce, switchBoard]);
-
-  const handleDuplicateBoard = useCallback((id: string) => {
-    const src = boardCloud.localSnapshot(id);
-    const meta = boardCloud.listBoards().find((b) => b.id === id);
-    if (!src || !meta) {
-      announce('Board not found');
-      return;
-    }
-    const newId = `b${Date.now().toString(36)}${Math.floor(Math.random() * 46656).toString(36)}`;
-    const name = `${meta.name} copy`;
-    const ab = { ...(src.artboard as object), name } as Artboard;
-    boardCloud.save(newId, { ...src, artboard: ab });
-    boardCloud.upsertBoard({ id: newId, name, createdAt: Date.now(), savedAt: Date.now(), w: meta.w, h: meta.h, thumb: meta.thumb });
-    setBoards(boardCloud.listBoards());
-    announce('Board duplicated');
-  }, [announce]);
-
-  const handleRenameBoard = useCallback((name: string) => {
-    setArtboard((prev) => ({ ...prev, name }));
-    boardCloud.upsertBoard({ id: activeBoardIdRef.current, name });
-    setBoards(boardCloud.listBoards());
-    announce('Board renamed');
   }, [announce]);
 
   const handleSharePoster = useCallback(async () => {
@@ -686,27 +641,7 @@ export const App: React.FC = () => {
     [activeTool, isSelectOrDirect]
   );
 
-  const detailId = detailBoardId ?? activeBoardId;
-  const detailData = useMemo(() => {
-    const meta = boards.find((b) => b.id === detailId);
-    const isActive = detailId === activeBoardIdRef.current;
-    const snap = isActive ? null : boardCloud.localSnapshot(detailId);
-    const nodesSrc: SceneNode[] = isActive ? nodes : ((snap?.nodes as unknown as SceneNode[]) ?? []);
-    const abSrc: Artboard = isActive
-      ? artboard
-      : ({ ...ARTBOARD_PRESETS[0], ...((snap?.artboard as object) ?? {}) } as Artboard);
-    return {
-      name: abSrc.name || meta?.name || 'Untitled board',
-      createdAt: meta?.createdAt ?? Date.now(),
-      savedAt: meta?.savedAt ?? Date.now(),
-      w: abSrc.width,
-      h: abSrc.height,
-      thumbLarge: renderBoardThumb(nodesSrc, abSrc, { size: 500, bg: '#EFEFF1', dots: '#DEDEE3', dotPitch: 20, padding: 28 }),
-      elements: nodesSrc.map((n) => ({ id: n.id, name: n.name, type: n.type })),
-      userName: authUser?.name ?? 'you',
-      canDelete: boards.length > 1,
-    };
-  }, [detailId, boards, nodes, artboard, authUser]);
+
 
   const canUndo = undoStackRef.current.length > 0 || historyTick < 0;
   const canRedo = redoStackRef.current.length > 0;
@@ -717,41 +652,13 @@ export const App: React.FC = () => {
         <BoardsScreen
           boards={boards}
           activeId={activeBoardId}
-          onOpenBoard={(id) => switchBoard(id, 'detail')}
+          onOpenBoard={(id) => switchBoard(id, 'canvas')}
           onNewBoard={handleCreateBoard}
         />
       </div>
     );
   }
 
-  if (isPhone && phoneNav === 'detail') {
-    return (
-      <div className="relative w-full h-full overflow-hidden bg-[#0A0A0D]">
-        <BoardDetailScreen
-          {...detailData}
-          onBack={() => setPhoneNav('boards')}
-          onOpenCanvas={() => {
-            if (detailId !== activeBoardIdRef.current) switchBoard(detailId, 'canvas');
-            else setPhoneNav('canvas');
-          }}
-          onRename={handleRenameBoard}
-          onDuplicate={() => handleDuplicateBoard(detailId)}
-          onDelete={() => { void handleDeleteBoard(detailId); }}
-          onElementTap={(elId) => {
-            if (detailId !== activeBoardIdRef.current) switchBoard(detailId, 'canvas');
-            setSelectedIds([elId]);
-            setPhoneNav('canvas');
-          }}
-          onSelectAll={() => {
-            if (detailId !== activeBoardIdRef.current) switchBoard(detailId, 'canvas');
-            setSelectedIds(detailData.elements.map((e) => e.id));
-            setPhoneNav('canvas');
-          }}
-          onDone={() => setPhoneNav('boards')}
-        />
-      </div>
-    );
-  }
 
   return (
     <div className="relative w-full h-full overflow-hidden bg-[#ECEEF2] dark:bg-[#0D0D0F] text-[#13151A] dark:text-[#F4EFE6]">
@@ -792,7 +699,7 @@ export const App: React.FC = () => {
         onOpenWheelSettings={() => setWheelSettingsOpen(true)}
         onExportPoster={handleExportPoster}
         variant={isPhone ? 'phone' : 'desktop'}
-        onBack={() => setPhoneNav('detail')}
+        onBack={() => setPhoneNav('boards')}
         onShare={handleSharePoster}
       />
 
