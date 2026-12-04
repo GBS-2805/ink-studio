@@ -84,6 +84,8 @@ import {
 } from '../services/googleFonts';
 import { anchorsToPathD, buildRegularPolygonAnchors, nodeToAnchors, uid } from '../services/vectorMath';
 import { ICON_CATALOG, ICON_CATEGORIES, type IconEntry } from '../services/iconCatalog';
+import { importDocumentFile, tryVectorDocumentImport } from '../services/fileImport';
+import { tryPsdLayerImport } from '../services/psdImport';
 import { DS_TYPEFACES, ensureDsFontLoaded } from '../services/dsFonts';
 
 // ---- Plug-in link fetcher (client-side; GitHub Pages serves no API routes) ----
@@ -2647,16 +2649,101 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
             {/* Upload Local File (.json / .svg) or Paste JSON/SVG */}
             <section className="space-y-2 pt-2 border-t border-slate-200 dark:border-white/10">
               <div className="flex items-center justify-between">
-                <h3 className="text-xs font-semibold text-slate-500 dark:text-zinc-400">Import JSON or SVG</h3>
+                <h3 className="text-xs font-semibold text-slate-500 dark:text-zinc-400">Import JSON, SVG, PDF, AI or PSD</h3>
                 <label className="min-h-[34px] px-2.5 rounded-lg bg-slate-100 dark:bg-white/10 text-xs font-semibold text-[#13151A] dark:text-[#F4EFE6] flex items-center gap-1 cursor-pointer">
                   <Upload size={13} /> Upload File
                   <input
                     type="file"
-                    accept=".json,.svg"
+                    accept=".json,.svg,.ai,.eps,.psd,.pdf"
                     className="hidden"
                     onChange={(e) => {
                       const file = e.target.files?.[0];
                       if (!file) return;
+                      if (/\.(ai|psd|pdf)$/i.test(file.name)) {
+                        const importAsImage = (img: { dataUrl: string; name: string; width: number; height: number; source: string }) => {
+                          const ratio = img.width / Math.max(1, img.height);
+                          const w = Math.min(420, artboard.width - 48);
+                          const h = Math.max(64, Math.round(w / Math.max(0.25, ratio)));
+                          const imgNode: SceneNode = {
+                            id: uid('img'),
+                            name: img.name,
+                            type: 'image',
+                            x: Math.round(artboard.width / 2 - w / 2),
+                            y: Math.round(artboard.height / 2 - h / 2),
+                            width: w,
+                            height: h,
+                            rotation: 0,
+                            scaleX: 1,
+                            scaleY: 1,
+                            fill: '#18181B',
+                            stroke: 'transparent',
+                            strokeWidth: 0,
+                            opacity: 1,
+                            blendMode: 'normal',
+                            visible: true,
+                            locked: false,
+                            cornerRadius: 12,
+                            imageUrl: img.dataUrl,
+                            effects: [],
+                            keyframes: {},
+                            staggerMs: 0,
+                          };
+                          onCommitNodes([...nodes, imgNode], `Imported ${img.source.toUpperCase()}: ${img.name}`);
+                          onSelectIds([imgNode.id]);
+                          if (window.innerWidth < 768) onChangeTab(null);
+                        };
+                        // Try TRUE vector extraction first: real editable shapes.
+                        tryVectorDocumentImport(file).then((vec) => {
+                          if (vec) {
+                            const created = importSvgString(vec.svg);
+                            if (created.length) {
+                              const xs = created.map((n) => n.x);
+                              const ys = created.map((n) => n.y);
+                              const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+                              const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+                              const dx = Math.round(artboard.width / 2 - cx);
+                              const dy = Math.round(artboard.height / 2 - cy);
+                              const shifted = created.map((n) => ({ ...n, x: n.x + dx, y: n.y + dy }));
+                              onCommitNodes([...nodes, ...shifted], `Imported ${shifted.length} vector shapes: ${file.name}`);
+                              onSelectIds(shifted.map((n) => n.id));
+                              if (window.innerWidth < 768) onChangeTab(null);
+                              return;
+                            }
+                          }
+                          if (/\.psd$/i.test(file.name)) {
+                            // True PSD first: real layers as editable nodes.
+                            tryPsdLayerImport(file, Math.min(420, artboard.width - 48)).then((res) => {
+                              if (res && res.nodes.length) {
+                                const xs = res.nodes.map((n) => n.x);
+                                const ys = res.nodes.map((n) => n.y);
+                                const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+                                const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+                                const dx = Math.round(artboard.width / 2 - cx);
+                                const dy = Math.round(artboard.height / 2 - cy);
+                                const shifted = res.nodes.map((n) => ({ ...n, x: n.x + dx, y: n.y + dy }));
+                                onCommitNodes([...nodes, ...shifted], `Imported ${shifted.length} PSD layers: ${file.name}`);
+                                onSelectIds(shifted.map((n) => n.id));
+                                if (window.innerWidth < 768) onChangeTab(null);
+                                return;
+                              }
+                              importDocumentFile(file).then(importAsImage).catch((err) => {
+                                onAnnounce(err instanceof Error ? err.message : 'Could not read that file');
+                              });
+                            }).catch(() => {
+                              importDocumentFile(file).then(importAsImage).catch((err) => {
+                                onAnnounce(err instanceof Error ? err.message : 'Could not read that file');
+                              });
+                            });
+                            return;
+                          }
+                          importDocumentFile(file).then(importAsImage).catch((err) => {
+                            onAnnounce(err instanceof Error ? err.message : 'Could not read that file');
+                          });
+                        }).catch((err) => {
+                          onAnnounce(err instanceof Error ? err.message : 'Could not read that file');
+                        });
+                        return;
+                      }
                       const reader = new FileReader();
                       reader.onload = () => {
                         const content = String(reader.result || '');

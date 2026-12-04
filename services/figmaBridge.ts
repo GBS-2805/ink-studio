@@ -4,6 +4,7 @@
  */
 import { Artboard, SceneNode } from '../types';
 import { clamp, uid } from './vectorMath';
+import { svgPathDToAnchors } from './vectorExtract';
 
 interface FigmaPaint {
   type: string;
@@ -253,6 +254,54 @@ export function importSvgString(rawSvg: string): SceneNode[] {
         staggerMs: 0,
       });
     }
+  });
+
+  // Vector paths: real bezier anchors so imported geometry stays editable
+  svg.querySelectorAll('path').forEach((el, idx) => {
+    const d = el.getAttribute('d');
+    if (!d) return;
+    const parsed = svgPathDToAnchors(d);
+    if (parsed.anchors.length < 2) return;
+    const hasGaps = parsed.anchors.some((a) => a.gap);
+    const fillAttr = el.getAttribute('fill');
+    const strokeAttr = el.getAttribute('stroke');
+    const opacity = parseFloat(el.getAttribute('opacity') || '1');
+    const strokeWidth = parseFloat(el.getAttribute('stroke-width') || '0') || 0;
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const a of parsed.anchors) {
+      minX = Math.min(minX, a.x); maxX = Math.max(maxX, a.x);
+      minY = Math.min(minY, a.y); maxY = Math.max(maxY, a.y);
+    }
+    const x = Math.floor(minX);
+    const y = Math.floor(minY);
+    const w = Math.max(12, Math.ceil(maxX - minX));
+    const h = Math.max(12, Math.ceil(maxY - minY));
+    for (const a of parsed.anchors) { a.x -= x; a.y -= y; }
+    created.push({
+      id: uid('svg'),
+      name: el.getAttribute('id') || `Vector Path ${idx + 1}`,
+      type: 'path',
+      x,
+      y,
+      width: w,
+      height: h,
+      rotation: 0,
+      scaleX: 1,
+      scaleY: 1,
+      fill: fillAttr && fillAttr !== 'none' ? fillAttr : 'transparent',
+      stroke: strokeAttr && strokeAttr !== 'none' ? strokeAttr : 'transparent',
+      strokeWidth: strokeAttr && strokeAttr !== 'none' ? Math.max(1, strokeWidth) : 0,
+      opacity: Number.isFinite(opacity) ? opacity : 1,
+      blendMode: 'normal',
+      visible: true,
+      locked: false,
+      anchors: parsed.anchors,
+      anchorsModified: true,
+      closed: hasGaps ? false : parsed.closed,
+      effects: [],
+      keyframes: {},
+      staggerMs: 0,
+    });
   });
 
   return created;
