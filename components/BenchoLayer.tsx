@@ -9,6 +9,7 @@
  */
 import React, { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { getBenchoComponent } from '../services/benchoRegistry';
+import { BlockIconCtx } from '../services/blockIcons';
 import type { Artboard, SceneNode } from '../types';
 import '../bencho/tokens-scope.css';
 
@@ -21,6 +22,7 @@ interface BenchoLayerProps {
   onSelectIds: (ids: string[]) => void;
   onLiveUpdateNodes: (nodes: SceneNode[]) => void;
   onCommitNodes: (nodes: SceneNode[], historyLabel?: string) => void;
+  onSwapBlockIcon?: (nodeId: string, iconName: string) => void;
 }
 
 interface DragState {
@@ -43,6 +45,7 @@ export const BenchoLayer: React.FC<BenchoLayerProps> = ({
   onSelectIds,
   onLiveUpdateNodes,
   onCommitNodes,
+  onSwapBlockIcon,
 }) => {
   const benchoNodes = nodes.filter((n) => (n as { benchoBlock?: string }).benchoBlock);
   if (benchoNodes.length === 0) return null;
@@ -69,6 +72,7 @@ export const BenchoLayer: React.FC<BenchoLayerProps> = ({
             onSelectIds={onSelectIds}
             onLiveUpdateNodes={onLiveUpdateNodes}
             onCommitNodes={onCommitNodes}
+            onSwapBlockIcon={onSwapBlockIcon}
           />
         ))}
       </div>
@@ -84,7 +88,8 @@ const BenchoMount: React.FC<{
   onSelectIds: (ids: string[]) => void;
   onLiveUpdateNodes: (nodes: SceneNode[]) => void;
   onCommitNodes: (nodes: SceneNode[], historyLabel?: string) => void;
-}> = ({ node, selected, zoom, nodes, onSelectIds, onLiveUpdateNodes, onCommitNodes }) => {
+  onSwapBlockIcon?: (nodeId: string, iconName: string) => void;
+}> = ({ node, selected, zoom, nodes, onSelectIds, onLiveUpdateNodes, onCommitNodes, onSwapBlockIcon }) => {
   const dir = (node as { benchoBlock?: string }).benchoBlock as string;
   const Comp = getBenchoComponent(dir);
   const contentRef = useRef<HTMLDivElement | null>(null);
@@ -216,7 +221,15 @@ const BenchoMount: React.FC<{
       >
         {Comp ? (
           <Suspense fallback={null}>
-            <Comp />
+            <BlockIconCtx.Provider
+              value={{
+                selected,
+                overrides: (node as { iconOverrides?: Record<string, string> }).iconOverrides,
+                onSwap: onSwapBlockIcon ? (iconName: string) => onSwapBlockIcon(node.id, iconName) : undefined,
+              }}
+            >
+              <Comp />
+            </BlockIconCtx.Provider>
           </Suspense>
         ) : null}
       </div>

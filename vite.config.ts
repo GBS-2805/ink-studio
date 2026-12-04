@@ -14,9 +14,11 @@ export default defineConfig(() => {
     },
     plugins: [react()],
     resolve: {
-      alias: {
-        '@': path.resolve(__dirname, '.'),
-      },
+      alias: [
+        /* exact-match only, so the shim's own lucide import reaches the real package */
+        { find: /^lucide-react$/, replacement: path.resolve(__dirname, 'components/lucideShim.tsx') },
+        { find: '@', replacement: path.resolve(__dirname, '.') },
+      ],
     },
   };
 });

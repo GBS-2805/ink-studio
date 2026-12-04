@@ -1589,6 +1589,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
               keyframes: {},
               staggerMs: 0,
               anchors: icon.anchors,
+              iconId: icon.id,
             };
             onCommitNodes([...nodes, created], `Added ${icon.name} icon`);
             onSelectIds([created.id]);

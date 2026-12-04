@@ -44,6 +44,8 @@ import { buildCardNodes, buildCatalogueNodes, type CatalogueItem, type Catalogue
 import { KIT_CATALOG } from './services/kitsData';
 import { clamp, performBooleanOp, uid } from './services/vectorMath';
 import { VectorCanvas } from './components/VectorCanvas';
+import { SwapIconSheet, type SwapTarget } from './components/SwapIconSheet';
+import type { IconGeom } from './services/blockIcons';
 import { GooeyToolWheel, WheelItem } from './components/GooeyToolWheel';
 import { WheelSettingsSheet } from './components/WheelSettingsSheet';
 import { exportPoster, exportPosterBlob } from './services/posterExport';
@@ -265,6 +267,23 @@ export const App: React.FC = () => {
     commitNodes([...nodes, ...clones], `Duplicated ${clones.length} object(s)`);
     setSelectedIds(newIds);
   }, [selectedIds, nodes, commitNodes]);
+
+  const [swapTarget, setSwapTarget] = useState<SwapTarget | null>(null);
+  const handleSwapIconPick = useCallback((entry: IconGeom) => {
+    if (!swapTarget) return;
+    if (swapTarget.kind === 'path') {
+      commitNodes(
+        nodes.map((n) => (n.id === swapTarget.nodeId ? { ...n, anchors: entry.anchors, name: entry.name, iconId: entry.id } : n)),
+        `Swapped icon to ${entry.name}`
+      );
+    } else {
+      commitNodes(
+        nodes.map((n) => (n.id === swapTarget.nodeId ? { ...n, iconOverrides: { ...(n.iconOverrides || {}), [swapTarget.iconName]: entry.id } } : n)),
+        `Swapped block icon to ${entry.name}`
+      );
+    }
+    setSwapTarget(null);
+  }, [swapTarget, nodes, commitNodes]);
 
   const handleDelete = useCallback(() => {
     if (selectedIds.length === 0) return;
@@ -825,6 +844,8 @@ export const App: React.FC = () => {
           artboard={artboard}
           viewport={viewport}
           onSelectionScreenBox={setSelScreenBox}
+          onSwapIcon={(nodeId) => setSwapTarget({ kind: 'path', nodeId })}
+          onSwapBlockIcon={(nodeId, iconName) => setSwapTarget({ kind: 'block', nodeId, iconName })}
         activeTool={activeTool}
           gridMode={gridMode}
           snapToGrid={snapToGrid}
@@ -1094,6 +1115,13 @@ export const App: React.FC = () => {
             announce(`Tool locked: ${t.replace('_', ' ')}`);
           }
         }}
+      />
+
+      <SwapIconSheet
+        target={swapTarget}
+        nodes={nodes}
+        onClose={() => setSwapTarget(null)}
+        onPick={handleSwapIconPick}
       />
 
       {/* Responsive Slide-Up Bottom Sheet / Desktop Drawer (Contextual per item + Asset browsers) */}

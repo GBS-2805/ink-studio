@@ -132,6 +132,8 @@ export interface SceneNode {
   cardMeta?: string;
   kitId?: string;
   benchoBlock?: string;
+  iconId?: string;
+  iconOverrides?: Record<string, string>;
   tokenBound?: boolean;
   effects: MotionAtomType[];
   keyframes: KeyframeTracks;

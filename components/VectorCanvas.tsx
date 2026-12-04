@@ -34,6 +34,7 @@ import { evaluateNodeAtTime } from '../services/motionEngine';
 import { ensureGoogleFontLoaded, getFontCssStack } from '../services/googleFonts';
 
 import { BenchoLayer } from './BenchoLayer';
+import { ensureCatalog, matchCatalogAnchors } from '../services/blockIcons';
 
 /* Text layout: real wrapping for SVG text. SVG <text> never breaks lines, so a
    text node rendered as one long line no matter what its box said. Lines are
@@ -123,6 +124,8 @@ interface VectorCanvasProps {
   onZoomToSelection: () => void;
   onOpenEditSheet?: () => void;
   onSelectionScreenBox?: (box: { x: number; y: number; w: number; h: number } | null) => void;
+  onSwapIcon?: (nodeId: string) => void;
+  onSwapBlockIcon?: (nodeId: string, iconName: string) => void;
 }
 
 interface DraftShape {
@@ -171,6 +174,8 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
   onZoomToSelection,
   onOpenEditSheet,
   onSelectionScreenBox,
+  onSwapIcon,
+  onSwapBlockIcon,
 }) => {
   useEffect(() => {
     nodes.forEach((n) => {
@@ -1171,6 +1176,20 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
     [nodes, selectedIds]
   );
 
+  /* Icon-swap: a lone selected path node that is a catalog icon gets the swap chip. */
+  const [, bumpIconCatalog] = useState(0);
+  useEffect(() => {
+    let on = true;
+    ensureCatalog().then(() => { if (on) bumpIconCatalog((t) => t + 1); });
+    return () => { on = false; };
+  }, []);
+  const iconGeomOf = useCallback((n: SceneNode) => {
+    const withIcon = n as { iconId?: string };
+    if (n.type !== 'path') return null;
+    if (withIcon.iconId) return matchCatalogAnchors(n.anchors) ?? null;
+    return matchCatalogAnchors(n.anchors);
+  }, []);
+
   const selAccent = palette === 'heat' ? '#FB4F8F' : '#C98FE0';
   const selectionBox = useMemo(() => {
     if (selectedNodes.length === 0) return null;
@@ -1838,6 +1857,28 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
                   </>
                 );
               })()}
+              {/* Icon swap chip: a lone selected icon path */}
+              {selectedNodes.length === 1 && onSwapIcon && (() => {
+                const g0 = iconGeomOf(selectedNodes[0]);
+                if (!g0) return null;
+                const z = viewport.zoom;
+                return (
+                  <g
+                    transform={`translate(${selectionBox.width / 2}, ${selectionBox.height + 34 / z})`}
+                    style={{ cursor: 'pointer' }}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => { e.stopPropagation(); onSwapIcon(selectedNodes[0].id); }}
+                  >
+                    <rect x={-56 / z} y={-15 / z} width={112 / z} height={30 / z} rx={15 / z} fill="rgba(22,22,28,0.94)" stroke="#a78bfa" strokeOpacity={0.8} strokeWidth={1 / z} />
+                    <g stroke="#a78bfa" strokeWidth={1.4 / z} fill="none" strokeLinecap="round" strokeLinejoin="round">
+                      <path d={`M ${-45 / z} ${-4 / z} H ${-37 / z} M ${-39 / z} ${-6.4 / z} L ${-37 / z} ${-4 / z} L ${-39 / z} ${-1.6 / z}`} />
+                      <path d={`M ${-45 / z} ${4 / z} H ${-37 / z} M ${-43 / z} ${1.6 / z} L ${-45 / z} ${4 / z} L ${-43 / z} ${6.4 / z}`} />
+                    </g>
+                    <text x={-33 / z} y={4.5 / z} fontSize={12 / z} fontWeight="bold" fill="#ffffff" style={{ fontFamily: 'ui-sans-serif, system-ui, sans-serif' }}>swap icon</text>
+                  </g>
+                );
+              })()}
+
               {/* Fine crosshair at the selection center */}
               <g pointerEvents="none" opacity={0.9}>
                 <line x1={selectionBox.width / 2 - 9 / viewport.zoom} y1={selectionBox.height / 2} x2={selectionBox.width / 2 + 9 / viewport.zoom} y2={selectionBox.height / 2} stroke={selAccent} strokeWidth={1.2 / viewport.zoom} />
@@ -2141,6 +2182,7 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
         onSelectIds={onSelectIds}
         onLiveUpdateNodes={onLiveUpdateNodes}
         onCommitNodes={onCommitNodes}
+        onSwapBlockIcon={onSwapBlockIcon}
       />
 
       {/* Live Snap / Transform Readout */}
