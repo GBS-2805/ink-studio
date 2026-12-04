@@ -226,12 +226,9 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
     if (activeTab) openedAtRef.current = performance.now();
   }, [activeTab]);
   useEffect(() => {
-    if (activeTab !== 'inspector') return;
-    const sel = nodes.find((n) => n.id === selectedIds[0]);
-    if (sel && (sel.type === 'text' || sel.type === 'card')) {
-      DS_TYPEFACES.forEach((f) => ensureDsFontLoaded(f.id));
-    }
-  }, [activeTab, nodes, selectedIds]);
+    if (!activeTab) return;
+    DS_TYPEFACES.forEach((f) => ensureDsFontLoaded(f.id));
+  }, [activeTab]);
   const swallowJustOpenedClick = (e: React.MouseEvent) => {
     if (performance.now() - openedAtRef.current < 300) {
       e.stopPropagation();

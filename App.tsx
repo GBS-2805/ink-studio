@@ -912,7 +912,8 @@ export const App: React.FC = () => {
         let bubbleTop = vh - 150 - bh, bubbleLeft = vw / 2;
         if (selScreenBox) {
           bubbleLeft = Math.min(Math.max(selScreenBox.x + selScreenBox.w / 2, bw / 2 + 12), vw - bw / 2 - 12);
-          bubbleTop = Math.max(selScreenBox.y - bh - 10, 122);
+          /* below the frame: the rotate stem lives above it, so a bubble up there buried the handle */
+          bubbleTop = Math.max(Math.min(selScreenBox.y + selScreenBox.h + 10, vh - bh - 158), 122);
         }
         return (
           <div
@@ -987,7 +988,8 @@ export const App: React.FC = () => {
         let bubbleTop = vh - 87 - bh, bubbleLeft = vw / 2;
         if (selScreenBox) {
           bubbleLeft = Math.min(Math.max(selScreenBox.x + selScreenBox.w / 2, bw / 2 + 10), vw - bw / 2 - 10);
-          bubbleTop = Math.max(selScreenBox.y - bh - 8, 118);
+          /* below the frame: the rotate stem lives above it, so a bubble up there buried the handle */
+          bubbleTop = Math.max(Math.min(selScreenBox.y + selScreenBox.h + 8, vh - 87 - bh - 8), 118);
         }
         return (
           <div className="fixed z-30" style={{ left: bubbleLeft, top: bubbleTop, transform: 'translateX(-50%)' }}>

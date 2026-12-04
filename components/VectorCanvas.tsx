@@ -35,6 +35,68 @@ import { ensureGoogleFontLoaded, getFontCssStack } from '../services/googleFonts
 
 import { BenchoLayer } from './BenchoLayer';
 
+/* Text layout: real wrapping for SVG text. SVG <text> never breaks lines, so a
+   text node rendered as one long line no matter what its box said. Lines are
+   measured on a canvas 2D context with the node's own font stack and wrapped to
+   the box width; the cache clears when webfonts finish loading so ds-assets
+   typefaces re-measure with their real metrics. */
+let textMeasureCtx: CanvasRenderingContext2D | null = null;
+const textLayoutCache = new Map<string, { lines: string[]; width: number }>();
+export function layoutTextLines(
+  text: string,
+  fontCss: string,
+  fontSize: number,
+  maxWidth: number
+): { lines: string[]; width: number } {
+  const max = Math.max(24, Math.round(maxWidth));
+  const key = `${text}\u0000${fontCss}\u0000${Math.round(fontSize)}\u0000${max}`;
+  const hit = textLayoutCache.get(key);
+  if (hit) return hit;
+  if (!textMeasureCtx && typeof document !== 'undefined') {
+    textMeasureCtx = document.createElement('canvas').getContext('2d');
+  }
+  if (textMeasureCtx) {
+    try { textMeasureCtx.font = `700 ${Math.round(fontSize)}px ${fontCss}`; } catch { /* keep prior font */ }
+  }
+  const measure = (s: string) =>
+    textMeasureCtx ? textMeasureCtx.measureText(s).width : s.length * fontSize * 0.62;
+  const lines: string[] = [];
+  let width = 0;
+  for (const rawLine of (text || 'Text').split('\n')) {
+    const words = rawLine.split(' ');
+    let cur = '';
+    for (const w of words) {
+      if (!cur) {
+        if (measure(w) > max && w.length > 1) {
+          let piece = '';
+          for (const ch of w) {
+            if (piece && measure(piece + ch) > max) {
+              lines.push(piece);
+              width = Math.max(width, measure(piece));
+              piece = ch;
+            } else piece += ch;
+          }
+          cur = piece;
+        } else cur = w;
+      } else {
+        const cand = `${cur} ${w}`;
+        if (measure(cand) <= max) cur = cand;
+        else {
+          lines.push(cur);
+          width = Math.max(width, measure(cur));
+          cur = w;
+        }
+      }
+    }
+    lines.push(cur);
+    width = Math.max(width, measure(cur));
+  }
+  const out = { lines, width };
+  if (textLayoutCache.size > 600) textLayoutCache.clear();
+  textLayoutCache.set(key, out);
+  return out;
+}
+
 interface VectorCanvasProps {
   nodes: SceneNode[];
   selectedIds: string[];
@@ -243,6 +305,40 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
     setEditingTextId(null);
     onAnnounce('Updated text');
   }, [editingTextId, editingTextVal, nodes, onCommitNodes, onAnnounce]);
+
+  /* Re-measure when webfonts land so ds-assets typefaces re-wrap with real metrics */
+  const [fontTick, setFontTick] = useState(0);
+  useEffect(() => {
+    const bump = () => { textLayoutCache.clear(); setFontTick((t) => t + 1); };
+    document.fonts?.addEventListener?.('loadingdone', bump);
+    return () => document.fonts?.removeEventListener?.('loadingdone', bump);
+  }, []);
+
+  /* Fit text frames to their measured content (grow-only): SVG text ignores the
+     box, so a font swap used to leave glyphs spilling past the frame. Skipped
+     while fingers are down so it never fights an active drag. */
+  useEffect(() => {
+    if (editingTextId || pointersRef.current.size > 0) return;
+    const fixes: { id: string; width: number; height: number }[] = [];
+    for (const n of nodes) {
+      if (n.type !== 'text') continue;
+      const fs = n.fontSize || 24;
+      const laid = layoutTextLines(n.text || 'Text', getFontCssStack(n.fontFamily, 'sans'), fs, Math.max(24, n.width));
+      const natW = Math.ceil(laid.width);
+      const natH = Math.ceil(laid.lines.length * fs * 1.15 + fs * 0.2);
+      if (natW > n.width + 1 || natH > n.height + 1) {
+        fixes.push({ id: n.id, width: Math.max(n.width, natW), height: Math.max(n.height, natH) });
+      }
+    }
+    if (!fixes.length) return;
+    onCommitNodes(
+      nodes.map((n) => {
+        const f = fixes.find((x) => x.id === n.id);
+        return f ? { ...n, width: f.width, height: f.height } : n;
+      }),
+      'Fit text box'
+    );
+  }, [nodes, editingTextId, onCommitNodes, fontTick]);
 
   const screenToWorld = useCallback(
     (clientX: number, clientY: number): Point2D => {
@@ -765,6 +861,15 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
           width = Math.max(8, Math.round(width / 8) * 8);
           height = Math.max(8, Math.round(height / 8) * 8);
         }
+        /* Text frames scale their type with the frame so glyphs track the box */
+        const textFs = initNode.type === 'text'
+          ? Math.min(512, Math.max(6, Math.round(
+              (initNode.fontSize || 24) *
+              ((c.includes('n') || c.includes('s'))
+                ? height / Math.max(1, initNode.height)
+                : width / Math.max(1, initNode.width))))
+            )
+          : undefined;
         const scaleRatioX = width / Math.max(1, initNode.width);
         const scaleRatioY = height / Math.max(1, initNode.height);
         const nextNodes = st.initialNodes.map((n) => {
@@ -778,7 +883,7 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
             outX: a.outX * scaleRatioX,
             outY: a.outY * scaleRatioY,
           }));
-          return { ...n, x, y, width, height, anchors: scaledAnchors };
+          return { ...n, x, y, width, height, anchors: scaledAnchors, ...(textFs !== undefined ? { fontSize: textFs } : {}) };
         });
         setSnapBadge(`${Math.round(width)} × ${Math.round(height)}pt`);
         onLiveUpdateNodes(nextNodes);
@@ -1380,29 +1485,38 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
                   </g>
                 )}
 
-                {node.type === 'text' && (
-                  <text
-                    x={0}
-                    y={(node.fontSize || 24) * 0.95}
-                    fontSize={node.fontSize || 24}
-                    fontWeight={node.fontWeight || 700}
-                    fill={
-                      node.textColor
-                        ? node.textColor
-                        : theme === 'light' && paintFill === '#F4EFE6'
-                        ? '#18181B'
-                        : paintFill
-                    }
-                    stroke={node.stroke !== 'transparent' ? node.stroke : undefined}
-                    strokeWidth={node.stroke !== 'transparent' && node.strokeWidth > 0 ? node.strokeWidth : undefined}
-                    style={{
-                      fontFamily: getFontCssStack(node.fontFamily, 'sans'),
-                      letterSpacing: (node.fontSize || 24) < 16 ? '0.08em' : '-0.025em',
-                    }}
-                  >
-                    {node.text || 'Text'}
-                  </text>
-                )}
+                {node.type === 'text' && (() => {
+                  const fs = node.fontSize || 24;
+                  const fontCss = getFontCssStack(node.fontFamily, 'sans');
+                  const laid = layoutTextLines(node.text || 'Text', fontCss, fs, Math.max(24, node.width));
+                  return (
+                    <text
+                      x={0}
+                      y={fs * 0.95}
+                      fontSize={fs}
+                      fontWeight={node.fontWeight || 700}
+                      fill={
+                        node.textColor
+                          ? node.textColor
+                          : theme === 'light' && paintFill === '#F4EFE6'
+                          ? '#18181B'
+                          : paintFill
+                      }
+                      stroke={node.stroke !== 'transparent' ? node.stroke : undefined}
+                      strokeWidth={node.stroke !== 'transparent' && node.strokeWidth > 0 ? node.strokeWidth : undefined}
+                      style={{
+                        fontFamily: fontCss,
+                        letterSpacing: fs < 16 ? '0.08em' : '-0.025em',
+                      }}
+                    >
+                      {laid.lines.map((ln, i) => (
+                        <tspan key={i} x={0} dy={i === 0 ? 0 : fs * 1.15}>
+                          {ln === '' ? ' ' : ln}
+                        </tspan>
+                      ))}
+                    </text>
+                  );
+                })()}
 
                 {node.type === 'card' && !node.benchoBlock && (() => {
                   const isDarkCard =
@@ -1743,6 +1857,7 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
                     className="cursor-grab"
                     onPointerDown={(e) => {
                       e.stopPropagation();
+                      try { (e.currentTarget as Element).setPointerCapture(e.pointerId); } catch { /* synthetic ids */ }
                       const wp = screenToWorld(e.clientX, e.clientY);
                       interactionRef.current = {
                         mode: 'rotate',
@@ -1773,6 +1888,7 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
                         className="cursor-nwse-resize"
                         onPointerDown={(e) => {
                           e.stopPropagation();
+                          try { (e.currentTarget as Element).setPointerCapture(e.pointerId); } catch { /* synthetic ids */ }
                           const wp = screenToWorld(e.clientX, e.clientY);
                           interactionRef.current = {
                             mode: 'resize',
