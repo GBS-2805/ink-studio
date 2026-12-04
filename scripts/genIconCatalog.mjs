@@ -119,8 +119,11 @@ function parsePath(d) {
       const th2 = th + delta;
       const [x3, y3] = pt(th2);
       const [dx3, dy3] = deriv(th2);
-      const c1x = x0 + t * dx0 / 3, c1y = y0 + t * dy0 / 3;
-      const c2x = x3 - t * dx3 / 3, c2y = y3 - t * dy3 / 3;
+      // t = (4/3)tan(delta/4) already carries the correct handle scale for a
+      // circular arc; dividing by 3 shrank every arc handle to a third, which
+      // sagged arcs into flat chords (the "square circle" defect).
+      const c1x = x0 + t * dx0, c1y = y0 + t * dy0;
+      const c2x = x3 - t * dx3, c2y = y3 - t * dy3;
       cubic(c1x, c1y, c2x, c2y, x3, y3);
       th = th2;
     }
@@ -190,9 +193,12 @@ function parsePath(d) {
         break;
       }
       case 'A': case 'a': {
-        const rx = nextNum(), ry = nextNum(), rot = nextNum(), fa = nextNum(), fs = nextNum(), x = nextNum(), y = nextNum();
-        const ex = cmd === 'A' ? x : cx + x, ey = cmd === 'A' ? y : cy + y;
-        arcToCubics(rx, ry, rot, fa, fs, ex, ey);
+        let guard = 0;
+        do {
+          const rx = nextNum(), ry = nextNum(), rot = nextNum(), fa = nextNum(), fs = nextNum(), x = nextNum(), y = nextNum();
+          const ex = cmd === 'A' ? x : cx + x, ey = cmd === 'A' ? y : cy + y;
+          arcToCubics(rx, ry, rot, fa, fs, ex, ey);
+        } while (i < tokens.length && isNum(tokens[i]) && ++guard < 64);
         break;
       }
       case 'Z': case 'z': {
@@ -237,16 +243,23 @@ function roundedRectSubs(x, y, w, h, rx, ry) {
   }
   rx = Math.min(rx, w / 2); ry = Math.min(ry, h / 2);
   const kx = K * rx, ky = K * ry;
-  const P = (px, py, iX, iY, oX, oY, close) => ({ x: px, y: py, inX: iX, inY: iY, outX: oX, outY: oY, close });
-  return [{
-    closed: true,
-    points: [
-      P(x + rx, y, x + rx - kx, y, x + rx + kx, y),
-      P(x + w, y + ry, x + w, y + ry - ky, x + w, y + ry + ky),
-      P(x + w - rx, y + h, x + w - rx + kx, y + h, x + w - rx - kx, y + h),
-      P(x, y + h - ry, x, y + h - ry + ky, x, y + h - ry - ky, true),
-    ],
-  }];
+  // Eight anchors: each edge is its own straight segment and each corner its own
+  // quarter arc, exactly like the source rect path (M x+rx y H x+w-rx A ... Z).
+  // The old 4-anchor layout fused edge + corner into one cubic, which sagged
+  // every rounded rect into a tilted-looking blob.
+  const Z = (px, py) => ({ x: px, y: py, inX: px, inY: py, outX: px, outY: py });
+  const pts = [
+    { x: x + rx, y, inX: x + rx - kx, inY: y, outX: x + rx, outY: y },
+    Z(x + w, y),
+    { x: x + w, y: y + ry, inX: x + w, inY: y + ry - ky, outX: x + w, outY: y + ry },
+    Z(x + w, y + h),
+    { x: x + w - rx, y: y + h, inX: x + w - rx + kx, inY: y + h, outX: x + w - rx, outY: y + h },
+    Z(x, y + h),
+    { x, y: y + h - ry, inX: x, inY: y + h - ry + ky, outX: x, outY: y + h - ry },
+    Z(x, y),
+  ];
+  pts[pts.length - 1].close = true;
+  return [{ closed: true, points: pts }];
 }
 
 // ---------- icon node -> anchors ----------
@@ -312,7 +325,7 @@ function nodesToAnchors(id, nodes) {
         const l1 = Math.hypot(dx1, dy1), l2 = Math.hypot(dx2, dy2);
         const cross = dx1 * dy2 - dy1 * dx2;
         const dot = dx1 * dx2 + dy1 * dy2;
-        if (Math.abs(cross) / (l1 * l2) < 0.02 && dot < 0 && Math.abs(l1 - l2) / Math.max(l1, l2) < 0.15) {
+        if (Math.abs(cross) / (l1 * l2) < 0.02 && dot > 0 && Math.abs(l1 - l2) / Math.max(l1, l2) < 0.15) {
           const l = (l1 + l2) / 2;
           const ux = (dx2 / l2) * l, uy = (dy2 / l2) * l;
           p.outX = snap(p.x + ux); p.outY = snap(p.y + uy);
