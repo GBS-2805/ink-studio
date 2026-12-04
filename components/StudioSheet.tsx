@@ -82,7 +82,8 @@ import {
   ensureGoogleFontLoaded,
   getFontCssStack,
 } from '../services/googleFonts';
-import { buildRegularPolygonAnchors, nodeToAnchors, uid } from '../services/vectorMath';
+import { anchorsToPathD, buildRegularPolygonAnchors, nodeToAnchors, uid } from '../services/vectorMath';
+import { ICON_CATALOG, ICON_CATEGORIES, type IconEntry } from '../services/iconCatalog';
 
 interface StudioSheetProps {
   activeTab: SheetTab;
@@ -110,6 +111,7 @@ interface StudioSheetProps {
   onChangeArtboard: (ab: Artboard) => void;
   onApplyTokens: (tokens: DesignTokens) => void;
   onDropBencho: (blockId: string) => void;
+  onDropKit: (kitId: string) => void;
   onDropCatalogue: (kitId: CatalogueKitId, item: CatalogueItem) => void;
   onMotionChange: (patch: Partial<MotionState>) => void;
   onDuplicate?: () => void;
@@ -145,6 +147,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
   onChangeArtboard,
   onApplyTokens,
   onDropBencho,
+  onDropKit,
   onDropCatalogue,
   onMotionChange,
   onDuplicate,
@@ -320,6 +323,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
               ['shapes', 'Shapes'],
               ['kits', 'Kits'],
               ['images', 'Images'],
+              ['icons', 'Icons'],
               ['figma', 'Plug-ins'],
               ['layers', 'Layers'],
               ['motion', 'Motion'],
@@ -1397,7 +1401,82 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
           </div>
         )}
 
-        {/* ================= IMAGES ASSET TAB ================= */}
+        {/* ================= ICONS ASSET TAB ================= */}
+        {activeTab === 'icons' && (() => {
+          const dropIconAtCenter = (icon: IconEntry) => {
+            const created: SceneNode = {
+              id: uid(icon.id),
+              name: icon.name,
+              type: 'path',
+              x: Math.round(artboard.width / 2 - 48),
+              y: Math.round(artboard.height / 2 - 48),
+              width: 96,
+              height: 96,
+              rotation: 0,
+              scaleX: 1,
+              scaleY: 1,
+              fill: 'transparent',
+              stroke: activeColor,
+              strokeWidth: 8,
+              opacity: 1,
+              blendMode: 'normal',
+              visible: true,
+              locked: false,
+              cornerRadius: 0,
+              sides: 6,
+              pointsCount: 5,
+              innerRadius: 0.45,
+              closed: false,
+              effects: [],
+              keyframes: {},
+              staggerMs: 0,
+              anchors: icon.anchors,
+            };
+            onCommitNodes([...nodes, created], `Added ${icon.name} icon`);
+            onSelectIds([created.id]);
+            onSelectTool('select');
+            if (window.innerWidth < 768) onChangeTab(null);
+          };
+          return (
+            <div className="space-y-4">
+              <p className="text-[11px] leading-snug text-slate-500 dark:text-slate-400">
+                Monoline marks on a 24 grid. Tap one to drop it at the board center as a real vector path, then pull its vertices in direct select.
+              </p>
+              {ICON_CATEGORIES.map((cat) => (
+                <div key={cat} className="space-y-2">
+                  <div className="text-[10px] font-semibold tracking-widest uppercase text-slate-400 dark:text-slate-500">
+                    {cat}
+                  </div>
+                  <div className="grid grid-cols-4 gap-2">
+                    {ICON_CATALOG.filter((i) => i.category === cat).map((icon) => (
+                      <button
+                        key={icon.id}
+                        type="button"
+                        onClick={() => dropIconAtCenter(icon)}
+                        className="p-2 pt-2.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white/60 dark:bg-white/5 flex flex-col items-center gap-1.5 hover:border-[#EB631B] hover:bg-orange-500/10 active:scale-95 transition-all"
+                      >
+                        <svg viewBox="0 0 96 96" className="w-8 h-8 text-slate-700 dark:text-slate-200" aria-hidden="true">
+                          <path
+                            d={anchorsToPathD(icon.anchors, false)}
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth={8}
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                        <span className="text-[9px] leading-none text-slate-500 dark:text-slate-400 truncate max-w-full">
+                          {icon.name}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          );
+        })()}
+
         {activeTab === 'images' && (
           <div className="space-y-4">
             <div className="flex items-center justify-between">

@@ -54,7 +54,7 @@ export type MotionAtomType = 'metaball-goo' | 'thermal-heat' | 'ascii-matrix';
 
 export type BooleanOp = 'union' | 'subtract' | 'intersect' | 'exclude';
 
-export type SheetTab = 'shapes' | 'kits' | 'images' | 'figma' | 'inspector' | 'layers' | 'motion' | null;
+export type SheetTab = 'shapes' | 'kits' | 'images' | 'icons' | 'figma' | 'inspector' | 'layers' | 'motion' | null;
 
 export interface PathAnchor {
   id: string;
@@ -65,6 +65,10 @@ export interface PathAnchor {
   outX: number;
   outY: number;
   mode: 'corner' | 'smooth' | 'symmetric';
+  /* true: this anchor starts a new subpath (moveTo), not a segment from the previous anchor */
+  gap?: boolean;
+  /* true: this anchor ends a subpath that closes with a straight Z back to its start */
+  close?: boolean;
 }
 
 export interface LinearGradientFill {

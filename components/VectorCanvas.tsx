@@ -60,6 +60,7 @@ interface VectorCanvasProps {
   onAnnounce: (msg: string) => void;
   onZoomToSelection: () => void;
   onOpenEditSheet?: () => void;
+  onSelectionScreenBox?: (box: { x: number; y: number; w: number; h: number } | null) => void;
 }
 
 interface DraftShape {
@@ -107,6 +108,7 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
   onAnnounce,
   onZoomToSelection,
   onOpenEditSheet,
+  onSelectionScreenBox,
 }) => {
   useEffect(() => {
     nodes.forEach((n) => {
@@ -1083,6 +1085,40 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
     }
     return { x: minX, y: minY, width: maxX - minX, height: maxY - minY, rotation: 0 };
   }, [selectedNodes]);
+
+  // Screen-space AABB of the selection, for UI anchored to the item (edit bubble).
+  const selScreenBox = useMemo(() => {
+    if (!selectionBox) return null;
+    const rect = containerRef.current?.getBoundingClientRect();
+    if (!rect) return null;
+    const zoom = viewport.zoom;
+    const toX = (wx: number) =>
+      rect.left + rect.width / 2 + viewport.panX + (wx - artboard.width / 2) * zoom;
+    const toY = (wy: number) =>
+      rect.top + rect.height / 2 + viewport.panY + (wy - artboard.height / 2) * zoom;
+    const { x, y, width, height, rotation } = selectionBox;
+    const cx = x + width / 2;
+    const cy = y + height / 2;
+    const rad = ((rotation || 0) * Math.PI) / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const [wx, wy] of [[x, y], [x + width, y], [x, y + height], [x + width, y + height]] as const) {
+      const dx = wx - cx;
+      const dy = wy - cy;
+      const sx = toX(cx + dx * cos - dy * sin);
+      const sy = toY(cy + dx * sin + dy * cos);
+      if (sx < minX) minX = sx;
+      if (sy < minY) minY = sy;
+      if (sx > maxX) maxX = sx;
+      if (sy > maxY) maxY = sy;
+    }
+    return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+  }, [selectionBox, viewport.panX, viewport.panY, viewport.zoom, canvasSize.w, canvasSize.h, artboard.width, artboard.height, selectedNodes]);
+
+  useEffect(() => {
+    onSelectionScreenBox?.(selScreenBox);
+  }, [selScreenBox, onSelectionScreenBox]);
 
   // Dotted grid fade on zoom out
   const dotGridOpacity = clamp((viewport.zoom - 0.35) * 0.75, 0, 0.3);

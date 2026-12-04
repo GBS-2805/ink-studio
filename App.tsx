@@ -18,6 +18,7 @@ import {
   Trash2,
   Type,
   Undo2,
+  Sticker,
 } from 'lucide-react';
 import {
   Artboard,
@@ -80,7 +81,7 @@ export const App: React.FC = () => {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
 
   const [activeTool, setActiveTool] = useState<ToolId>('select');
-  const [activeAsset, setActiveAsset] = useState<'shapes' | 'kits' | 'images' | 'figma'>('shapes');
+  const [activeAsset, setActiveAsset] = useState<'shapes' | 'kits' | 'images' | 'icons' | 'figma'>('shapes');
   const [activeSheet, setActiveSheet] = useState<SheetTab>(null);
   const [wheelSettingsOpen, setWheelSettingsOpen] = useState(false);
   const [wheelPalette, setWheelPalette] = useState<'goo' | 'heat'>(() => loadWheelSettings().palette);
@@ -158,6 +159,7 @@ export const App: React.FC = () => {
 
   // Live aria-live announcement
   const [announcement, setAnnouncement] = useState<string>('');
+  const [selScreenBox, setSelScreenBox] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const announceTimerRef = useRef<number | null>(null);
 
   // ---- Phone (mobile-first) shell: boards list / canvas.
@@ -639,7 +641,7 @@ export const App: React.FC = () => {
   // LEFT Corner Thermal Wheel: ASSETS (Shapes, Kits, Images, Plug-ins)
   const isDrawingShape = ['rect', 'ellipse', 'polygon', 'star', 'line', 'blob', 'card'].includes(activeTool);
   const effectiveAsset =
-    activeSheet === 'shapes' || activeSheet === 'kits' || activeSheet === 'images' || activeSheet === 'figma'
+    activeSheet === 'shapes' || activeSheet === 'kits' || activeSheet === 'images' || activeSheet === 'icons' || activeSheet === 'figma'
       ? activeSheet
       : isDrawingShape
       ? 'shapes'
@@ -650,6 +652,7 @@ export const App: React.FC = () => {
       { id: 'shapes', label: 'Shapes', icon: Shapes, active: effectiveAsset === 'shapes' },
       { id: 'kits', label: 'Kits', icon: LayoutGrid, active: effectiveAsset === 'kits' },
       { id: 'images', label: 'Images', icon: ImageIcon, active: effectiveAsset === 'images' },
+      { id: 'icons', label: 'Icons', icon: Sticker, active: effectiveAsset === 'icons' },
       { id: 'figma', label: 'Plug-ins', icon: FileCode, active: effectiveAsset === 'figma' },
     ],
     [effectiveAsset]
@@ -821,7 +824,8 @@ export const App: React.FC = () => {
           selectedIds={selectedIds}
           artboard={artboard}
           viewport={viewport}
-          activeTool={activeTool}
+          onSelectionScreenBox={setSelScreenBox}
+        activeTool={activeTool}
           gridMode={gridMode}
           snapToGrid={snapToGrid}
           snapToPixel={snapToPixel}
@@ -903,8 +907,19 @@ export const App: React.FC = () => {
             : 'Edit Item';
         const hasSel = selectedIds.length > 0 && activeSheet === null;
         if (!hasSel || isPhone) return null;
+        const bh = 44, bw = 244;
+        const vw = window.innerWidth, vh = window.innerHeight;
+        let bubbleTop = vh - 150 - bh, bubbleLeft = vw / 2;
+        if (selScreenBox) {
+          bubbleLeft = Math.min(Math.max(selScreenBox.x + selScreenBox.w / 2, bw / 2 + 12), vw - bw / 2 - 12);
+          bubbleTop = Math.max(selScreenBox.y - bh - 10, 122);
+        }
         return (
-          <div className="fixed bottom-[150px] left-1/2 -translate-x-1/2 pb-safe z-30 flex items-center gap-1.5">
+          <div
+            className="fixed z-30"
+            style={{ left: bubbleLeft, top: bubbleTop, transform: 'translateX(-50%)' }}
+          >
+            <div className="sel-bubble-pop flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => setActiveSheet('inspector')}
@@ -931,6 +946,7 @@ export const App: React.FC = () => {
                 >
                   <Trash2 size={14} />
                 </button>
+            </div>
           </div>
         );
       })()}
@@ -953,23 +969,38 @@ export const App: React.FC = () => {
         const pillInk = theme === 'dark' ? '#A8A8B2' : '#FFFFFF';
         return (
           <div className="fixed bottom-[87px] left-1/2 -translate-x-1/2 pb-safe z-30 flex items-center gap-2">
-            {hasSelRow && (
-              <>
-                <button type="button" onClick={() => setActiveSheet('inspector')} aria-label="Edit selection" className="min-w-[40px] min-h-[40px] rounded-full bg-[#222228]/90 text-white flex items-center justify-center shadow-lg focus-ring">
-                  <Pencil size={14} />
-                </button>
-                <button type="button" onClick={handleDuplicate} aria-label="Duplicate selection" className="min-w-[40px] min-h-[40px] rounded-full bg-[#222228]/90 text-white flex items-center justify-center shadow-lg focus-ring">
-                  <Copy size={14} />
-                </button>
-                <button type="button" onClick={handleDelete} aria-label="Delete selection" className="min-w-[40px] min-h-[40px] rounded-full bg-[#222228]/90 text-rose-400 flex items-center justify-center shadow-lg focus-ring">
-                  <Trash2 size={14} />
-                </button>
-              </>
-            )}
             <div style={{ display: 'flex', gap: 20, alignItems: 'center', background: theme === 'dark' ? 'rgba(38,38,44,0.94)' : 'rgba(155,155,161,0.94)', borderRadius: 999, padding: '10px 16px', boxShadow: theme === 'dark' ? '0 8px 20px rgba(0,0,0,0.35)' : '0 8px 20px rgba(0,0,0,0.18)' }}>
               <button type="button" onClick={handleZoomOut} aria-label="Zoom out" className="focus-ring"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={pillInk} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 12h12" /></svg></button>
               <button type="button" onClick={handleZoomToFit} aria-label="Zoom to fit" className="focus-ring"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={pillInk} strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="3.4" /><path d="M12 3v3M12 18v3M3 12h3M18 12h3" /></svg></button>
               <button type="button" onClick={handleZoomIn} aria-label="Zoom in" className="focus-ring"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={pillInk} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 5v14" /><path d="M5 12h14" /></svg></button>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Phone selection bubble: edit / duplicate / delete pop near the selected item. */}
+      {isPhone && (() => {
+        const hasSelB = selectedIds.length > 0 && activeSheet === null;
+        if (!hasSelB) return null;
+        const bh = 40, bw = 140;
+        const vw = window.innerWidth, vh = window.innerHeight;
+        let bubbleTop = vh - 87 - bh, bubbleLeft = vw / 2;
+        if (selScreenBox) {
+          bubbleLeft = Math.min(Math.max(selScreenBox.x + selScreenBox.w / 2, bw / 2 + 10), vw - bw / 2 - 10);
+          bubbleTop = Math.max(selScreenBox.y - bh - 8, 118);
+        }
+        return (
+          <div className="fixed z-30" style={{ left: bubbleLeft, top: bubbleTop, transform: 'translateX(-50%)' }}>
+            <div className="sel-bubble-pop flex items-center gap-2">
+              <button type="button" onClick={() => setActiveSheet('inspector')} aria-label="Edit selection" className="min-w-[40px] min-h-[40px] rounded-full bg-[#222228]/90 text-white flex items-center justify-center shadow-lg focus-ring">
+                <Pencil size={14} />
+              </button>
+              <button type="button" onClick={handleDuplicate} aria-label="Duplicate selection" className="min-w-[40px] min-h-[40px] rounded-full bg-[#222228]/90 text-white flex items-center justify-center shadow-lg focus-ring">
+                <Copy size={14} />
+              </button>
+              <button type="button" onClick={handleDelete} aria-label="Delete selection" className="min-w-[40px] min-h-[40px] rounded-full bg-[#222228]/90 text-rose-400 flex items-center justify-center shadow-lg focus-ring">
+                <Trash2 size={14} />
+              </button>
             </div>
           </div>
         );
@@ -991,15 +1022,15 @@ export const App: React.FC = () => {
         reducedMotion={reducedMotion}
         onSelect={(itemId) => {
           // Single tap opens the sheet for that asset (tap again to close). No double-tap.
-          const tab = itemId as 'shapes' | 'kits' | 'images' | 'figma';
-          const label = tab === 'figma' ? 'Plug-ins' : tab;
+          const tab = itemId as 'shapes' | 'kits' | 'images' | 'icons' | 'figma';
+          const label = tab === 'figma' ? 'Plug-ins' : tab === 'icons' ? 'Icons' : tab;
           setActiveAsset(tab);
           toggleStudioSheet(tab);
           announce(activeSheet === tab ? `Closed ${label}` : `Opened ${label}`);
         }}
         onSnapSelect={(itemId) => {
-          const tab = itemId as 'shapes' | 'kits' | 'images' | 'figma';
-          const label = tab === 'figma' ? 'Plug-ins' : tab;
+          const tab = itemId as 'shapes' | 'kits' | 'images' | 'icons' | 'figma';
+          const label = tab === 'figma' ? 'Plug-ins' : tab === 'icons' ? 'Icons' : tab;
           setActiveAsset(tab);
           announce(`Asset locked: ${label}`);
         }}

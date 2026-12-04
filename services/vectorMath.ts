@@ -46,9 +46,12 @@ function isStraightSegment(a: PathAnchor, b: PathAnchor): boolean {
 export function anchorsToPathD(anchors: PathAnchor[], closed: boolean, cornerRadius = 0): string {
   if (!anchors || anchors.length === 0) return '';
   const n = anchors.length;
+  // Multi-subpath paths (icon marks) carry gap anchors; the rounded-corner pass
+  // assumes one closed loop, so paths with gaps skip it.
+  const hasGaps = anchors.some((a) => a.gap);
 
   // Rounded corner pass for closed polygonal/mixed paths when cornerRadius > 0.5
-  if (closed && cornerRadius > 0.5 && n >= 3) {
+  if (closed && !hasGaps && cornerRadius > 0.5 && n >= 3) {
     const cornerPts = anchors.map((curr, i) => {
       const prev = anchors[(i - 1 + n) % n];
       const next = anchors[(i + 1) % n];
@@ -98,13 +101,19 @@ export function anchorsToPathD(anchors: PathAnchor[], closed: boolean, cornerRad
   for (let i = 1; i < n; i++) {
     const prev = anchors[i - 1];
     const curr = anchors[i];
+    if (curr.gap) {
+      if (prev.close) d += ' Z';
+      d += ` M ${curr.x.toFixed(2)} ${curr.y.toFixed(2)}`;
+      continue;
+    }
     if (!isStraightSegment(prev, curr)) {
       d += ` C ${prev.outX.toFixed(2)} ${prev.outY.toFixed(2)}, ${curr.inX.toFixed(2)} ${curr.inY.toFixed(2)}, ${curr.x.toFixed(2)} ${curr.y.toFixed(2)}`;
     } else {
       d += ` L ${curr.x.toFixed(2)} ${curr.y.toFixed(2)}`;
     }
   }
-  if (closed && n > 1) {
+  if (anchors[n - 1].close) d += ' Z';
+  if (closed && !hasGaps && n > 1) {
     const last = anchors[n - 1];
     if (!isStraightSegment(last, first)) {
       d += ` C ${last.outX.toFixed(2)} ${last.outY.toFixed(2)}, ${first.inX.toFixed(2)} ${first.inY.toFixed(2)}, ${first.x.toFixed(2)} ${first.y.toFixed(2)}`;
