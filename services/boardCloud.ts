@@ -95,6 +95,17 @@ let bootPromise: Promise<void> | null = null;
 // JSON (they round-trip through localStorage already), so only the standard
 // value types can appear.
 
+/** Convert a plain object into Firestore's fields map (a document body, or
+ *  the `fields` half of a mapValue). */
+function toFsMap(obj: Record<string, unknown>): Record<string, unknown> {
+  const fields: Record<string, unknown> = {};
+  for (const [k, x] of Object.entries(obj)) {
+    if (x === undefined) continue;
+    fields[k] = toFs(x);
+  }
+  return fields;
+}
+
 function toFs(v: unknown): Record<string, unknown> {
   if (v === null || v === undefined) return { nullValue: null };
   switch (typeof v) {
@@ -114,12 +125,7 @@ function toFs(v: unknown): Record<string, unknown> {
       if (Array.isArray(v)) {
         return { arrayValue: { values: v.map(toFs) } };
       }
-      const fields: Record<string, unknown> = {};
-      for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
-        if (x === undefined) continue;
-        fields[k] = toFs(x);
-      }
-      return { mapValue: { fields } };
+      return { mapValue: { fields: toFsMap(v as Record<string, unknown>) } };
     }
     default:
       return { nullValue: null };
@@ -193,7 +199,7 @@ async function fsSet(u: CloudUser, path: string, payload: Record<string, unknown
   const res = await fetch(`${FS_BASE}/${path}`, {
     method: 'PATCH',
     headers: restHeaders(u, true),
-    body: JSON.stringify({ fields: toFs(payload) }),
+    body: JSON.stringify({ fields: toFsMap(payload) }),
   });
   if (!res.ok) {
     const body = await res.text().catch(() => '');
@@ -233,7 +239,7 @@ async function fsAddPoster(u: CloudUser, payload: Record<string, unknown>): Prom
     headers: restHeaders(u, true),
     body: JSON.stringify({
       writes: [
-        { update: { name, fields: toFs(payload) } },
+        { update: { name, fields: toFsMap(payload) } },
         {
           transform: {
             document: name,
