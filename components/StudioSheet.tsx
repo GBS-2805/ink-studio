@@ -84,6 +84,7 @@ import {
 } from '../services/googleFonts';
 import { anchorsToPathD, buildRegularPolygonAnchors, nodeToAnchors, uid } from '../services/vectorMath';
 import { ICON_CATALOG, ICON_CATEGORIES, type IconEntry } from '../services/iconCatalog';
+import { DS_TYPEFACES, ensureDsFontLoaded } from '../services/dsFonts';
 
 interface StudioSheetProps {
   activeTab: SheetTab;
@@ -224,6 +225,13 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
   useEffect(() => {
     if (activeTab) openedAtRef.current = performance.now();
   }, [activeTab]);
+  useEffect(() => {
+    if (activeTab !== 'inspector') return;
+    const sel = nodes.find((n) => n.id === selectedIds[0]);
+    if (sel && (sel.type === 'text' || sel.type === 'card')) {
+      DS_TYPEFACES.forEach((f) => ensureDsFontLoaded(f.id));
+    }
+  }, [activeTab, nodes, selectedIds]);
   const swallowJustOpenedClick = (e: React.MouseEvent) => {
     if (performance.now() - openedAtRef.current < 300) {
       e.stopPropagation();
@@ -649,6 +657,59 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                 {/* GOOGLE FONTS, SIZE & WEIGHT (for both Text & Card items) */}
                 {(selectedNode.type === 'text' || selectedNode.type === 'card') && (
                   <section className="space-y-3 pt-1 border-t border-slate-200 dark:border-white/10">
+                    {/* DS-ASSETS TYPEFACES */}
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <h3 className="text-xs font-semibold text-slate-500 dark:text-zinc-400">Typefaces (ds-assets)</h3>
+                        <span className="text-[11px] font-mono-tabular text-[#EB631B] truncate max-w-[160px]">
+                          {selectedNode.fontFamily || 'Plus Jakarta Sans'}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 studio-scroll">
+                        {DS_TYPEFACES.map((df) => {
+                          const isCurr =
+                            (selectedNode.fontFamily || 'Plus Jakarta Sans') === df.family;
+                          return (
+                            <button
+                              key={df.id}
+                              type="button"
+                              onClick={() => {
+                                const loaded = ensureDsFontLoaded(df.id);
+                                onUpdateNode(selectedNode.id, { fontFamily: loaded }, true);
+                                onAnnounce(`Loaded typeface: ${df.label}`);
+                              }}
+                              style={{ fontFamily: `"${df.family}", cursive` }}
+                              className={`min-h-[38px] px-3 rounded-xl border text-xs whitespace-nowrap shrink-0 transition-colors focus-ring ${
+                                isCurr
+                                  ? 'bg-[#EB631B] text-[#13151A] border-[#EB631B] font-bold'
+                                  : 'border-slate-200 dark:border-white/10 text-slate-700 dark:text-zinc-200 hover:bg-slate-50 dark:hover:bg-white/5'
+                              }`}
+                            >
+                              {df.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {(() => {
+                        const sel = DS_TYPEFACES.find(
+                          (f) => f.family === (selectedNode.fontFamily || '')
+                        );
+                        if (!sel) return null;
+                        return (
+                          <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-white/60 dark:bg-white/5 px-3 py-2 space-y-0.5">
+                            <div className="text-[10px] uppercase tracking-widest text-slate-400 dark:text-zinc-500">
+                              {sel.label} · {sel.source}
+                            </div>
+                            <div
+                              className="text-2xl leading-snug text-[#13151A] dark:text-[#F4EFE6] truncate"
+                              style={{ fontFamily: `"${sel.family}", cursive` }}
+                            >
+                              Sample 0123
+                            </div>
+                          </div>
+                        );
+                      })()}
+                    </div>
                     <div className="flex items-center justify-between">
                       <h3 className="text-xs font-semibold text-slate-500 dark:text-zinc-400">Google Fonts</h3>
                       <span className="text-[11px] font-mono-tabular text-[#EB631B] truncate max-w-[160px]">
