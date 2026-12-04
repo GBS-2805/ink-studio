@@ -122,10 +122,12 @@ export function Generate({
      setting — the frame is the picture, the pill is a control,
      and squaring one is no reason to square the other. */
   corner = 20,
+  text,
 }: {
   pace?: number;
   ripple?: number;
   corner?: number;
+  text?: string;
 } = {}) {
   const still = stillness();
   const id = `gen-${useId().replace(/:/g, "")}`;
@@ -250,7 +252,7 @@ export function Generate({
           tabIndex={loading ? -1 : 0}
           aria-label="Generate"
         >
-          <span>Generate</span>
+          <span>{text ?? "Generate"}</span>
         </button>
 
         {/* ── and the count, small, in the corner ─────────────

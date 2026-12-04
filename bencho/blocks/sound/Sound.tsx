@@ -378,7 +378,8 @@ export function Sound({
   /* the sleeve's corner on the card, 0..32, and the box's
      corner follows it — see the note above */
   corner = CORNER,
-}: { morph?: number; corner?: number } = {}) {
+  text,
+}: { text?: string; morph?: number; corner?: number } = {}) {
   const skin = useRef<HTMLDivElement | null>(null);
   const [open, setOpen] = useState(false);
   const [going, setGoing] = useState(false);
@@ -648,7 +649,7 @@ export function Sound({
           }}
         >
           <span className="snd-title" style={{ fontSize: mix(15, 17, p) }}>
-            Cabra Field
+            {text ?? "Cabra Field"}
           </span>
           <span className="snd-by" style={{ fontSize: mix(13, 14, p) }}>
             Side B

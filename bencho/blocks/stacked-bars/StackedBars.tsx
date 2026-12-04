@@ -88,10 +88,12 @@ export function StackedBars({
   colour = "Colour",
   bars = 20,
   gap = 6,
+  text,
 }: {
   colour?: "Mono" | "Colour";
   bars?: number;
   gap?: number;
+  text?: string;
 }) {
   const n = Math.max(2, Math.round(bars));
   /* Week first (2026-11-19): the steadier, fuller view to open on */
@@ -201,7 +203,7 @@ export function StackedBars({
         <div className="stb-titles">
           {/* the "Last 20 days" line is gone (2026-11-19): the axis dates
               and Day / Week already say the span */}
-          <div className="stb-title">Traffic</div>
+          <div className="stb-title">{text ?? "Traffic"}</div>
         </div>
         <div className="stb-seg-ctl" data-mode={mode} role="tablist">
           <span className="stb-thumb" aria-hidden />

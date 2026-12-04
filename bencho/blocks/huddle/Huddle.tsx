@@ -55,7 +55,7 @@ const ROOM = [
 const YOU = { name: "You", face: "" };
 const ME = ROOM.length;   // your index in the row once you are in
 
-export function Huddle() {
+export function Huddle({ text }: { text?: string } = {}) {
   const [joined, setJoined] = useState(false);
   const [talking, setTalking] = useState(0);
   const [muted, setMuted] = useState(false);
@@ -78,7 +78,7 @@ export function Huddle() {
   return (
     <div className="hdl" data-live={joined || undefined} style={{ width: 300 }}>
       <div className="hdl-head">
-        <span className="hdl-title">Huddle</span>
+        <span className="hdl-title">{text ?? "Huddle"}</span>
       </div>
       <div className="hdl-room">
         <AnimatePresence initial={false} mode="popLayout">

@@ -65,10 +65,12 @@ export function SlideConfirm({
      arrow's — is a fraction of the travel rather than a fixed
      number of pixels, so all of it follows this. */
   width = SPAN,
+  text,
 }: {
   corner?: number;
   speed?: number;
   width?: number;
+  text?: string;
 } = {}) {
   const [done, setDone] = useState(false);
   const [held, setHeld] = useState(false);
@@ -426,7 +428,7 @@ export function SlideConfirm({
         />
 
         <motion.span className="sld-say" style={{ opacity: say }}>
-          Slide to confirm
+          {text ?? "Slide to confirm"}
         </motion.span>
 
         <motion.button

@@ -79,12 +79,14 @@ export function Signature({
   /* how fast Clear un-draws, 0..100 */
   rewind = 50,
   corner = 20,
+  text,
 }: {
   pen?: number;
   smooth?: number;
   ink?: string;
   rewind?: number;
   corner?: number;
+  text?: string;
 } = {}) {
   const pad = useRef<HTMLDivElement>(null);
   const strokes = useRef<Pt[][]>([]);
@@ -258,7 +260,7 @@ export function Signature({
           middle instead of being cut off by its edges */}
       <div className="sig-face">
       <span className="sig-line" style={{ top: LINE_Y, left: INSET, right: INSET }} aria-hidden="true" />
-      <span className="sig-hint" aria-hidden="true">Sign here</span>
+      <span className="sig-hint" aria-hidden="true">{text ?? "Sign here"}</span>
       <svg
         className="sig-ink"
         viewBox={`0 0 ${W} ${H}`}

@@ -1248,7 +1248,343 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
   const dotGridOpacity = clamp((viewport.zoom - 0.35) * 0.75, 0, 0.3);
   const editingNode = nodes.find((n) => n.id === editingTextId);
 
-  return (
+  const SELECTION_CHROME = (<>
+{/* Selection Bounding Box + Touch Resize/Rotate Handles */}
+          {selectionBox && activeTool === 'select' && !isPlaying && (
+            <g
+              transform={`translate(${selectionBox.x + selectionBox.width / 2}, ${
+                selectionBox.y + selectionBox.height / 2
+              }) rotate(${selectionBox.rotation}) translate(${-selectionBox.width / 2}, ${
+                -selectionBox.height / 2
+              })`}
+            >
+                            {(() => {
+                const w = selectionBox.width, h = selectionBox.height;
+                const arm = Math.min(24, Math.max(10, Math.min(w, h) * 0.22)) / viewport.zoom;
+                const off = 6 / viewport.zoom;
+                const b = (x: number, y: number, sx: number, sy: number) =>
+                  `M ${x + sx * arm} ${y} L ${x} ${y} L ${x} ${y + sy * arm}`;
+                const dPath = `${b(-off, -off, 1, 1)} ${b(w + off, -off, -1, 1)} ${b(w + off, h + off, -1, -1)} ${b(-off, h + off, 1, -1)}`;
+                return (
+                  <>
+                    <path d={dPath} fill="none" stroke={selAccent} strokeWidth={4 / viewport.zoom} opacity={0.3} pointerEvents="none" />
+                    <path d={dPath} fill="none" stroke={selAccent} strokeWidth={1.5 / viewport.zoom} pointerEvents="none" />
+                  </>
+                );
+              })()}
+              {/* Icon swap chip: a lone selected icon path */}
+              {selectedNodes.length === 1 && onSwapIcon && (() => {
+                const g0 = iconGeomOf(selectedNodes[0]);
+                if (!g0) return null;
+                const z = viewport.zoom;
+                return (
+                  <g
+                    transform={`translate(${selectionBox.width / 2}, ${selectionBox.height + 34 / z})`}
+                    style={{ cursor: 'pointer', pointerEvents: 'auto' } as React.CSSProperties}
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={(e) => { e.stopPropagation(); onSwapIcon(selectedNodes[0].id); }}
+                  >
+                    <rect x={-56 / z} y={-15 / z} width={112 / z} height={30 / z} rx={15 / z} fill="rgba(22,22,28,0.94)" stroke="#a78bfa" strokeOpacity={0.8} strokeWidth={1 / z} />
+                    <g stroke="#a78bfa" strokeWidth={1.4 / z} fill="none" strokeLinecap="round" strokeLinejoin="round">
+                      <path d={`M ${-45 / z} ${-4 / z} H ${-37 / z} M ${-39 / z} ${-6.4 / z} L ${-37 / z} ${-4 / z} L ${-39 / z} ${-1.6 / z}`} />
+                      <path d={`M ${-45 / z} ${4 / z} H ${-37 / z} M ${-43 / z} ${1.6 / z} L ${-45 / z} ${4 / z} L ${-43 / z} ${6.4 / z}`} />
+                    </g>
+                    <text x={-33 / z} y={4.5 / z} fontSize={12 / z} fontWeight="bold" fill="#ffffff" style={{ fontFamily: 'ui-sans-serif, system-ui, sans-serif' }}>swap icon</text>
+                  </g>
+                );
+              })()}
+
+              {/* Fine crosshair at the selection center */}
+              <g pointerEvents="none" opacity={0.9}>
+                <line x1={selectionBox.width / 2 - 9 / viewport.zoom} y1={selectionBox.height / 2} x2={selectionBox.width / 2 + 9 / viewport.zoom} y2={selectionBox.height / 2} stroke={selAccent} strokeWidth={1.2 / viewport.zoom} />
+                <line x1={selectionBox.width / 2} y1={selectionBox.height / 2 - 9 / viewport.zoom} x2={selectionBox.width / 2} y2={selectionBox.height / 2 + 9 / viewport.zoom} stroke={selAccent} strokeWidth={1.2 / viewport.zoom} />
+                <circle cx={selectionBox.width / 2} cy={selectionBox.height / 2} r={2 / viewport.zoom} fill={selAccent} />
+              </g>
+
+              {/* Single-selection Rotation Stem & Handle */}
+              {selectedNodes.length === 1 && (
+                <g>
+                  <line x1={selectionBox.width / 2} y1={0} x2={selectionBox.width / 2} y2={-24 / viewport.zoom} stroke={selAccent} strokeOpacity={0.75} strokeWidth={1.2 / viewport.zoom} />
+                  <circle
+                    cx={selectionBox.width / 2}
+                    cy={-24 / viewport.zoom}
+                    r={22 / viewport.zoom}
+                    fill="transparent" pointerEvents="auto"
+                    className="cursor-grab"
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      try { (e.currentTarget as Element).setPointerCapture(e.pointerId); } catch { /* synthetic ids */ }
+                      const wp = screenToWorld(e.clientX, e.clientY);
+                      interactionRef.current = {
+                        mode: 'rotate',
+                        startScreen: { x: e.clientX, y: e.clientY },
+                        startWorld: wp,
+                        startVp: { ...viewport },
+                        initialNodes: nodes,
+                        moved: false,
+                      };
+                    }}
+                  />
+                  <circle cx={selectionBox.width / 2} cy={-24 / viewport.zoom} r={3.5 / viewport.zoom} fill={selAccent} pointerEvents="none" />
+                </g>
+              )}
+
+              {/* 4 Corner Resize Handles with 44px touch hitboxes */}
+              {selectedNodes.length === 1 &&
+                (['nw', 'ne', 'se', 'sw'] as const).map((corner) => {
+                  const hx = corner.includes('e') ? selectionBox.width : 0;
+                  const hy = corner.includes('s') ? selectionBox.height : 0;
+                  return (
+                    <g key={corner}>
+                      <circle
+                        cx={hx}
+                        cy={hy}
+                        r={22 / viewport.zoom}
+                        fill="transparent" pointerEvents="auto"
+                        className="cursor-nwse-resize"
+                        onPointerDown={(e) => {
+                          e.stopPropagation();
+                          try { (e.currentTarget as Element).setPointerCapture(e.pointerId); } catch { /* synthetic ids */ }
+                          const wp = screenToWorld(e.clientX, e.clientY);
+                          interactionRef.current = {
+                            mode: 'resize',
+                            startScreen: { x: e.clientX, y: e.clientY },
+                            startWorld: wp,
+                            startVp: { ...viewport },
+                            initialNodes: nodes,
+                            resizeCorner: corner,
+                            moved: false,
+                          };
+                        }}
+                      />
+                      </g>
+                  );
+                })}
+
+              {/* Figma-Style On-Canvas Polygon Sides Handle (Scrub 3 to 24 sides) */}
+              {selectedNodes.length === 1 &&
+                selectedNodes[0].type === 'polygon' &&
+                !selectedNodes[0].anchorsModified &&
+                (() => {
+                  const polyNode = selectedNodes[0];
+                  const hp = getPolygonSidesHandleLocal(polyNode);
+                  return (
+                    <g>
+                      <circle
+                        cx={hp.x}
+                        cy={hp.y}
+                        r={22 / viewport.zoom}
+                        fill="transparent" pointerEvents="auto"
+                        className="cursor-ew-resize"
+                        onPointerDown={(e) => {
+                          e.stopPropagation();
+                          const wp = screenToWorld(e.clientX, e.clientY);
+                          interactionRef.current = {
+                            mode: 'polygon_sides',
+                            startScreen: { x: e.clientX, y: e.clientY },
+                            startWorld: wp,
+                            startVp: { ...viewport },
+                            initialNodes: nodes,
+                            anchorNodeId: polyNode.id,
+                            polygonBaseSides: polyNode.sides || 6,
+                            moved: false,
+                          };
+                          setSnapBadge(`${polyNode.sides || 6} sides`);
+                        }}
+                      />
+                      <circle
+                        cx={hp.x}
+                        cy={hp.y}
+                        r={6.5 / viewport.zoom}
+                        fill="#FF4D1A"
+                        stroke="#FFFFFF"
+                        strokeWidth={2 / viewport.zoom}
+                        pointerEvents="none"
+                      />
+                    </g>
+                  );
+                })()}
+            </g>
+          )}
+  </>);  const BEZIER_CHROME = (<>
+{/* Direct Select Anchor & Bezier Handle Editor (runs through one unified path system) */}
+          {activeTool === 'direct_select' &&
+            selectedNodes.length === 1 &&
+            ['rect', 'ellipse', 'polygon', 'star', 'line', 'blob', 'path'].includes(selectedNodes[0].type) &&
+            (() => {
+              const target = selectedNodes[0];
+              const anchors = target.anchors && target.anchors.length > 0 ? target.anchors : nodeToAnchors(target).anchors;
+              const cx = target.width / 2;
+              const cy = target.height / 2;
+              const sidesHandle = target.type === 'polygon' && !target.anchorsModified ? getPolygonSidesHandleLocal(target) : null;
+              return (
+                <g
+                  transform={`translate(${target.x + cx}, ${target.y + cy}) rotate(${target.rotation || 0}) translate(${-cx}, ${-cy})`}
+                >
+                  {anchors.map((a, idx) => (
+                    <g key={a.id}>
+                      <line
+                        x1={a.x}
+                        y1={a.y}
+                        x2={a.inX}
+                        y2={a.inY}
+                        stroke="#FF4D1A"
+                        strokeWidth={1.2 / viewport.zoom}
+                      />
+                      <line
+                        x1={a.x}
+                        y1={a.y}
+                        x2={a.outX}
+                        y2={a.outY}
+                        stroke="#FF4D1A"
+                        strokeWidth={1.2 / viewport.zoom}
+                      />
+                      {/* In Handle */}
+                      <circle
+                        cx={a.inX}
+                        cy={a.inY}
+                        r={18 / viewport.zoom}
+                        fill="transparent" pointerEvents="auto"
+                        onPointerDown={(e) => {
+                          e.stopPropagation();
+                          setSelectedAnchorIdx(idx);
+                          interactionRef.current = {
+                            mode: 'handle_in',
+                            startScreen: { x: e.clientX, y: e.clientY },
+                            startWorld: screenToWorld(e.clientX, e.clientY),
+                            startVp: { ...viewport },
+                            initialNodes: nodes.map((n) => (n.id === target.id && !n.anchors ? { ...n, anchors } : n)),
+                            anchorNodeId: target.id,
+                            anchorIdx: idx,
+                            moved: false,
+                          };
+                        }}
+                      />
+                      <circle
+                        cx={a.inX}
+                        cy={a.inY}
+                        r={3.5 / viewport.zoom}
+                        fill="#FF4D1A"
+                        pointerEvents="none"
+                      />
+                      {/* Out Handle */}
+                      <circle
+                        cx={a.outX}
+                        cy={a.outY}
+                        r={18 / viewport.zoom}
+                        fill="transparent" pointerEvents="auto"
+                        onPointerDown={(e) => {
+                          e.stopPropagation();
+                          setSelectedAnchorIdx(idx);
+                          interactionRef.current = {
+                            mode: 'handle_out',
+                            startScreen: { x: e.clientX, y: e.clientY },
+                            startWorld: screenToWorld(e.clientX, e.clientY),
+                            startVp: { ...viewport },
+                            initialNodes: nodes.map((n) => (n.id === target.id && !n.anchors ? { ...n, anchors } : n)),
+                            anchorNodeId: target.id,
+                            anchorIdx: idx,
+                            moved: false,
+                          };
+                        }}
+                      />
+                      <circle
+                        cx={a.outX}
+                        cy={a.outY}
+                        r={3.5 / viewport.zoom}
+                        fill="#FF4D1A"
+                        pointerEvents="none"
+                      />
+                      {/* Anchor Point (drag to pull vertex, double-tap to toggle Corner <-> Smooth) */}
+                      <circle
+                        cx={a.x}
+                        cy={a.y}
+                        r={20 / viewport.zoom}
+                        fill="transparent" pointerEvents="auto"
+                        onPointerDown={(e) => {
+                          e.stopPropagation();
+                          const nowTap = Date.now();
+                          if (
+                            lastAnchorTapRef.current.idx === idx &&
+                            nowTap - lastAnchorTapRef.current.time < 340
+                          ) {
+                            lastAnchorTapRef.current = { idx: -1, time: 0 };
+                            const toggled = toggleAnchorCornerSmooth(anchors, idx, target.closed !== false);
+                            onCommitNodes(
+                              nodes.map((n) =>
+                                n.id === target.id ? { ...n, anchors: toggled, anchorsModified: true } : n
+                              ),
+                              'Toggled corner / smooth anchor'
+                            );
+                            return;
+                          }
+                          lastAnchorTapRef.current = { idx, time: nowTap };
+                          setSelectedAnchorIdx(idx);
+                          interactionRef.current = {
+                            mode: 'anchor',
+                            startScreen: { x: e.clientX, y: e.clientY },
+                            startWorld: screenToWorld(e.clientX, e.clientY),
+                            startVp: { ...viewport },
+                            initialNodes: nodes.map((n) => (n.id === target.id && !n.anchors ? { ...n, anchors } : n)),
+                            anchorNodeId: target.id,
+                            anchorIdx: idx,
+                            moved: false,
+                          };
+                        }}
+                      />
+                      <rect
+                        x={a.x - 4.5 / viewport.zoom}
+                        y={a.y - 4.5 / viewport.zoom}
+                        width={9 / viewport.zoom}
+                        height={9 / viewport.zoom}
+                        fill={selectedAnchorIdx === idx ? '#2563EB' : '#FFFFFF'}
+                        stroke="#2563EB"
+                        strokeWidth={1.8 / viewport.zoom}
+                        pointerEvents="none"
+                      />
+                    </g>
+                  ))}
+
+                  {/* Polygon Sides Handle also works in Direct Select before vertex edits */}
+                  {sidesHandle && (
+                    <g>
+                      <circle
+                        cx={sidesHandle.x}
+                        cy={sidesHandle.y}
+                        r={22 / viewport.zoom}
+                        fill="transparent" pointerEvents="auto"
+                        className="cursor-ew-resize"
+                        onPointerDown={(e) => {
+                          e.stopPropagation();
+                          const wp = screenToWorld(e.clientX, e.clientY);
+                          interactionRef.current = {
+                            mode: 'polygon_sides',
+                            startScreen: { x: e.clientX, y: e.clientY },
+                            startWorld: wp,
+                            startVp: { ...viewport },
+                            initialNodes: nodes,
+                            anchorNodeId: target.id,
+                            polygonBaseSides: target.sides || 6,
+                            moved: false,
+                          };
+                          setSnapBadge(`${target.sides || 6} sides`);
+                        }}
+                      />
+                      <circle
+                        cx={sidesHandle.x}
+                        cy={sidesHandle.y}
+                        r={6.5 / viewport.zoom}
+                        fill="#FF4D1A"
+                        stroke="#FFFFFF"
+                        strokeWidth={2 / viewport.zoom}
+                        pointerEvents="none"
+                      />
+                    </g>
+                  )}
+                </g>
+              );
+            })()}
+  </>);  return (
     <div
       ref={containerRef}
       className="relative w-full h-full overflow-hidden touch-none select-none bg-[#F7F7F8] dark:bg-[#161616] transition-colors"
@@ -1834,341 +2170,23 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
                 </g>
               );
             })}
-          {/* Selection Bounding Box + Touch Resize/Rotate Handles */}
-          {selectionBox && activeTool === 'select' && !isPlaying && (
-            <g
-              transform={`translate(${selectionBox.x + selectionBox.width / 2}, ${
-                selectionBox.y + selectionBox.height / 2
-              }) rotate(${selectionBox.rotation}) translate(${-selectionBox.width / 2}, ${
-                -selectionBox.height / 2
-              })`}
-            >
-                            {(() => {
-                const w = selectionBox.width, h = selectionBox.height;
-                const arm = Math.min(24, Math.max(10, Math.min(w, h) * 0.22)) / viewport.zoom;
-                const off = 6 / viewport.zoom;
-                const b = (x: number, y: number, sx: number, sy: number) =>
-                  `M ${x + sx * arm} ${y} L ${x} ${y} L ${x} ${y + sy * arm}`;
-                const dPath = `${b(-off, -off, 1, 1)} ${b(w + off, -off, -1, 1)} ${b(w + off, h + off, -1, -1)} ${b(-off, h + off, 1, -1)}`;
-                return (
-                  <>
-                    <path d={dPath} fill="none" stroke={selAccent} strokeWidth={4 / viewport.zoom} opacity={0.3} pointerEvents="none" />
-                    <path d={dPath} fill="none" stroke={selAccent} strokeWidth={1.5 / viewport.zoom} pointerEvents="none" />
-                  </>
-                );
-              })()}
-              {/* Icon swap chip: a lone selected icon path */}
-              {selectedNodes.length === 1 && onSwapIcon && (() => {
-                const g0 = iconGeomOf(selectedNodes[0]);
-                if (!g0) return null;
-                const z = viewport.zoom;
-                return (
-                  <g
-                    transform={`translate(${selectionBox.width / 2}, ${selectionBox.height + 34 / z})`}
-                    style={{ cursor: 'pointer' }}
-                    onPointerDown={(e) => e.stopPropagation()}
-                    onClick={(e) => { e.stopPropagation(); onSwapIcon(selectedNodes[0].id); }}
-                  >
-                    <rect x={-56 / z} y={-15 / z} width={112 / z} height={30 / z} rx={15 / z} fill="rgba(22,22,28,0.94)" stroke="#a78bfa" strokeOpacity={0.8} strokeWidth={1 / z} />
-                    <g stroke="#a78bfa" strokeWidth={1.4 / z} fill="none" strokeLinecap="round" strokeLinejoin="round">
-                      <path d={`M ${-45 / z} ${-4 / z} H ${-37 / z} M ${-39 / z} ${-6.4 / z} L ${-37 / z} ${-4 / z} L ${-39 / z} ${-1.6 / z}`} />
-                      <path d={`M ${-45 / z} ${4 / z} H ${-37 / z} M ${-43 / z} ${1.6 / z} L ${-45 / z} ${4 / z} L ${-43 / z} ${6.4 / z}`} />
-                    </g>
-                    <text x={-33 / z} y={4.5 / z} fontSize={12 / z} fontWeight="bold" fill="#ffffff" style={{ fontFamily: 'ui-sans-serif, system-ui, sans-serif' }}>swap icon</text>
-                  </g>
-                );
-              })()}
+          {/* Selection + bezier chrome render in the overlay svg below (above the blocks layer) */}
+        </g>
+      </svg>
 
-              {/* Fine crosshair at the selection center */}
-              <g pointerEvents="none" opacity={0.9}>
-                <line x1={selectionBox.width / 2 - 9 / viewport.zoom} y1={selectionBox.height / 2} x2={selectionBox.width / 2 + 9 / viewport.zoom} y2={selectionBox.height / 2} stroke={selAccent} strokeWidth={1.2 / viewport.zoom} />
-                <line x1={selectionBox.width / 2} y1={selectionBox.height / 2 - 9 / viewport.zoom} x2={selectionBox.width / 2} y2={selectionBox.height / 2 + 9 / viewport.zoom} stroke={selAccent} strokeWidth={1.2 / viewport.zoom} />
-                <circle cx={selectionBox.width / 2} cy={selectionBox.height / 2} r={2 / viewport.zoom} fill={selAccent} />
-              </g>
-
-              {/* Single-selection Rotation Stem & Handle */}
-              {selectedNodes.length === 1 && (
-                <g>
-                  <line x1={selectionBox.width / 2} y1={0} x2={selectionBox.width / 2} y2={-24 / viewport.zoom} stroke={selAccent} strokeOpacity={0.75} strokeWidth={1.2 / viewport.zoom} />
-                  <circle
-                    cx={selectionBox.width / 2}
-                    cy={-24 / viewport.zoom}
-                    r={22 / viewport.zoom}
-                    fill="transparent"
-                    className="cursor-grab"
-                    onPointerDown={(e) => {
-                      e.stopPropagation();
-                      try { (e.currentTarget as Element).setPointerCapture(e.pointerId); } catch { /* synthetic ids */ }
-                      const wp = screenToWorld(e.clientX, e.clientY);
-                      interactionRef.current = {
-                        mode: 'rotate',
-                        startScreen: { x: e.clientX, y: e.clientY },
-                        startWorld: wp,
-                        startVp: { ...viewport },
-                        initialNodes: nodes,
-                        moved: false,
-                      };
-                    }}
-                  />
-                  <circle cx={selectionBox.width / 2} cy={-24 / viewport.zoom} r={3.5 / viewport.zoom} fill={selAccent} pointerEvents="none" />
-                </g>
-              )}
-
-              {/* 4 Corner Resize Handles with 44px touch hitboxes */}
-              {selectedNodes.length === 1 &&
-                (['nw', 'ne', 'se', 'sw'] as const).map((corner) => {
-                  const hx = corner.includes('e') ? selectionBox.width : 0;
-                  const hy = corner.includes('s') ? selectionBox.height : 0;
-                  return (
-                    <g key={corner}>
-                      <circle
-                        cx={hx}
-                        cy={hy}
-                        r={22 / viewport.zoom}
-                        fill="transparent"
-                        className="cursor-nwse-resize"
-                        onPointerDown={(e) => {
-                          e.stopPropagation();
-                          try { (e.currentTarget as Element).setPointerCapture(e.pointerId); } catch { /* synthetic ids */ }
-                          const wp = screenToWorld(e.clientX, e.clientY);
-                          interactionRef.current = {
-                            mode: 'resize',
-                            startScreen: { x: e.clientX, y: e.clientY },
-                            startWorld: wp,
-                            startVp: { ...viewport },
-                            initialNodes: nodes,
-                            resizeCorner: corner,
-                            moved: false,
-                          };
-                        }}
-                      />
-                      </g>
-                  );
-                })}
-
-              {/* Figma-Style On-Canvas Polygon Sides Handle (Scrub 3 to 24 sides) */}
-              {selectedNodes.length === 1 &&
-                selectedNodes[0].type === 'polygon' &&
-                !selectedNodes[0].anchorsModified &&
-                (() => {
-                  const polyNode = selectedNodes[0];
-                  const hp = getPolygonSidesHandleLocal(polyNode);
-                  return (
-                    <g>
-                      <circle
-                        cx={hp.x}
-                        cy={hp.y}
-                        r={22 / viewport.zoom}
-                        fill="transparent"
-                        className="cursor-ew-resize"
-                        onPointerDown={(e) => {
-                          e.stopPropagation();
-                          const wp = screenToWorld(e.clientX, e.clientY);
-                          interactionRef.current = {
-                            mode: 'polygon_sides',
-                            startScreen: { x: e.clientX, y: e.clientY },
-                            startWorld: wp,
-                            startVp: { ...viewport },
-                            initialNodes: nodes,
-                            anchorNodeId: polyNode.id,
-                            polygonBaseSides: polyNode.sides || 6,
-                            moved: false,
-                          };
-                          setSnapBadge(`${polyNode.sides || 6} sides`);
-                        }}
-                      />
-                      <circle
-                        cx={hp.x}
-                        cy={hp.y}
-                        r={6.5 / viewport.zoom}
-                        fill="#FF4D1A"
-                        stroke="#FFFFFF"
-                        strokeWidth={2 / viewport.zoom}
-                        pointerEvents="none"
-                      />
-                    </g>
-                  );
-                })()}
-            </g>
-          )}
-
-          {/* Direct Select Anchor & Bezier Handle Editor (runs through one unified path system) */}
-          {activeTool === 'direct_select' &&
-            selectedNodes.length === 1 &&
-            ['rect', 'ellipse', 'polygon', 'star', 'line', 'blob', 'path'].includes(selectedNodes[0].type) &&
-            (() => {
-              const target = selectedNodes[0];
-              const anchors = target.anchors && target.anchors.length > 0 ? target.anchors : nodeToAnchors(target).anchors;
-              const cx = target.width / 2;
-              const cy = target.height / 2;
-              const sidesHandle = target.type === 'polygon' && !target.anchorsModified ? getPolygonSidesHandleLocal(target) : null;
-              return (
-                <g
-                  transform={`translate(${target.x + cx}, ${target.y + cy}) rotate(${target.rotation || 0}) translate(${-cx}, ${-cy})`}
-                >
-                  {anchors.map((a, idx) => (
-                    <g key={a.id}>
-                      <line
-                        x1={a.x}
-                        y1={a.y}
-                        x2={a.inX}
-                        y2={a.inY}
-                        stroke="#FF4D1A"
-                        strokeWidth={1.2 / viewport.zoom}
-                      />
-                      <line
-                        x1={a.x}
-                        y1={a.y}
-                        x2={a.outX}
-                        y2={a.outY}
-                        stroke="#FF4D1A"
-                        strokeWidth={1.2 / viewport.zoom}
-                      />
-                      {/* In Handle */}
-                      <circle
-                        cx={a.inX}
-                        cy={a.inY}
-                        r={18 / viewport.zoom}
-                        fill="transparent"
-                        onPointerDown={(e) => {
-                          e.stopPropagation();
-                          setSelectedAnchorIdx(idx);
-                          interactionRef.current = {
-                            mode: 'handle_in',
-                            startScreen: { x: e.clientX, y: e.clientY },
-                            startWorld: screenToWorld(e.clientX, e.clientY),
-                            startVp: { ...viewport },
-                            initialNodes: nodes.map((n) => (n.id === target.id && !n.anchors ? { ...n, anchors } : n)),
-                            anchorNodeId: target.id,
-                            anchorIdx: idx,
-                            moved: false,
-                          };
-                        }}
-                      />
-                      <circle
-                        cx={a.inX}
-                        cy={a.inY}
-                        r={3.5 / viewport.zoom}
-                        fill="#FF4D1A"
-                        pointerEvents="none"
-                      />
-                      {/* Out Handle */}
-                      <circle
-                        cx={a.outX}
-                        cy={a.outY}
-                        r={18 / viewport.zoom}
-                        fill="transparent"
-                        onPointerDown={(e) => {
-                          e.stopPropagation();
-                          setSelectedAnchorIdx(idx);
-                          interactionRef.current = {
-                            mode: 'handle_out',
-                            startScreen: { x: e.clientX, y: e.clientY },
-                            startWorld: screenToWorld(e.clientX, e.clientY),
-                            startVp: { ...viewport },
-                            initialNodes: nodes.map((n) => (n.id === target.id && !n.anchors ? { ...n, anchors } : n)),
-                            anchorNodeId: target.id,
-                            anchorIdx: idx,
-                            moved: false,
-                          };
-                        }}
-                      />
-                      <circle
-                        cx={a.outX}
-                        cy={a.outY}
-                        r={3.5 / viewport.zoom}
-                        fill="#FF4D1A"
-                        pointerEvents="none"
-                      />
-                      {/* Anchor Point (drag to pull vertex, double-tap to toggle Corner <-> Smooth) */}
-                      <circle
-                        cx={a.x}
-                        cy={a.y}
-                        r={20 / viewport.zoom}
-                        fill="transparent"
-                        onPointerDown={(e) => {
-                          e.stopPropagation();
-                          const nowTap = Date.now();
-                          if (
-                            lastAnchorTapRef.current.idx === idx &&
-                            nowTap - lastAnchorTapRef.current.time < 340
-                          ) {
-                            lastAnchorTapRef.current = { idx: -1, time: 0 };
-                            const toggled = toggleAnchorCornerSmooth(anchors, idx, target.closed !== false);
-                            onCommitNodes(
-                              nodes.map((n) =>
-                                n.id === target.id ? { ...n, anchors: toggled, anchorsModified: true } : n
-                              ),
-                              'Toggled corner / smooth anchor'
-                            );
-                            return;
-                          }
-                          lastAnchorTapRef.current = { idx, time: nowTap };
-                          setSelectedAnchorIdx(idx);
-                          interactionRef.current = {
-                            mode: 'anchor',
-                            startScreen: { x: e.clientX, y: e.clientY },
-                            startWorld: screenToWorld(e.clientX, e.clientY),
-                            startVp: { ...viewport },
-                            initialNodes: nodes.map((n) => (n.id === target.id && !n.anchors ? { ...n, anchors } : n)),
-                            anchorNodeId: target.id,
-                            anchorIdx: idx,
-                            moved: false,
-                          };
-                        }}
-                      />
-                      <rect
-                        x={a.x - 4.5 / viewport.zoom}
-                        y={a.y - 4.5 / viewport.zoom}
-                        width={9 / viewport.zoom}
-                        height={9 / viewport.zoom}
-                        fill={selectedAnchorIdx === idx ? '#2563EB' : '#FFFFFF'}
-                        stroke="#2563EB"
-                        strokeWidth={1.8 / viewport.zoom}
-                        pointerEvents="none"
-                      />
-                    </g>
-                  ))}
-
-                  {/* Polygon Sides Handle also works in Direct Select before vertex edits */}
-                  {sidesHandle && (
-                    <g>
-                      <circle
-                        cx={sidesHandle.x}
-                        cy={sidesHandle.y}
-                        r={22 / viewport.zoom}
-                        fill="transparent"
-                        className="cursor-ew-resize"
-                        onPointerDown={(e) => {
-                          e.stopPropagation();
-                          const wp = screenToWorld(e.clientX, e.clientY);
-                          interactionRef.current = {
-                            mode: 'polygon_sides',
-                            startScreen: { x: e.clientX, y: e.clientY },
-                            startWorld: wp,
-                            startVp: { ...viewport },
-                            initialNodes: nodes,
-                            anchorNodeId: target.id,
-                            polygonBaseSides: target.sides || 6,
-                            moved: false,
-                          };
-                          setSnapBadge(`${target.sides || 6} sides`);
-                        }}
-                      />
-                      <circle
-                        cx={sidesHandle.x}
-                        cy={sidesHandle.y}
-                        r={6.5 / viewport.zoom}
-                        fill="#FF4D1A"
-                        stroke="#FFFFFF"
-                        strokeWidth={2 / viewport.zoom}
-                        pointerEvents="none"
-                      />
-                    </g>
-                  )}
-                </g>
-              );
-            })()}
+      {/* Selection chrome overlay: ABOVE the bencho blocks layer so rotation and handles never hide behind objects */}
+      <svg
+        className="absolute inset-0 w-full h-full"
+        style={{ zIndex: 30, pointerEvents: 'none' } as React.CSSProperties}
+        aria-hidden="true"
+      >
+        <g
+          transform={`translate(${canvasSize.w / 2 + viewport.panX}, ${
+            canvasSize.h / 2 + viewport.panY
+          }) scale(${viewport.zoom}) translate(${-artboard.width / 2}, ${-artboard.height / 2})`}
+        >
+          {SELECTION_CHROME}
+          {BEZIER_CHROME}
         </g>
       </svg>
 

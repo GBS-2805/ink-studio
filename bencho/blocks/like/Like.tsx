@@ -119,14 +119,17 @@ export function Like({
   burst = 50,
   color = "Red",
   corner = H / 2,
+  text,
 }: {
+  text?: string;
   start?: number;
   effect?: string;
   burst?: number;
   color?: string;
   corner?: number;
 } = {}) {
-  const base = Math.max(0, Math.round(start));
+  const tnum = text && text.trim() ? Number(text.replace(/[^0-9.-]/g, "")) : NaN;
+  const base = Math.max(0, Math.round(Number.isFinite(tnum) ? tnum : start));
   const [liked, setLiked] = useState(false);
   const [beat, setBeat] = useState(0);
   const count = base + (liked ? 1 : 0);

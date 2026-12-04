@@ -104,7 +104,7 @@ const ITEMS = [
 const CRT_CORNER = 20;
 const CRT_MAX = 40;
 
-export function Create({ corner = CRT_CORNER }: { corner?: number } = {}) {
+export function Create({ text, corner = CRT_CORNER }: { text?: string; corner?: number } = {}) {
   const [open, setOpen] = useState(false);
   const [sink, setSink] = useState(false);
 
@@ -269,7 +269,7 @@ export function Create({ corner = CRT_CORNER }: { corner?: number } = {}) {
           <Plus size={16} strokeWidth={2} />
         </span>
         <span className="crt-say" style={{ width: sayW || undefined }}>
-          <span ref={say}>Create</span>
+          <span ref={say}>{text ?? "Create"}</span>
         </span>
       </button>
 

@@ -8,7 +8,7 @@
  */
 import type { DesignTokens, SceneNode } from '../types';
 import { uid } from './vectorMath';
-import { BENCHO_DIRS } from './benchoRegistry';
+import { BENCHO_DIRS, BENCHO_TEXT } from './benchoRegistry';
 
 export type BenchoCat = 'all' | 'press' | 'hover' | 'drag' | 'swipe' | 'slide' | 'type' | 'select' | 'sounds';
 
@@ -113,6 +113,7 @@ export function buildBenchoNodes(_tokens: DesignTokens, c: { x: number; y: numbe
       name: block.name,
       type: 'card',
       kitId: 'bencho-block',
+      cardTitle: BENCHO_TEXT[block.id],
       benchoBlock: BENCHO_DIRS[block.id] || block.id,
       x: Math.round(c.x - 120),
       y: Math.round(c.y - 65),

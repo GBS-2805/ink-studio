@@ -115,9 +115,11 @@ export function VoiceNote({
   /* how far the pill overshoots as it opens and closes, 0..100 */
   bounce = 40,
   corner = H / 2,
+  text,
 }: {
   bars?: number;
   gain?: number;
+  text?: string;
   bounce?: number;
   corner?: number;
 } = {}) {
@@ -341,7 +343,7 @@ export function VoiceNote({
         {phase === "idle" && (
           <span key="idle" className="vn-in vn-idle">
             <MicMark />
-            Hold to record
+            {text ?? "Hold to record"}
           </span>
         )}
 

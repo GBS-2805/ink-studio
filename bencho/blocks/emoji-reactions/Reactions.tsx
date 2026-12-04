@@ -144,11 +144,13 @@ export function Reactions({
   bounce = 45,
   set = "Work",
   corner = 20,
+  text,
 }: {
   magnify?: number;
   bounce?: number;
   set?: string;
   corner?: number;
+  text?: string;
 } = {}) {
   const still = stillness();
   const emo = SETS[set] ?? SETS.Work;
@@ -340,7 +342,7 @@ export function Reactions({
             transition={{ duration: open ? 0.09 : 0.22, delay: open ? 0 : 0.08 }}
             aria-hidden={open || undefined}
           >
-            Shipped the new onboarding flow
+            {text ?? "Shipped the new onboarding flow"}
           </motion.span>
           <AnimatePresence>
             {open && (

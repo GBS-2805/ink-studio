@@ -91,6 +91,7 @@ const BenchoMount: React.FC<{
   onSwapBlockIcon?: (nodeId: string, iconName: string) => void;
 }> = ({ node, selected, zoom, nodes, onSelectIds, onLiveUpdateNodes, onCommitNodes, onSwapBlockIcon }) => {
   const dir = (node as { benchoBlock?: string }).benchoBlock as string;
+  const blockText = (node as { cardTitle?: string }).cardTitle;
   const Comp = getBenchoComponent(dir);
   const contentRef = useRef<HTMLDivElement | null>(null);
   const [nat, setNat] = useState<{ w: number; h: number } | null>(null);
@@ -132,7 +133,7 @@ const BenchoMount: React.FC<{
   useEffect(() => {
     appliedRef.current = false;
     setNat(null);
-  }, [dir]);
+  }, [dir, blockText]);
 
   /* measure the block's natural size and fit the scene node to it once */
   useLayoutEffect(() => {
@@ -228,7 +229,7 @@ const BenchoMount: React.FC<{
                 onSwap: onSwapBlockIcon ? (iconName: string) => onSwapBlockIcon(node.id, iconName) : undefined,
               }}
             >
-              <Comp />
+              <Comp text={blockText} />
             </BlockIconCtx.Provider>
           </Suspense>
         ) : null}

@@ -30,7 +30,8 @@ const S = 0.78;
 const IN = 0.75;
 
 export function LabelInput({
-  field = "Email",
+  field,
+  text,
   /* the field's corner, px — at half the height it is a pill */
   corner = 20,
   /* a showcase, not a form: on a touch screen, keep the device's
@@ -39,12 +40,14 @@ export function LabelInput({
   showcase = false,
 }: {
   field?: string;
+  text?: string;
   corner?: number;
   showcase?: boolean;
 } = {}) {
   const r = clamp(corner, 0, H / 2);
-  const secret = field === "Password";
-  const label = secret ? "Password" : "Email";
+  const f = field ?? text ?? "Email";
+  const secret = f === "Password";
+  const label = secret ? "Password" : f;
   const id = `lbi-${useId().replace(/:/g, "")}`;
 
   const [focus, setFocus] = useState(false);

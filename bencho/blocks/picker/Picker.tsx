@@ -151,10 +151,12 @@ export function Picker({
   overlap = LAP,
   /* "Row" or "Grid" — see quad() above */
   stack = "Row",
+  text,
 }: {
   corner?: number;
   overlap?: number;
   stack?: string;
+  text?: string;
 } = {}) {
   /* open, and with two already chosen. A picker drawn shut is
      a pill with a word in it: true of the component and
@@ -328,7 +330,7 @@ export function Picker({
             verb, and it goes the moment there is a face,
             because a label beside three pictures is the control
             describing itself instead of answering. */}
-        {picked.length === 0 && <span className="pik-say">Unassigned</span>}
+        {picked.length === 0 && <span className="pik-say">{text ?? "Unassigned"}</span>}
 
         <ChevronDown className="pik-chev" size={16} strokeWidth={2} aria-hidden="true" />
       </button>

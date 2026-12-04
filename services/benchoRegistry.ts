@@ -14,6 +14,23 @@ import.meta.glob('../bencho/blocks/*/*.css', { eager: true }) as Record<string, 
 
 export const BENCHO_DIRS: Record<string, string> = {"huddle": "huddle", "asset-swap": "asset-swap", "like": "like", "voice-note": "voice-note", "generate": "generate", "step-player": "step-player", "todo-tower": "todo-tower", "checklist": "checklist", "palette": "palette", "liquid-toggle": "liq-toggle", "now-playing": "sound", "search": "seek", "create-menu": "liq-create", "card-swap": "card-swap", "carousel": "carousel", "stacked-bars": "stacked-bars", "ascii-wake": "ascii-wake", "context-meter": "context-meter", "toast-stack": "toast-stack", "emoji-reactions": "emoji-reactions", "heat-map": "heat-word", "eye-tracker": "eye-tracker", "particles": "particles", "image-accordion": "image-accordion", "action-node": "action-node", "magnifying-dock": "dock", "tilt-card": "tilt", "wake-slider": "wake-slider", "time-scrubber": "time-scrubber", "slingshot": "slingshot", "rolling-counter": "rolling-counter", "folding-bill": "folding-bill", "image-compare": "image-compare", "signature-pad": "signature", "glass-bubble": "glass-bubble", "slide-to-confirm": "slide-confirm", "pull-to-refresh": "pull", "dragging-ball": "drag-ball", "label-input": "label-input", "one-time-code": "one-time-code", "magnetic-select": "magnet-select", "assignees": "picker", "aspect-ratio": "aspect"};
 
+/* each block's primary visible text; the inspector Title field drives it via the `text` prop */
+export const BENCHO_TEXT: Record<string, string> = {
+  like: '1,300',
+  'emoji-reactions': 'Shipped the new onboarding flow',
+  huddle: 'Huddle',
+  generate: 'Generate',
+  'create-menu': 'Create',
+  assignees: 'Unassigned',
+  'signature-pad': 'Sign here',
+  'slide-to-confirm': 'Slide to confirm',
+  'context-meter': 'Context',
+  'stacked-bars': 'Traffic',
+  'now-playing': 'Cabra Field',
+  'voice-note': 'Hold to record',
+  'label-input': 'Email',
+};
+
 const BENCHO_EXPORT: Record<string, string> = {"action-node": "ActionNode", "ascii-wake": "AsciiWake", "aspect": "Aspect", "asset-swap": "Swap", "card-swap": "CardSwap", "carousel": "Carousel", "checklist": "Checklist", "context-meter": "ContextMeter", "dock": "GlassDock", "drag-ball": "Ball", "emoji-reactions": "Reactions", "eye-tracker": "Watcher", "folding-bill": "FoldingBill", "generate": "Generate", "glass-bubble": "LiquidGlass", "heat-word": "HeatWord", "huddle": "Huddle", "image-accordion": "Accordion", "image-compare": "Compare", "label-input": "LabelInput", "like": "Like", "liq-create": "Create", "liq-toggle": "Toggle", "magnet-select": "MagneticSelect", "one-time-code": "Otp", "palette": "Palette", "particles": "Particles", "picker": "Picker", "pull": "Balance", "rolling-counter": "Counter", "seek": "Seek", "signature": "Signature", "slide-confirm": "SlideConfirm", "slingshot": "Slingshot", "sound": "Sound", "stacked-bars": "StackedBars", "step-player": "StepPlayer", "tilt": "Tilt", "time-scrubber": "Scrub", "toast-stack": "ToastStack", "todo-tower": "Tower", "voice-note": "VoiceNote", "wake-slider": "WakeSlider"};
 
 const glob = import.meta.glob('../bencho/blocks/*/*.tsx') as Record<string, () => Promise<Record<string, unknown>>>;

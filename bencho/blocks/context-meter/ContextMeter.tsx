@@ -119,9 +119,11 @@ export function ContextMeter({
   style = "Bar",
   /* the five hues, or strengths of the ink */
   colour = "Colour",
+  text,
 }: {
   style?: MeterStyle;
   colour?: "Colour" | "Mono";
+  text?: string;
 } = {}) {
   const [compact, setCompact] = useState(false);
   const [hot, setHot] = useState<string | null>(null);
@@ -150,7 +152,7 @@ export function ContextMeter({
     >
       {/* only what reads at a glance: the name, and the one action */}
       <div className="ctx-head">
-        <span className="ctx-title">Context</span>
+        <span className="ctx-title">{text ?? "Context"}</span>
         <button type="button" className="ctx-act" data-quiet={compact || undefined} onClick={() => { setMoved(true); setCompact((v) => !v); }}>
           {compact ? "Undo" : "Compact"}
         </button>
