@@ -1,0 +1,142 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Bencho block kit catalogue (bencho.dev, github.com/cabralorenzo/bencho).
+ * 43 free MIT blocks organised by interaction type, plus 30 synthesised sounds.
+ * Names, categories and one-line descriptions follow the upstream README.
+ */
+import type { DesignTokens, SceneNode } from '../types';
+import { uid } from './vectorMath';
+
+export type BenchoCat = 'all' | 'press' | 'hover' | 'drag' | 'swipe' | 'slide' | 'type' | 'select' | 'sounds';
+
+export type BenchoKind =
+  | 'like' | 'drop' | 'wake' | 'heat' | 'sling' | 'counter' | 'check' | 'tower'
+  | 'stack' | 'wave' | 'glass' | 'steps' | 'palette' | 'field' | 'code' | 'pill'
+  | 'dock' | 'menu' | 'coins' | 'toast' | 'eyes' | 'particles' | 'accordion'
+  | 'node' | 'bars' | 'scrub' | 'bill' | 'compare' | 'sign' | 'pull' | 'ball'
+  | 'select' | 'ratio';
+
+export interface BenchoBlock {
+  id: string;
+  name: string;
+  cat: Exclude<BenchoCat, 'all' | 'sounds'>;
+  desc: string;
+  kind: BenchoKind;
+  accent?: string;
+}
+
+export const BENCHO_CATS: [BenchoCat, string][] = [
+  ['all', 'All 43'],
+  ['press', 'Press 13'],
+  ['hover', 'Hover 12'],
+  ['drag', 'Drag 9'],
+  ['swipe', 'Swipe 2'],
+  ['slide', 'Slide 2'],
+  ['type', 'Type 2'],
+  ['select', 'Select 3'],
+  ['sounds', 'Sounds 30'],
+];
+
+export const BENCHO_BLOCKS: BenchoBlock[] = [
+  // PRESS 13
+  { id: 'huddle', name: 'Huddle', cat: 'press', kind: 'wave', desc: 'Join a voice room, your orb pops in' },
+  { id: 'asset-swap', name: 'Asset swap', cat: 'press', kind: 'coins', desc: 'Flip the arrow, tap a coin to swap' },
+  { id: 'like', name: 'Like', cat: 'press', kind: 'like', desc: 'Heart pops, count rolls up a digit' },
+  { id: 'voice-note', name: 'Voice note', cat: 'press', kind: 'wave', desc: 'Hold to record, slide left to bin' },
+  { id: 'generate', name: 'Generate', cat: 'press', kind: 'glass', desc: 'An image resolves under glass' },
+  { id: 'step-player', name: 'Step player', cat: 'press', kind: 'steps', desc: 'Steps fill as bars, ease to the next' },
+  { id: 'todo-tower', name: 'Todo tower', cat: 'press', kind: 'tower', desc: 'To-dos stacked like bricks' },
+  { id: 'checklist', name: 'Checklist', cat: 'press', kind: 'check', desc: 'Tick draws in, words strike out' },
+  { id: 'palette', name: 'Palette', cat: 'press', kind: 'palette', desc: 'Press for a palette that goes together' },
+  { id: 'liquid-toggle', name: 'Liquid toggle', cat: 'press', kind: 'drop', desc: 'Droplet stretches as it slides' },
+  { id: 'now-playing', name: 'Now playing', cat: 'press', kind: 'steps', desc: 'Bar opens into a full player' },
+  { id: 'search', name: 'Search', cat: 'press', kind: 'field', desc: 'Icon opens into the field as one' },
+  { id: 'create-menu', name: 'Create menu', cat: 'press', kind: 'menu', desc: 'Pill spreads into the menu it was' },
+  // SWIPE 2
+  { id: 'card-swap', name: 'Card swap', cat: 'swipe', kind: 'stack', desc: 'Fling the front card to the back' },
+  { id: 'carousel', name: 'Carousel', cat: 'swipe', kind: 'stack', accent: 'lean', desc: 'Cards drift and lean, swipe round' },
+  // HOVER 12
+  { id: 'stacked-bars', name: 'Stacked bars', cat: 'hover', kind: 'bars', desc: 'A month of visits, one day ringed' },
+  { id: 'ascii-wake', name: 'ASCII wake', cat: 'hover', kind: 'heat', accent: 'ink', desc: 'Ink-dot cube with a character wake' },
+  { id: 'context-meter', name: 'Context meter', cat: 'hover', kind: 'steps', desc: 'Context window as a stacked bar' },
+  { id: 'toast-stack', name: 'Toast stack', cat: 'hover', kind: 'toast', desc: 'Toasts peek, spring apart on hover' },
+  { id: 'emoji-reactions', name: 'Emoji reactions', cat: 'hover', kind: 'pill', desc: 'Message becomes a pill of emoji' },
+  { id: 'heat-map', name: 'Heat map', cat: 'hover', kind: 'heat', desc: 'Dots melt into a heat map' },
+  { id: 'eye-tracker', name: 'Eye tracker', cat: 'hover', kind: 'eyes', desc: 'Eyes follow your cursor around' },
+  { id: 'particles', name: 'Particles', cat: 'hover', kind: 'particles', desc: 'Dots scatter, spring home' },
+  { id: 'image-accordion', name: 'Image accordion', cat: 'hover', kind: 'accordion', desc: 'Hover opens a photo, neighbours give' },
+  { id: 'action-node', name: 'Action node', cat: 'hover', kind: 'node', desc: 'Automation step with folded controls' },
+  { id: 'magnifying-dock', name: 'Magnifying dock', cat: 'hover', kind: 'dock', desc: 'Dock icons swell toward the cursor' },
+  { id: 'tilt-card', name: 'Tilt card', cat: 'hover', kind: 'glass', accent: 'tilt', desc: 'Photo card sinks under the pointer' },
+  // SLIDE 2
+  { id: 'wake-slider', name: 'Wake slider', cat: 'slide', kind: 'wake', desc: 'Bars spring up in a wake' },
+  { id: 'time-scrubber', name: 'Time scrubber', cat: 'slide', kind: 'scrub', desc: 'Drag the ruler, fling coasts to step' },
+  // DRAG 9
+  { id: 'slingshot', name: 'Slingshot', cat: 'drag', kind: 'sling', desc: 'Pull, release, it flies home' },
+  { id: 'rolling-counter', name: 'Rolling counter', cat: 'drag', kind: 'counter', desc: 'Digits roll like an odometer' },
+  { id: 'folding-bill', name: 'Folding bill', cat: 'drag', kind: 'bill', desc: 'Grab, drag and fold a bill' },
+  { id: 'image-compare', name: 'Image compare', cat: 'drag', kind: 'compare', desc: 'Drag the line to compare pictures' },
+  { id: 'signature-pad', name: 'Signature pad', cat: 'drag', kind: 'sign', desc: 'Ink thins with speed, Clear rewinds' },
+  { id: 'glass-bubble', name: 'Glass bubble', cat: 'drag', kind: 'glass', desc: 'A glass ball bends the picture' },
+  { id: 'slide-to-confirm', name: 'Slide to confirm', cat: 'drag', kind: 'scrub', accent: 'confirm', desc: 'Past the mark it finishes itself' },
+  { id: 'pull-to-refresh', name: 'Pull to refresh', cat: 'drag', kind: 'pull', desc: 'Pull down, it stretches, refresh' },
+  { id: 'dragging-ball', name: 'Dragging ball', cat: 'drag', kind: 'ball', desc: 'Swells under the pointer, squeezes' },
+  // TYPE 2
+  { id: 'label-input', name: 'Label input', cat: 'type', kind: 'field', desc: 'Label lifts into the top edge' },
+  { id: 'one-time-code', name: 'One-time code', cat: 'type', kind: 'code', desc: 'Six boxes that are one field' },
+  // SELECT 3
+  { id: 'magnetic-select', name: 'Magnetic select', cat: 'select', kind: 'select', desc: 'Option swells, others pushed aside' },
+  { id: 'assignees', name: 'Assignees', cat: 'select', kind: 'pill', accent: 'faces', desc: 'Faces stack up in the pill' },
+  { id: 'aspect-ratio', name: 'Aspect ratio', cat: 'select', kind: 'ratio', desc: 'Crop switches, same area each time' },
+];
+
+const isDarkSurface = (hex: string): boolean => {
+  try {
+    const h = hex.replace('#', '');
+    const r = parseInt(h.slice(0, 2), 16);
+    const g = parseInt(h.slice(2, 4), 16);
+    const b = parseInt(h.slice(4, 6), 16);
+    return (r * 299 + g * 587 + b * 114) / 1000 < 128;
+  } catch {
+    return false;
+  }
+};
+
+/** A bencho block lands on the board as a token-bound card carrying its name, description and interaction tag. */
+export function buildBenchoNodes(tokens: DesignTokens, c: { x: number; y: number }, block: BenchoBlock): SceneNode[] {
+  const dark = isDarkSurface(tokens.surface);
+  const borderCol = dark ? '#3F3F46' : '#D4D4D8';
+  return [
+    {
+      id: uid('ben'),
+      name: block.name,
+      type: 'card',
+      kitId: 'bencho-block',
+      tokenBound: true,
+      x: Math.round(c.x - 95),
+      y: Math.round(c.y - 55),
+      width: 190,
+      height: 110,
+      rotation: 0,
+      scaleX: 1,
+      scaleY: 1,
+      fill: tokens.surface,
+      stroke: borderCol,
+      strokeWidth: 1.25,
+      opacity: 1,
+      blendMode: 'normal',
+      visible: true,
+      locked: false,
+      cornerRadius: Math.min(tokens.radius, 8),
+      cardEyebrow: block.cat.toUpperCase(),
+      cardTitle: block.name,
+      cardSubtitle: block.desc,
+      cardAction: 'BENCHO.DEV →',
+      effects: [],
+      keyframes: {},
+      staggerMs: 0,
+    } as unknown as SceneNode,
+  ];
+}

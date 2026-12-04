@@ -36,9 +36,9 @@ import {
   ARTBOARD_PRESETS,
   COLOR_SYSTEMS,
   createInitialScene,
-  KIT_CATALOG,
   STARTER_TOKENS,
 } from './services/kitsData';
+import { BENCHO_BLOCKS, buildBenchoNodes } from './services/benchoKit';
 import { clamp, performBooleanOp, uid } from './services/vectorMath';
 import { VectorCanvas } from './components/VectorCanvas';
 import { GooeyToolWheel, WheelItem } from './components/GooeyToolWheel';
@@ -316,13 +316,13 @@ export const App: React.FC = () => {
     [nodes, commitNodes]
   );
 
-  const handleDropKit = useCallback(
-    (kitId: string) => {
-      const kit = KIT_CATALOG.find((k) => k.id === kitId);
-      if (!kit) return;
+  const handleDropBencho = useCallback(
+    (blockId: string) => {
+      const block = BENCHO_BLOCKS.find((b) => b.id === blockId);
+      if (!block) return;
       const center = { x: artboard.width / 2, y: artboard.height / 2 };
-      const created = kit.buildNodes(tokens, center);
-      commitNodes([...nodes, ...created], `Added ${kit.name} to board`);
+      const created = buildBenchoNodes(tokens, center, block);
+      commitNodes([...nodes, ...created], `Added ${block.name} to board`);
       setSelectedIds(created.map((c) => c.id));
       if (window.innerWidth < 768) {
         setActiveSheet(null);
@@ -1076,14 +1076,14 @@ export const App: React.FC = () => {
           announce(`Artboard set to ${ab.name}`);
         }}
         onApplyTokens={handleApplyTokens}
-        onDropKit={handleDropKit}
+        onDropBencho={handleDropBencho}
         onMotionChange={(patch) => setMotion((prev) => ({ ...prev, ...patch }))}
         onDuplicate={handleDuplicate}
         onDelete={handleDelete}
         onAnnounce={announce}
       />
 
-      <WheelSettingsSheet open={wheelSettingsOpen} onClose={() => setWheelSettingsOpen(false)} />
+      <WheelSettingsSheet open={wheelSettingsOpen} onClose={() => setWheelSettingsOpen(false)} theme={theme} />
     </div>
   );
 };
