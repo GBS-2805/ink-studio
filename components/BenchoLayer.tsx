@@ -8,7 +8,7 @@
  * sounds are the block's own. Drag on a block moves the node; press interacts.
  */
 import React, { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { getBenchoComponent } from '../services/benchoRegistry';
+import { getKitComponent } from '../services/benchoRegistry';
 import { BENCHO_SETTINGS } from '../services/benchoSettings';
 import { BlockIconCtx } from '../services/blockIcons';
 import type { Artboard, SceneNode } from '../types';
@@ -93,7 +93,7 @@ const BenchoMount: React.FC<{
 }> = ({ node, selected, zoom, nodes, onSelectIds, onLiveUpdateNodes, onCommitNodes, onSwapBlockIcon }) => {
   const dir = (node as { benchoBlock?: string }).benchoBlock as string;
   const blockText = (node as { cardTitle?: string }).cardTitle;
-  const Comp = getBenchoComponent(dir);
+  const Comp = getKitComponent(dir);
   const contentRef = useRef<HTMLDivElement | null>(null);
   const [nat, setNat] = useState<{ w: number; h: number } | null>(null);
   const appliedRef = useRef(false);

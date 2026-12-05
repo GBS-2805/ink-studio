@@ -12,7 +12,7 @@ import React, { Suspense, useEffect, useRef, useState } from 'react';
 import { BENCHO_DIRS, getBenchoComponent } from '../services/benchoRegistry';
 
 export const BenchoLivePreview: React.FC<{ id: string; name: string }> = ({ id, name }) => {
-  const Comp = getBenchoComponent(BENCHO_DIRS[id] || id);
+  const Comp = getKitComponent(BENCHO_DIRS[id] || id);
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const innerRef = useRef<HTMLDivElement | null>(null);
   const [k, setK] = useState(0);
