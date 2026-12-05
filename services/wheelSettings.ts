@@ -64,6 +64,7 @@ export function saveWheelSettings(patch: Partial<WheelSettings>): WheelSettings 
   } catch {
     /* ignore */
   }
+  applyAccentVars();
   listeners.forEach((l) => l());
   return cached;
 }
@@ -88,3 +89,16 @@ export const WHEEL_ACCENTS: Record<WheelPalette, WheelAccents> = {
     handle: 'linear-gradient(90deg, #FF323C 0%, #FF9628 34%, #FFE464 52%, #78D7FF 100%)',
   },
 };
+
+/** Chrome accents across the editor follow the chosen wheel theme via CSS vars. */
+export function applyAccentVars(): void {
+  if (typeof document === 'undefined') return;
+  try {
+    const acc = WHEEL_ACCENTS[loadWheelSettings().palette];
+    document.documentElement.style.setProperty('--wheel-accent', acc.dot);
+    document.documentElement.style.setProperty('--wheel-accent-soft', acc.track);
+  } catch {
+    /* non-DOM env */
+  }
+}
+applyAccentVars();

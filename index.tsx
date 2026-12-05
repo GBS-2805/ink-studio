@@ -31,7 +31,7 @@ class RootErrorBoundary extends React.Component<
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="min-h-[40px] px-4 rounded-xl bg-[#EB631B] text-[#13151A] text-xs font-bold"
+              className="min-h-[40px] px-4 rounded-xl bg-[var(--wheel-accent)] text-[#13151A] text-xs font-bold"
             >
               Reload Studio
             </button>

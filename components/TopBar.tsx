@@ -41,6 +41,7 @@ interface TopBarProps {
   onCycleGrid: () => void;
   onOpenWheelSettings?: () => void;
   onExportPoster?: () => void;
+  onExportSvg?: () => void;
   user?: { name: string; isGoogle: boolean } | null;
   onSignIn?: () => void;
   onSignOut?: () => void;
@@ -65,6 +66,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onCycleGrid,
   onOpenWheelSettings,
   onExportPoster,
+  onExportSvg,
   user,
   onSignIn,
   onSignOut,
@@ -178,6 +180,9 @@ export const TopBar: React.FC<TopBarProps> = ({
                 </button>
                 <button type="button" onClick={() => { onExportPoster?.(); setMoreMenuOpen(false); }} className="w-full min-h-[40px] px-3 rounded-xl text-left text-xs font-semibold flex items-center gap-2.5 hover:bg-white/10 focus-ring">
                   <Download size={15} /> Export poster
+                </button>
+                <button type="button" onClick={() => { onExportSvg?.(); setMoreMenuOpen(false); }} className="w-full min-h-[40px] px-3 rounded-xl text-left text-xs font-semibold flex items-center gap-2.5 hover:bg-white/10 focus-ring">
+                  <FileCode size={15} /> Export SVG
                 </button>
                 <button type="button" onClick={() => { onOpenWheelSettings?.(); setMoreMenuOpen(false); }} className="w-full min-h-[40px] px-3 rounded-xl text-left text-xs font-semibold flex items-center gap-2.5 hover:bg-white/10 focus-ring">
                   <Settings2 size={15} /> Wheel settings
@@ -363,6 +368,16 @@ export const TopBar: React.FC<TopBarProps> = ({
                 className="w-full min-h-[40px] px-3 rounded-xl text-left text-xs font-semibold flex items-center gap-2.5 hover:bg-white/10 focus-ring"
               >
                 <Download size={15} /> Export poster
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onExportSvg?.();
+                  setMoreMenuOpen(false);
+                }}
+                className="w-full min-h-[40px] px-3 rounded-xl text-left text-xs font-semibold flex items-center gap-2.5 hover:bg-white/10 focus-ring"
+              >
+                <FileCode size={15} /> Export SVG
               </button>
               <button
                 type="button"

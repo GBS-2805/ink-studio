@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import React, { useEffect, useRef, useState } from 'react';
-import { loadWheelSettings, subscribeWheelSettings, WHEEL_ACCENTS, type WheelPalette } from '../services/wheelSettings';
+import { loadWheelSettings, saveWheelSettings, subscribeWheelSettings, WHEEL_ACCENTS, type WheelPalette, type WheelSettings } from '../services/wheelSettings';
 import {
   ArrowDown,
   ArrowUp,
@@ -37,6 +37,14 @@ import {
   Upload,
   Waves,
   X,
+  AlignStartHorizontal,
+  AlignCenterHorizontal,
+  AlignEndHorizontal,
+  AlignStartVertical,
+  AlignCenterVertical,
+  AlignEndVertical,
+  AlignHorizontalDistributeCenter,
+  AlignVerticalDistributeCenter,
 } from 'lucide-react';
 import {
   Artboard,
@@ -253,8 +261,73 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
   onDelete,
   onAnnounce,
 }) => {
-  const [wheelPal, setWheelPal] = useState<WheelPalette>(loadWheelSettings().palette);
-  useEffect(() => subscribeWheelSettings(() => setWheelPal(loadWheelSettings().palette)), []);
+  const [wheelCfg, setWheelCfg] = useState<WheelSettings>(loadWheelSettings());
+  const wheelPal = wheelCfg.palette;
+  useEffect(() => subscribeWheelSettings(() => setWheelCfg({ ...loadWheelSettings() })), []);
+  const [sheetH, setSheetH] = useState(38);
+  const [uniform, setUniform] = useState(false);
+  const dragRef = useRef<{ startY: number; startH: number } | null>(null);
+  const SNAP_HEIGHTS = [30, 60, 92];
+  const snapSheetH = (h: number) => SNAP_HEIGHTS.reduce((a, b) => (Math.abs(b - h) < Math.abs(a - h) ? b : a));
+  const onHandleDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragRef.current = { startY: e.clientY, startH: sheetH };
+    e.preventDefault();
+  };
+  const onHandleMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragRef.current) return;
+    const { startY, startH } = dragRef.current;
+    const vh = (((startH / 100) * window.innerHeight) + (startY - e.clientY)) / window.innerHeight * 100;
+    setSheetH(Math.max(24, Math.min(92, vh)));
+  };
+  const onHandleUp = () => {
+    if (!dragRef.current) return;
+    dragRef.current = null;
+    setSheetH((h) => snapSheetH(h));
+  };
+  const alignDistribute = (mode: string) => {
+    const sel = nodes.filter((n) => selectedIds.includes(n.id));
+    if (sel.length < 2) return;
+    if (mode.startsWith('dist')) {
+      const axis = mode.endsWith('h') ? 'x' : 'y';
+      const arr = [...sel].sort((a, b) => (axis === 'x' ? a.x - b.x : a.y - b.y));
+      if (arr.length < 3) return;
+      const first = arr[0];
+      const last = arr[arr.length - 1];
+      const start = axis === 'x' ? first.x : first.y;
+      const end = axis === 'x' ? last.x + last.width : last.y + last.height;
+      const sizes = arr.reduce((s, n) => s + (axis === 'x' ? n.width : n.height), 0);
+      const gap = (end - start - sizes) / (arr.length - 1);
+      let cursor = start;
+      const next = nodes.map((n) => {
+        const idx = arr.indexOf(n);
+        if (idx === -1) return n;
+        const pos = cursor;
+        cursor += (axis === 'x' ? n.width : n.height) + gap;
+        return axis === 'x' ? { ...n, x: pos } : { ...n, y: pos };
+      });
+      onCommitNodes(next, 'Distributed selection');
+      return;
+    }
+    const minX = Math.min(...sel.map((n) => n.x));
+    const maxX = Math.max(...sel.map((n) => n.x + n.width));
+    const minY = Math.min(...sel.map((n) => n.y));
+    const maxY = Math.max(...sel.map((n) => n.y + n.height));
+    const boxFor = (n: SceneNode): Partial<SceneNode> => {
+      switch (mode) {
+        case 'left': return { x: minX };
+        case 'hcenter': return { x: (minX + maxX) / 2 - n.width / 2 };
+        case 'right': return { x: maxX - n.width };
+        case 'top': return { y: minY };
+        case 'vcenter': return { y: (minY + maxY) / 2 - n.height / 2 };
+        default: return { y: maxY - n.height };
+      }
+    };
+    onCommitNodes(
+      nodes.map((n) => (selectedIds.includes(n.id) ? { ...n, ...boxFor(n) } : n)),
+      'Aligned selection'
+    );
+  };
   const [selectedEasing, setSelectedEasing] = useState<EasingType>('spring');
   const [kitFilter, setKitFilter] = useState<BenchoCat>('all');
   const [industrialFilter, setIndustrialFilter] = useState<'all' | KitCategory>('all');
@@ -419,11 +492,22 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
   return (
     <aside
       aria-label="Studio panel"
+      style={{ '--sheet-h': `${sheetH}vh` } as React.CSSProperties}
       onClickCapture={swallowJustOpenedClick}
-      className="fixed bottom-0 inset-x-0 md:inset-x-auto md:right-4 md:bottom-4 md:top-16 md:w-96 z-40 bg-white/95 dark:bg-[#222227]/95 backdrop-blur-lg border-t md:border border-slate-200 dark:border-white/10 text-[#13151A] dark:text-[#F4EFE6] rounded-t-3xl md:rounded-2xl shadow-2xl flex flex-col max-h-[38vh] md:max-h-none pb-safe"
+      className="fixed bottom-0 inset-x-0 md:inset-x-auto md:right-4 md:bottom-4 md:top-16 md:w-96 z-40 bg-white/95 dark:bg-[#222227]/95 backdrop-blur-lg border-t md:border border-slate-200 dark:border-white/10 text-[#13151A] dark:text-[#F4EFE6] rounded-t-3xl md:rounded-2xl shadow-2xl flex flex-col h-[var(--sheet-h)] max-h-[92vh] md:h-auto md:max-h-none pb-safe"
     >
       {/* Mobile Drag Handle */}
-      <div className="md:hidden w-10 h-1.5 rounded-full mx-auto mt-2.5 mb-1 shrink-0" style={{ background: WHEEL_ACCENTS[wheelPal].handle }} />
+      <div
+        className="md:hidden w-full flex justify-center pt-2.5 pb-1.5 shrink-0 touch-none select-none cursor-grab active:cursor-grabbing"
+        onPointerDown={onHandleDown}
+        onPointerMove={onHandleMove}
+        onPointerUp={onHandleUp}
+        onPointerCancel={onHandleUp}
+        aria-label="Resize panel"
+        role="separator"
+      >
+        <div className="w-10 h-1.5 rounded-full" style={{ background: WHEEL_ACCENTS[wheelPal].handle }} />
+      </div>
 
       {/* Sheet Header + Tabs */}
       <div className="px-3 pt-2 pb-2 border-b border-slate-200 dark:border-white/10 flex items-center justify-between gap-2 shrink-0">
@@ -445,6 +529,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
               ['figma', 'Plug-ins'],
               ['layers', 'Layers'],
               ['motion', 'Motion'],
+              ['settings', 'Settings'],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -453,7 +538,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
               onClick={() => onChangeTab(id)}
               className={`min-h-[40px] px-3 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors focus-ring ${
                 activeTab === id
-                  ? 'bg-[#EB631B] text-[#13151A]'
+                  ? 'bg-[var(--wheel-accent)] text-[#13151A]'
                   : 'text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-white/5'
               }`}
             >
@@ -473,6 +558,84 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
 
       {/* Scrollable Sheet Body */}
       <div className="flex-1 overflow-y-auto studio-scroll p-4 space-y-5">
+        {/* ================= SETTINGS ================= */}
+        {activeTab === 'settings' && (
+          <div className="space-y-4">
+            <section className="space-y-2">
+              <h3 className="text-xs font-semibold text-slate-500 dark:text-zinc-400">Wheel Theme</h3>
+              <div className="grid grid-cols-2 gap-2">
+                {(['goo', 'heat'] as WheelPalette[]).map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => saveWheelSettings({ palette: p })}
+                    className={`min-h-[44px] rounded-xl text-xs font-semibold capitalize focus-ring ${
+                      wheelPal === p
+                        ? 'bg-[var(--wheel-accent)] text-[#13151A]'
+                        : 'border border-slate-200 dark:border-white/10 text-slate-700 dark:text-zinc-300'
+                    }`}
+                  >
+                    {p === 'goo' ? 'Goo' : 'Heat'}
+                  </button>
+                ))}
+              </div>
+              <p className="text-[11px] text-slate-400 dark:text-zinc-500">
+                Accents across the editor follow this theme.
+              </p>
+            </section>
+            <section className="space-y-2">
+              <h3 className="text-xs font-semibold text-slate-500 dark:text-zinc-400">Wheel Behavior</h3>
+              {([
+                ['magneticDock', 'Magnetic dock'],
+                ['flingInertia', 'Fling inertia'],
+                ['fadeUnused', 'Fade unused tools'],
+                ['showIcons', 'Show icons'],
+              ] as const).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => saveWheelSettings({ [key]: !wheelCfg[key] } as Partial<WheelSettings>)}
+                  className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-white/10 flex items-center justify-between text-xs font-medium focus-ring"
+                >
+                  <span>{label}</span>
+                  <span className={`w-10 h-6 rounded-full p-0.5 transition-colors ${wheelCfg[key] ? 'bg-[var(--wheel-accent)]' : 'bg-slate-300 dark:bg-zinc-600'}`}>
+                    <span className={`block w-5 h-5 rounded-full bg-white shadow transition-transform ${wheelCfg[key] ? 'translate-x-4' : 'translate-x-0'}`} />
+                  </span>
+                </button>
+              ))}
+            </section>
+            <section className="space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-slate-600 dark:text-zinc-300">Wheel size</span>
+                <span className="font-mono-tabular text-slate-500 dark:text-zinc-400">{wheelCfg.wheelSize.toFixed(2)}&times;</span>
+              </div>
+              <input
+                type="range"
+                min={0.7}
+                max={1.3}
+                step={0.05}
+                value={wheelCfg.wheelSize}
+                onChange={(e) => saveWheelSettings({ wheelSize: parseFloat(e.target.value) })}
+                aria-label="Wheel size"
+                className="w-full accent-[var(--wheel-accent)]"
+              />
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-slate-600 dark:text-zinc-300">Corner distance</span>
+                <span className="font-mono-tabular text-slate-500 dark:text-zinc-400">{wheelCfg.cornerDistance}px</span>
+              </div>
+              <input
+                type="range"
+                min={2}
+                max={24}
+                step={1}
+                value={wheelCfg.cornerDistance}
+                onChange={(e) => saveWheelSettings({ cornerDistance: parseInt(e.target.value, 10) })}
+                aria-label="Corner distance"
+                className="w-full accent-[var(--wheel-accent)]"
+              />
+            </section>
+          </div>
+        )}
         {/* ================= PER-ITEM CONTEXTUAL EDITOR TAB ================= */}
         {activeTab === 'inspector' && (
           <>
@@ -510,7 +673,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                       onClick={onToggleSnapGrid}
                       className={`min-h-[44px] px-2 rounded-xl text-xs font-medium border focus-ring ${
                         snapToGrid
-                          ? 'bg-orange-500/15 border-[#EB631B] text-[#EB631B]'
+                          ? 'bg-slate-100 dark:bg-white/10 border-[var(--wheel-accent)] text-[var(--wheel-accent)]'
                           : 'border-slate-200 dark:border-white/10 text-slate-600 dark:text-zinc-400'
                       }`}
                     >
@@ -521,7 +684,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                       onClick={onToggleSnapPixel}
                       className={`min-h-[44px] px-2 rounded-xl text-xs font-medium border focus-ring ${
                         snapToPixel
-                          ? 'bg-orange-500/15 border-[#EB631B] text-[#EB631B]'
+                          ? 'bg-slate-100 dark:bg-white/10 border-[var(--wheel-accent)] text-[var(--wheel-accent)]'
                           : 'border-slate-200 dark:border-white/10 text-slate-600 dark:text-zinc-400'
                       }`}
                     >
@@ -532,7 +695,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                       onClick={onToggleSmartGuides}
                       className={`min-h-[44px] px-2 rounded-xl text-xs font-medium border focus-ring ${
                         smartGuides
-                          ? 'bg-orange-500/15 border-[#EB631B] text-[#EB631B]'
+                          ? 'bg-slate-100 dark:bg-white/10 border-[var(--wheel-accent)] text-[var(--wheel-accent)]'
                           : 'border-slate-200 dark:border-white/10 text-slate-600 dark:text-zinc-400'
                       }`}
                     >
@@ -553,7 +716,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                         onClick={() => onChangeArtboard(ab)}
                         className={`min-h-[44px] px-2 rounded-xl border text-xs font-medium focus-ring ${
                           artboard.id === ab.id
-                            ? 'border-[#EB631B] bg-[#EB631B] text-[#13151A] font-semibold'
+                            ? 'border-[var(--wheel-accent)] bg-[var(--wheel-accent)] text-[#13151A] font-semibold'
                             : 'border-slate-200 dark:border-white/10 text-slate-700 dark:text-zinc-300'
                         }`}
                       >
@@ -574,7 +737,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
               <div className="space-y-4">
                 <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-white/10">
                   <div>
-                    <div className="text-[10px] font-mono-tabular uppercase tracking-wider text-[#EB631B]">
+                    <div className="text-[10px] font-mono-tabular uppercase tracking-wider text-[var(--wheel-accent)]">
                       MULTI-SELECTION
                     </div>
                     <div className="text-sm font-bold text-[#13151A] dark:text-[#F4EFE6]">
@@ -619,6 +782,34 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                   </div>
                 </section>
 
+                <section className="space-y-2">
+                  <h3 className="text-xs font-semibold text-slate-500 dark:text-zinc-400">Align &amp; Distribute</h3>
+                  <div className="grid grid-cols-4 gap-2">
+                    {([
+                      ['left', AlignStartHorizontal, 'Align left edges'],
+                      ['hcenter', AlignCenterHorizontal, 'Align horizontal centers'],
+                      ['right', AlignEndHorizontal, 'Align right edges'],
+                      ['disth', AlignHorizontalDistributeCenter, 'Distribute horizontally'],
+                      ['top', AlignStartVertical, 'Align top edges'],
+                      ['vcenter', AlignCenterVertical, 'Align vertical centers'],
+                      ['bottom', AlignEndVertical, 'Align bottom edges'],
+                      ['distv', AlignVerticalDistributeCenter, 'Distribute vertically'],
+                    ] as const).map(([mode, Icon, label]) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        aria-label={label}
+                        title={label}
+                        disabled={mode.startsWith('dist') && selectedIds.length < 3}
+                        onClick={() => alignDistribute(mode)}
+                        className="min-h-[44px] rounded-xl border border-slate-200 dark:border-white/10 flex items-center justify-center hover:bg-slate-50 dark:hover:bg-white/5 focus-ring disabled:opacity-40"
+                      >
+                        <Icon size={16} />
+                      </button>
+                    ))}
+                  </div>
+                </section>
+
                 {selectedNode && (
                   <section className="space-y-2">
                     <div className="flex items-center justify-between text-xs">
@@ -640,7 +831,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                           'Updated group opacity'
                         );
                       }}
-                      className="w-full accent-[#EB631B]"
+                      className="w-full accent-[var(--wheel-accent)]"
                     />
                   </section>
                 )}
@@ -653,7 +844,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                 {/* Item Header + Quick Actions */}
                 <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-white/10 gap-2">
                   <div className="min-w-0">
-                    <div className="text-[10px] font-mono-tabular uppercase tracking-wider text-[#EB631B]">
+                    <div className="text-[10px] font-mono-tabular uppercase tracking-wider text-[var(--wheel-accent)]">
                       {selectedNode.type} · {Math.round(selectedNode.width)}×{Math.round(selectedNode.height)}
                     </div>
                     <div className="text-sm font-bold text-[#13151A] dark:text-[#F4EFE6] truncate">
@@ -664,6 +855,26 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                 </div>
 
                 {/* DIMENSIONS (Width for every item; Height only where height is a real property) */}
+                {selectedNode.type !== 'text' && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-mono-tabular uppercase text-slate-500 dark:text-zinc-400">
+                      Uniform scale
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setUniform(!uniform)}
+                      aria-label="Toggle uniform scale"
+                      className={`min-h-[36px] px-3 rounded-xl border text-xs font-semibold flex items-center gap-1.5 focus-ring ${
+                        uniform
+                          ? 'bg-[var(--wheel-accent)] text-[#13151A] border-transparent'
+                          : 'border-slate-200 dark:border-white/10 text-slate-600 dark:text-zinc-300'
+                      }`}
+                    >
+                      {uniform ? <Lock size={13} /> : <Unlock size={13} />}
+                      {uniform ? 'Linked' : 'Free'}
+                    </button>
+                  </div>
+                )}
                 <div className={`grid ${selectedNode.type === 'text' ? 'grid-cols-1' : 'grid-cols-2'} gap-2`}>
                   <div className="space-y-1">
                     <label className="text-[11px] font-mono-tabular uppercase text-slate-500 dark:text-zinc-400">
@@ -676,9 +887,13 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                       value={Math.round(selectedNode.width)}
                       onChange={(e) => {
                         const w = Math.max(8, parseInt(e.target.value, 10) || 8);
-                        onUpdateNode(selectedNode.id, { width: w }, true);
+                        if (uniform && selectedNode.width > 0) {
+                          onUpdateNode(selectedNode.id, { width: w, height: Math.max(4, Math.round((w * selectedNode.height) / selectedNode.width)) }, true);
+                        } else {
+                          onUpdateNode(selectedNode.id, { width: w }, true);
+                        }
                       }}
-                      className="w-full min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] px-3 text-xs font-mono-tabular text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
+                      className="w-full min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] px-3 text-xs font-mono-tabular text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[var(--wheel-accent)]"
                     />
                   </div>
                   {selectedNode.type !== 'text' && (
@@ -693,9 +908,13 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                       value={Math.round(selectedNode.height)}
                       onChange={(e) => {
                         const h = Math.max(4, parseInt(e.target.value, 10) || 4);
-                        onUpdateNode(selectedNode.id, { height: h }, true);
+                        if (uniform && selectedNode.height > 0) {
+                          onUpdateNode(selectedNode.id, { height: h, width: Math.max(8, Math.round((h * selectedNode.width) / selectedNode.height)) }, true);
+                        } else {
+                          onUpdateNode(selectedNode.id, { height: h }, true);
+                        }
                       }}
-                      className="w-full min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] px-3 text-xs font-mono-tabular text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
+                      className="w-full min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] px-3 text-xs font-mono-tabular text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[var(--wheel-accent)]"
                     />
                   </div>
                   )}
@@ -709,7 +928,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                       rows={2}
                       value={selectedNode.text || ''}
                       onChange={(e) => onUpdateNode(selectedNode.id, { text: e.target.value }, true)}
-                      className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] px-3 py-2 text-sm text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B] resize-none"
+                      className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] px-3 py-2 text-sm text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[var(--wheel-accent)] resize-none"
                     />
                   </section>
                 )}
@@ -726,7 +945,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                           type="text"
                           value={selectedNode.cardEyebrow || ''}
                           onChange={(e) => onUpdateNode(selectedNode.id, { cardEyebrow: e.target.value }, true)}
-                          className="w-full min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] px-3 text-xs font-mono-tabular text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
+                          className="w-full min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] px-3 text-xs font-mono-tabular text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[var(--wheel-accent)]"
                         />
                       </div>
                     )}
@@ -736,7 +955,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                         type="text"
                         value={selectedNode.cardTitle || ''}
                         onChange={(e) => onUpdateNode(selectedNode.id, { cardTitle: e.target.value }, true)}
-                        className="w-full min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] px-3 text-sm text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
+                        className="w-full min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] px-3 text-sm text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[var(--wheel-accent)]"
                       />
                     </div>)}
                     {selectedNode.cardSubtitle !== undefined && !isBencho && (
@@ -746,7 +965,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                           rows={2}
                           value={selectedNode.cardSubtitle || ''}
                           onChange={(e) => onUpdateNode(selectedNode.id, { cardSubtitle: e.target.value }, true)}
-                          className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] px-3 py-2 text-xs text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B] resize-none"
+                          className="w-full rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] px-3 py-2 text-xs text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[var(--wheel-accent)] resize-none"
                         />
                       </div>
                     )}
@@ -757,7 +976,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                           type="text"
                           value={selectedNode.cardAction || ''}
                           onChange={(e) => onUpdateNode(selectedNode.id, { cardAction: e.target.value }, true)}
-                          className="w-full min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] px-3 text-xs font-mono-tabular text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
+                          className="w-full min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] px-3 text-xs font-mono-tabular text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[var(--wheel-accent)]"
                         />
                       </div>
                     )}
@@ -771,7 +990,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                     <div className="space-y-2">
                       <div className="flex items-center justify-between">
                         <h3 className="text-xs font-semibold text-slate-500 dark:text-zinc-400">Typefaces (ds-assets)</h3>
-                        <span className="text-[11px] font-mono-tabular text-[#EB631B] truncate max-w-[160px]">
+                        <span className="text-[11px] font-mono-tabular text-[var(--wheel-accent)] truncate max-w-[160px]">
                           {selectedNode.fontFamily || 'Plus Jakarta Sans'}
                         </span>
                       </div>
@@ -791,7 +1010,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                               style={{ fontFamily: `"${df.family}", cursive` }}
                               className={`min-h-[38px] px-3 rounded-xl border text-xs whitespace-nowrap shrink-0 transition-colors focus-ring ${
                                 isCurr
-                                  ? 'bg-[#EB631B] text-[#13151A] border-[#EB631B] font-bold'
+                                  ? 'bg-[var(--wheel-accent)] text-[#13151A] border-[var(--wheel-accent)] font-bold'
                                   : 'border-slate-200 dark:border-white/10 text-slate-700 dark:text-zinc-200 hover:bg-slate-50 dark:hover:bg-white/5'
                               }`}
                             >
@@ -822,7 +1041,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                     </div>
                     <div className="flex items-center justify-between">
                       <h3 className="text-xs font-semibold text-slate-500 dark:text-zinc-400">Google Fonts</h3>
-                      <span className="text-[11px] font-mono-tabular text-[#EB631B] truncate max-w-[160px]">
+                      <span className="text-[11px] font-mono-tabular text-[var(--wheel-accent)] truncate max-w-[160px]">
                         {selectedNode.fontFamily || 'Plus Jakarta Sans'}
                       </span>
                     </div>
@@ -844,7 +1063,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                             style={{ fontFamily: getFontCssStack(gf.family) }}
                             className={`min-h-[38px] px-3 rounded-xl border text-xs whitespace-nowrap shrink-0 transition-colors focus-ring ${
                               isCurr
-                                ? 'bg-[#EB631B] text-[#13151A] border-[#EB631B] font-bold'
+                                ? 'bg-[var(--wheel-accent)] text-[#13151A] border-[var(--wheel-accent)] font-bold'
                                 : 'border-slate-200 dark:border-white/10 text-slate-700 dark:text-zinc-200 hover:bg-slate-50 dark:hover:bg-white/5'
                             }`}
                           >
@@ -869,7 +1088,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                             onAnnounce(`Loaded Google Font: ${loaded}`);
                           }
                         }}
-                        className="flex-1 min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] px-3 text-xs text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
+                        className="flex-1 min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] px-3 text-xs text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[var(--wheel-accent)]"
                       />
                       <button
                         type="button"
@@ -905,7 +1124,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                         onChange={(e) =>
                           onUpdateNode(selectedNode.id, { fontSize: parseInt(e.target.value, 10) }, true)
                         }
-                        className="w-full accent-[#EB631B]"
+                        className="w-full accent-[var(--wheel-accent)]"
                       />
                     </div>
 
@@ -920,7 +1139,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                             onClick={() => onUpdateNode(selectedNode.id, { fontWeight: w }, true)}
                             className={`min-h-[38px] px-3 rounded-lg font-mono-tabular border focus-ring ${
                               (selectedNode.fontWeight || 700) === w
-                                ? 'bg-[#EB631B] text-[#13151A] border-[#EB631B] font-bold'
+                                ? 'bg-[var(--wheel-accent)] text-[#13151A] border-[var(--wheel-accent)] font-bold'
                                 : 'border-slate-200 dark:border-white/10 text-slate-600 dark:text-zinc-300'
                             }`}
                           >
@@ -952,7 +1171,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                           const pts = parseInt(e.target.value, 10);
                           onUpdateNode(selectedNode.id, { pointsCount: pts, anchors: undefined }, true);
                         }}
-                        className="w-full accent-[#EB631B]"
+                        className="w-full accent-[var(--wheel-accent)]"
                       />
                     </div>
                     <div className="space-y-1">
@@ -972,7 +1191,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                           const ratio = parseFloat(e.target.value);
                           onUpdateNode(selectedNode.id, { innerRadius: ratio, anchors: undefined }, true);
                         }}
-                        className="w-full accent-[#EB631B]"
+                        className="w-full accent-[var(--wheel-accent)]"
                       />
                     </div>
                   </section>
@@ -1006,7 +1225,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                           true
                         );
                       }}
-                      className="w-full accent-[#EB631B]"
+                      className="w-full accent-[var(--wheel-accent)]"
                     />
                   </section>
                 )}
@@ -1040,7 +1259,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                       placeholder="https://... or data:image/..."
                       value={selectedNode.imageUrl || ''}
                       onChange={(e) => onUpdateNode(selectedNode.id, { imageUrl: e.target.value }, true)}
-                      className="w-full min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] px-3 text-xs text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
+                      className="w-full min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] px-3 text-xs text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[var(--wheel-accent)]"
                     />
                   </section>
                 )}
@@ -1068,12 +1287,12 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                               key={nm}
                               type="button"
                               onClick={() => onSwapBlockIcon?.(selectedNode.id, nm)}
-                              className="flex items-center justify-between gap-2 min-h-[38px] px-2.5 rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] text-xs focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
+                              className="flex items-center justify-between gap-2 min-h-[38px] px-2.5 rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] text-xs focus:outline-none focus:ring-2 focus:ring-[var(--wheel-accent)]"
                             >
                               <span className="font-mono-tabular text-[#13151A] dark:text-[#F4EFE6] truncate">
                                 {(ov && ov[nm]) || nm}
                               </span>
-                              <span className="text-[10px] font-semibold text-[#EB631B] shrink-0">Swap</span>
+                              <span className="text-[10px] font-semibold text-[var(--wheel-accent)] shrink-0">Swap</span>
                             </button>
                           ))}
                         </div>
@@ -1114,7 +1333,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                                   onClick={() => setProp(p.name, bval)}
                                   className={`min-h-[32px] px-2.5 rounded-lg border text-[11px] font-semibold ${
                                     bp[p.name] === bval
-                                      ? 'bg-[#EB631B] text-[#13151A] border-[#EB631B]'
+                                      ? 'bg-[var(--wheel-accent)] text-[#13151A] border-[var(--wheel-accent)]'
                                       : 'border-slate-200 dark:border-white/10 text-slate-600 dark:text-zinc-300'
                                   }`}
                                 >
@@ -1131,7 +1350,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                                   onClick={() => setProp(p.name, opt)}
                                   className={`min-h-[32px] px-2.5 rounded-lg border text-[11px] font-semibold ${
                                     bp[p.name] === opt
-                                      ? 'bg-[#EB631B] text-[#13151A] border-[#EB631B]'
+                                      ? 'bg-[var(--wheel-accent)] text-[#13151A] border-[var(--wheel-accent)]'
                                       : 'border-slate-200 dark:border-white/10 text-slate-600 dark:text-zinc-300'
                                   }`}
                                 >
@@ -1142,7 +1361,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                           ) : p.kind === 'color' ? (
                             <input
                               type="color"
-                              value={String(bp[p.name] || '#EB631B')}
+                              value={String(bp[p.name] || 'var(--wheel-accent)')}
                               onChange={(e) => setProp(p.name, e.target.value)}
                               className="w-10 h-8 rounded-lg border border-slate-200 dark:border-white/15 bg-transparent cursor-pointer"
                             />
@@ -1154,7 +1373,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                               value={bp[p.name] === undefined ? '' : String(bp[p.name])}
                               placeholder="built-in"
                               onChange={(e) => setProp(p.name, e.target.value === '' ? undefined : Number(e.target.value))}
-                              className="w-20 min-h-[34px] rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] px-2 text-xs font-mono-tabular text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
+                              className="w-20 min-h-[34px] rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] px-2 text-xs font-mono-tabular text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[var(--wheel-accent)]"
                             />
                           ) : (
                             <input
@@ -1162,7 +1381,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                               value={bp[p.name] === undefined ? '' : String(bp[p.name])}
                               placeholder="built-in"
                               onChange={(e) => setProp(p.name, e.target.value === '' ? undefined : e.target.value)}
-                              className="w-32 min-h-[34px] rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] px-2 text-xs text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
+                              className="w-32 min-h-[34px] rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] px-2 text-xs text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[var(--wheel-accent)]"
                             />
                           )}
                         </div>
@@ -1239,7 +1458,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                       onChange={(e) =>
                         onUpdateNode(selectedNode.id, { cornerRadius: parseInt(e.target.value, 10) }, true)
                       }
-                      className="w-full accent-[#EB631B]"
+                      className="w-full accent-[var(--wheel-accent)]"
                     />
                   </section>
                 )}
@@ -1296,7 +1515,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                     const activeHex =
                       selectedNode.type === 'line'
                         ? selectedNode.stroke === 'transparent'
-                          ? '#EB631B'
+                          ? 'var(--wheel-accent)'
                           : selectedNode.stroke
                         : selectedNode.type === 'text' && selectedNode.textColor
                         ? selectedNode.textColor
@@ -1330,7 +1549,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                             <input
                               type="color"
                               aria-label="Pick custom color"
-                              value={activeHex.startsWith('#') && activeHex.length === 7 ? activeHex : '#EB631B'}
+                              value={activeHex.startsWith('#') && activeHex.length === 7 ? activeHex : 'var(--wheel-accent)'}
                               onChange={(e) => applyPrimaryHex(e.target.value)}
                               className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                             />
@@ -1344,7 +1563,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                             aria-label="Hex color value"
                             value={activeHex}
                             onChange={(e) => applyPrimaryHex(e.target.value)}
-                            className="flex-1 min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] px-3 text-xs font-mono-tabular uppercase text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
+                            className="flex-1 min-h-[40px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] px-3 text-xs font-mono-tabular uppercase text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[var(--wheel-accent)]"
                           />
                         </div>
                         <div className="flex items-center gap-2 flex-wrap">
@@ -1372,7 +1591,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                           <button
                             type="button"
                             onClick={() => onUpdateNode(selectedNode.id, { textColor: undefined }, true)}
-                            className="text-[11px] font-mono-tabular text-[#EB631B] hover:underline"
+                            className="text-[11px] font-mono-tabular text-[var(--wheel-accent)] hover:underline"
                           >
                             Reset Auto
                           </button>
@@ -1392,7 +1611,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                             style={{ backgroundColor: selectedNode.textColor || '#FFFFFF' }}
                           />
                         </label>
-                        {['#111214', '#F4F4F5', '#FFFFFF', '#EB631B', '#F59E0B'].map((ink) => (
+                        {['#111214', '#F4F4F5', '#FFFFFF', 'var(--wheel-accent)', '#F59E0B'].map((ink) => (
                           <button
                             key={ink}
                             type="button"
@@ -1421,7 +1640,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                             value={
                               selectedNode.stroke && selectedNode.stroke !== 'transparent'
                                 ? selectedNode.stroke
-                                : '#EB631B'
+                                : 'var(--wheel-accent)'
                             }
                             onChange={(e) =>
                               onUpdateNode(
@@ -1461,11 +1680,11 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                       const w = parseInt(e.target.value, 10);
                       const patch: Partial<SceneNode> = { strokeWidth: w };
                       if (w > 0 && selectedNode.stroke === 'transparent') {
-                        patch.stroke = '#EB631B';
+                        patch.stroke = 'var(--wheel-accent)';
                       }
                       onUpdateNode(selectedNode.id, patch, true);
                     }}
-                    className="w-full accent-[#EB631B]"
+                    className="w-full accent-[var(--wheel-accent)]"
                   />
                 </section>
 
@@ -1544,7 +1763,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                             onClick={() => toggleAtomOnSelected(atom.id)}
                             className={`min-h-[42px] px-2 rounded-xl border text-[11px] font-semibold focus-ring ${
                               active
-                                ? 'border-[#EB631B] bg-orange-500/15 text-[#EB631B]'
+                                ? 'border-[var(--wheel-accent)] bg-slate-100 dark:bg-white/10 text-[var(--wheel-accent)]'
                                 : 'border-slate-200 dark:border-white/10 text-slate-600 dark:text-zinc-300'
                             }`}
                           >
@@ -1573,7 +1792,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                     onChange={(e) =>
                       onUpdateNode(selectedNode.id, { opacity: parseFloat(e.target.value) }, true)
                     }
-                    className="w-full accent-[#EB631B]"
+                    className="w-full accent-[var(--wheel-accent)]"
                   />
 
                   {selectedNode.type !== 'text' && selectedNode.type !== 'card' && (
@@ -1613,14 +1832,14 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
               <h3 className="text-xs font-semibold font-mono-tabular uppercase tracking-wider text-slate-500 dark:text-zinc-400">
                 Unified Vector Shapes
               </h3>
-              <span className="text-[10px] font-mono-tabular text-[#EB631B]">REAL PATH NODES</span>
+              <span className="text-[10px] font-mono-tabular text-[var(--wheel-accent)]">REAL PATH NODES</span>
             </div>
 
             {/* Polygon Sides Pre-Selector */}
             <div className="p-3 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/70 dark:bg-white/5 space-y-1.5">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-slate-600 dark:text-zinc-300">Polygon Default Sides</span>
-                <span className="font-mono-tabular text-[#EB631B] font-bold">{polygonCreateSides} pts</span>
+                <span className="font-mono-tabular text-[var(--wheel-accent)] font-bold">{polygonCreateSides} pts</span>
               </div>
               <input
                 type="range"
@@ -1629,7 +1848,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                 step={1}
                 value={polygonCreateSides}
                 onChange={(e) => setPolygonCreateSides(parseInt(e.target.value, 10))}
-                className="w-full accent-[#EB631B]"
+                className="w-full accent-[var(--wheel-accent)]"
               />
             </div>
 
@@ -1690,7 +1909,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                     key={item.id}
                     className={`p-2.5 rounded-xl border flex flex-col gap-2 transition-colors ${
                       isActive
-                        ? 'border-[#EB631B] bg-orange-500/10'
+                        ? 'border-[var(--wheel-accent)] bg-slate-100 dark:bg-white/10'
                         : 'border-slate-200 dark:border-white/10 bg-white/60 dark:bg-white/5'
                     }`}
                   >
@@ -1709,7 +1928,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                       <button
                         type="button"
                         onClick={dropShapeAtCenter}
-                        className="min-h-[36px] rounded-lg bg-[#EB631B] text-[#13151A] text-[11px] font-bold focus-ring"
+                        className="min-h-[36px] rounded-lg bg-[var(--wheel-accent)] text-[#13151A] text-[11px] font-bold focus-ring"
                       >
                         Drop
                       </button>
@@ -1803,7 +2022,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                         key={icon.id}
                         type="button"
                         onClick={() => dropIconAtCenter(icon)}
-                        className="p-2 pt-2.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white/60 dark:bg-white/5 flex flex-col items-center gap-1.5 hover:border-[#EB631B] hover:bg-orange-500/10 active:scale-95 transition-all"
+                        className="p-2 pt-2.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white/60 dark:bg-white/5 flex flex-col items-center gap-1.5 hover:border-[var(--wheel-accent)] hover:bg-slate-100 dark:hover:bg-white/10 active:scale-95 transition-all"
                       >
                         <svg viewBox="0 0 96 96" className="w-8 h-8 text-slate-700 dark:text-slate-200" aria-hidden="true">
                           <path
@@ -1833,12 +2052,12 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
               <h3 className="text-xs font-semibold font-mono-tabular uppercase tracking-wider text-slate-500 dark:text-zinc-400">
                 Images &amp; Media
               </h3>
-              <span className="text-[10px] font-mono-tabular text-[#EB631B]">UPLOAD · URL · PLACARDS</span>
+              <span className="text-[10px] font-mono-tabular text-[var(--wheel-accent)]">UPLOAD · URL · PLACARDS</span>
             </div>
 
             {/* Upload Local Image */}
-            <label className="w-full min-h-[52px] rounded-xl border-2 border-dashed border-slate-300 dark:border-white/20 hover:border-[#EB631B] px-4 py-3 flex items-center justify-center gap-2 text-xs font-semibold cursor-pointer transition-colors">
-              <Upload size={16} className="text-[#EB631B]" />
+            <label className="w-full min-h-[52px] rounded-xl border-2 border-dashed border-slate-300 dark:border-white/20 hover:border-[var(--wheel-accent)] px-4 py-3 flex items-center justify-center gap-2 text-xs font-semibold cursor-pointer transition-colors">
+              <Upload size={16} className="text-[var(--wheel-accent)]" />
               <span>Upload PNG, JPG, WebP, or SVG</span>
               <input
                 type="file"
@@ -1899,7 +2118,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                   placeholder="https://images.unsplash.com/..."
                   value={imageUrlInput}
                   onChange={(e) => setImageUrlInput(e.target.value)}
-                  className="flex-1 min-h-[42px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] px-3 text-xs text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
+                  className="flex-1 min-h-[42px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] px-3 text-xs text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[var(--wheel-accent)]"
                 />
                 <button
                   type="button"
@@ -1936,7 +2155,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                     setImageUrlInput('');
                     if (window.innerWidth < 768) onChangeTab(null);
                   }}
-                  className="min-h-[42px] px-3.5 rounded-xl bg-[#EB631B] text-[#13151A] text-xs font-bold disabled:opacity-40 focus-ring shrink-0"
+                  className="min-h-[42px] px-3.5 rounded-xl bg-[var(--wheel-accent)] text-[#13151A] text-xs font-bold disabled:opacity-40 focus-ring shrink-0"
                 >
                   Insert
                 </button>
@@ -1954,11 +2173,11 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                   },
                   {
                     title: 'Grid Blueprint',
-                    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200"><rect width="320" height="200" fill="#0F172A"/><path d="M0 40H320M0 80H320M0 120H320M0 160H320M40 0V200M80 0V200M120 0V200M160 0V200M200 0V200M240 0V200M280 0V200" stroke="#38BDF8" stroke-opacity="0.22"/><circle cx="160" cy="100" r="48" stroke="#EB631B" stroke-width="3" fill="none"/></svg>`,
+                    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200"><rect width="320" height="200" fill="#0F172A"/><path d="M0 40H320M0 80H320M0 120H320M0 160H320M40 0V200M80 0V200M120 0V200M160 0V200M200 0V200M240 0V200M280 0V200" stroke="#38BDF8" stroke-opacity="0.22"/><circle cx="160" cy="100" r="48" stroke="var(--wheel-accent)" stroke-width="3" fill="none"/></svg>`,
                   },
                   {
                     title: 'Studio Mono',
-                    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200"><rect width="320" height="200" fill="#18181B"/><rect x="36" y="34" width="248" height="132" rx="18" fill="#27272A" stroke="#F4EFE6" stroke-opacity="0.25"/><circle cx="96" cy="100" r="28" fill="#EB631B"/><rect x="144" y="82" width="108" height="12" rx="6" fill="#F4EFE6"/><rect x="144" y="106" width="76" height="10" rx="5" fill="#71717A"/></svg>`,
+                    svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 200"><rect width="320" height="200" fill="#18181B"/><rect x="36" y="34" width="248" height="132" rx="18" fill="#27272A" stroke="#F4EFE6" stroke-opacity="0.25"/><circle cx="96" cy="100" r="28" fill="var(--wheel-accent)"/><rect x="144" y="82" width="108" height="12" rx="6" fill="#F4EFE6"/><rect x="144" y="106" width="76" height="10" rx="5" fill="#71717A"/></svg>`,
                   },
                 ].map((plate) => {
                   const dataUri = `data:image/svg+xml;utf8,${encodeURIComponent(plate.svg)}`;
@@ -1995,7 +2214,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                         onSelectIds([imgNode.id]);
                         if (window.innerWidth < 768) onChangeTab(null);
                       }}
-                      className="rounded-xl border border-slate-200 dark:border-white/10 overflow-hidden bg-slate-900 flex flex-col text-left hover:border-[#EB631B] transition-colors focus-ring"
+                      className="rounded-xl border border-slate-200 dark:border-white/10 overflow-hidden bg-slate-900 flex flex-col text-left hover:border-[var(--wheel-accent)] transition-colors focus-ring"
                     >
                       <img src={dataUri} alt={plate.title} width={160} height={56} className="w-full h-14 object-cover" />
                       <span className="px-2 py-1.5 text-[10px] font-semibold text-zinc-200 truncate w-full">
@@ -2022,7 +2241,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                     onClick={() => onChangeArtboard(ab)}
                     className={`min-h-[44px] px-2 rounded-xl border text-xs font-medium focus-ring ${
                       artboard.id === ab.id
-                        ? 'border-[#EB631B] bg-[#EB631B] text-[#13151A] font-semibold'
+                        ? 'border-[var(--wheel-accent)] bg-[var(--wheel-accent)] text-[#13151A] font-semibold'
                         : 'border-slate-200 dark:border-white/10 text-slate-700 dark:text-zinc-300'
                     }`}
                   >
@@ -2043,7 +2262,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                       key={node.id}
                       className={`min-h-[52px] px-3 py-1.5 rounded-xl border flex items-center justify-between gap-2 ${
                         isSel
-                          ? 'border-[#EB631B] bg-orange-500/10'
+                          ? 'border-[var(--wheel-accent)] bg-slate-100 dark:bg-white/10'
                           : 'border-slate-200 dark:border-white/10 bg-white dark:bg-white/5'
                       }`}
                     >
@@ -2123,7 +2342,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                 <button
                   type="button"
                   onClick={() => onMotionChange({ isPlaying: !motion.isPlaying })}
-                  className="min-h-[44px] px-4 rounded-xl bg-[#FF4D1A] text-white text-xs font-semibold flex items-center gap-1.5 focus-ring"
+                  className="min-h-[44px] px-4 rounded-xl bg-[var(--wheel-accent)] text-[#13151A] text-xs font-semibold flex items-center gap-1.5 focus-ring"
                 >
                   {motion.isPlaying ? <Pause size={15} /> : <Play size={15} />}
                   {motion.isPlaying ? 'Pause' : 'Play'}
@@ -2151,7 +2370,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                       type="button"
                       aria-label={`Jump to beat ${bt}ms`}
                       onClick={() => onMotionChange({ currentTimeMs: bt })}
-                      className="w-2 h-3 rounded-full bg-white/25 hover:bg-[#FF8A00]"
+                      className="w-2 h-3 rounded-full bg-white/25 hover:bg-[var(--wheel-accent)]"
                     />
                   ))}
                 </div>
@@ -2168,7 +2387,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                     })
                   }
                   aria-label="Timeline playhead"
-                  className="w-full accent-[#FF4D1A]"
+                  className="w-full accent-[var(--wheel-accent)]"
                 />
               </div>
 
@@ -2196,7 +2415,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                       onClick={() => setSelectedEasing(ez)}
                       className={`min-h-[40px] rounded-xl border text-xs font-medium capitalize focus-ring ${
                         selectedEasing === ez
-                          ? 'border-[#EB631B] bg-[#EB631B] text-[#13151A] font-semibold'
+                          ? 'border-[var(--wheel-accent)] bg-[var(--wheel-accent)] text-[#13151A] font-semibold'
                           : 'border-slate-200 dark:border-white/10 text-slate-700 dark:text-zinc-300'
                       }`}
                     >
@@ -2216,7 +2435,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                         onClick={() => onUpdateNode(selectedNode.id, { staggerMs: ms }, true)}
                         className={`min-h-[36px] px-2.5 rounded-lg text-xs font-mono-tabular border focus-ring ${
                           selectedNode.staggerMs === ms
-                            ? 'bg-[#EB631B] text-[#13151A] border-[#EB631B] font-semibold'
+                            ? 'bg-[var(--wheel-accent)] text-[#13151A] border-[var(--wheel-accent)] font-semibold'
                             : 'border-slate-200 dark:border-white/10 text-slate-600 dark:text-zinc-400'
                         }`}
                       >
@@ -2246,7 +2465,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                       onMotionChange({ isPlaying: true });
                       onAnnounce('Applied spring breathing keyframes');
                     }}
-                    className="min-h-[38px] px-3 rounded-xl bg-[#EB631B] text-[#13151A] text-xs font-semibold flex items-center gap-1 focus-ring"
+                    className="min-h-[38px] px-3 rounded-xl bg-[var(--wheel-accent)] text-[#13151A] text-xs font-semibold flex items-center gap-1 focus-ring"
                   >
                     <Flame size={14} /> Spring Breath
                   </button>
@@ -2264,7 +2483,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                           className="min-h-[44px] px-2 rounded-xl border border-slate-200 dark:border-white/10 text-xs font-medium flex items-center justify-between focus-ring"
                         >
                           <span className="capitalize">{prop}</span>
-                          <span className="font-mono-tabular text-[11px] text-[#EB631B]">
+                          <span className="font-mono-tabular text-[11px] text-[var(--wheel-accent)]">
                             +{count}
                           </span>
                         </button>
@@ -2322,7 +2541,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                     setExportOutput({ title: 'GSAP 3 Timeline Code', code, filename: 'timeline.ts' });
                     onAnnounce('Generated GSAP timeline code');
                   }}
-                  className="min-h-[48px] px-3 rounded-xl bg-[#EB631B] text-[#13151A] text-xs font-semibold flex items-center justify-center gap-1.5 focus-ring"
+                  className="min-h-[48px] px-3 rounded-xl bg-[var(--wheel-accent)] text-[#13151A] text-xs font-semibold flex items-center justify-center gap-1.5 focus-ring"
                 >
                   <Code2 size={15} /> Export GSAP
                 </button>
@@ -2354,7 +2573,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                     onClick={() => { setCatKit(t.id); setCatFilter('all'); }}
                     className={`min-h-[36px] px-3.5 rounded-full text-[12px] font-semibold whitespace-nowrap border transition-colors focus-ring ${
                       catKit === t.id
-                        ? 'bg-[#EB631B] text-[#18181B] border-[#EB631B]'
+                        ? 'bg-[var(--wheel-accent)] text-[#18181B] border-[var(--wheel-accent)]'
                         : 'border-slate-200 dark:border-white/10 bg-white/60 dark:bg-[#111214] text-slate-600 dark:text-zinc-300'
                     }`}
                   >
@@ -2409,7 +2628,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                       key={b.id}
                       type="button"
                       onClick={() => onDropBencho(b.id)}
-                      className="rounded-xl border border-slate-200 dark:border-white/10 bg-white/60 dark:bg-[#111214] hover:border-[#EB631B] overflow-hidden text-left transition-colors focus-ring"
+                      className="rounded-xl border border-slate-200 dark:border-white/10 bg-white/60 dark:bg-[#111214] hover:border-[var(--wheel-accent)] overflow-hidden text-left transition-colors focus-ring"
                     >
                       <div className="m-1.5 mb-0 h-[86px] rounded-lg bg-[#CBCBCB] border border-black/5 overflow-hidden">
                         <BenchoLivePreview id={b.id} name={b.name} />
@@ -2449,7 +2668,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                       onClick={() => setCatFilter(fid)}
                       className={`min-h-[36px] px-2.5 rounded-full text-[11px] font-mono-tabular font-semibold whitespace-nowrap border transition-colors focus-ring ${
                         catFilter === fid
-                          ? 'border-[#EB631B] text-[#EB631B] bg-[#EB631B]/10'
+                          ? 'border-[var(--wheel-accent)] text-[var(--wheel-accent)] bg-[var(--wheel-accent)]/10'
                           : 'border-slate-200 dark:border-white/10 text-slate-600 dark:text-zinc-300'
                       }`}
                     >
@@ -2463,7 +2682,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                       key={item.slug}
                       type="button"
                       onClick={() => onDropCatalogue(catKit, item)}
-                      className="rounded-xl border border-slate-200 dark:border-white/10 bg-white/60 dark:bg-[#111214] hover:border-[#EB631B] overflow-hidden text-left transition-colors focus-ring"
+                      className="rounded-xl border border-slate-200 dark:border-white/10 bg-white/60 dark:bg-[#111214] hover:border-[var(--wheel-accent)] overflow-hidden text-left transition-colors focus-ring"
                     >
                       <div className="m-1.5 mb-0 h-[86px] rounded-lg bg-[#F4EFE6] border border-black/5 overflow-hidden">
                         {(LK_PREVIEWS[catKit] || []).includes(item.slug) ? (
@@ -2482,7 +2701,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                       <div className="px-2 pt-1.5 pb-2">
                         <div className="text-xs font-bold text-[#13151A] dark:text-[#F4EFE6] truncate">{item.name}</div>
                         <div className="flex items-center justify-between gap-1">
-                          <span className="text-[9px] font-mono-tabular text-[#EB631B]">{item.type}</span>
+                          <span className="text-[9px] font-mono-tabular text-[var(--wheel-accent)]">{item.type}</span>
                           <KitDots />
                         </div>
                       </div>
@@ -2686,7 +2905,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                 <h3 className="text-xs font-semibold font-mono-tabular uppercase tracking-wider text-slate-500 dark:text-zinc-400">
                   Fetch Plugin from Link
                 </h3>
-                <span className="text-[10px] font-mono-tabular text-[#EB631B]">GITHUB · FIGMA · RAW</span>
+                <span className="text-[10px] font-mono-tabular text-[var(--wheel-accent)]">GITHUB · FIGMA · RAW</span>
               </div>
               <div className="flex gap-1.5">
                 <div className="relative flex-1">
@@ -2696,7 +2915,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                     placeholder="https://github.com/owner/figma-plugin or figma.com/community/plugin/..."
                     value={pluginUrlInput}
                     onChange={(e) => setPluginUrlInput(e.target.value)}
-                    className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] pl-8 pr-3 text-xs text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
+                    className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] pl-8 pr-3 text-xs text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[var(--wheel-accent)]"
                   />
                 </div>
                 <button
@@ -2719,7 +2938,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                       setFetchingPlugin(false);
                     }
                   }}
-                  className="min-h-[44px] px-4 rounded-xl bg-[#EB631B] text-[#13151A] text-xs font-bold flex items-center gap-1.5 disabled:opacity-40 focus-ring shrink-0"
+                  className="min-h-[44px] px-4 rounded-xl bg-[var(--wheel-accent)] text-[#13151A] text-xs font-bold flex items-center gap-1.5 disabled:opacity-40 focus-ring shrink-0"
                 >
                   {fetchingPlugin ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
                   Fetch
@@ -2754,7 +2973,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                             <span className="text-xs font-bold text-[#13151A] dark:text-[#F4EFE6] truncate">
                               {plug.name}
                             </span>
-                            <span className="text-[10px] font-mono-tabular uppercase px-1.5 py-0.5 rounded bg-orange-500/15 text-[#EB631B]">
+                            <span className="text-[10px] font-mono-tabular uppercase px-1.5 py-0.5 rounded bg-orange-500/15 text-[var(--wheel-accent)]">
                               {plug.kind}
                             </span>
                           </div>
@@ -2818,7 +3037,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                                 onAnnounce(`Plugin note: ${err?.message || 'Could not execute plugin script'}`);
                               }
                             }}
-                            className="min-h-[36px] px-3 rounded-lg bg-[#EB631B] text-[#13151A] text-xs font-bold flex items-center gap-1 focus-ring"
+                            className="min-h-[36px] px-3 rounded-lg bg-[var(--wheel-accent)] text-[#13151A] text-xs font-bold flex items-center gap-1 focus-ring"
                           >
                             <Play size={13} /> Run on Board
                           </button>
@@ -2985,7 +3204,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                 rows={4}
                 value={figmaInput}
                 onChange={(e) => setFigmaInput(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#161616] p-2.5 text-xs font-mono-tabular text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[#EB631B]"
+                className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#161616] p-2.5 text-xs font-mono-tabular text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[var(--wheel-accent)]"
               />
               <button
                 type="button"
@@ -3114,7 +3333,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
               <button
                 type="button"
                 onClick={() => downloadFile(exportOutput.code, exportOutput.filename)}
-                className="min-h-[44px] px-4 rounded-xl bg-[#EB631B] text-[#13151A] text-xs font-semibold flex items-center gap-1.5 focus-ring"
+                className="min-h-[44px] px-4 rounded-xl bg-[var(--wheel-accent)] text-[#13151A] text-xs font-semibold flex items-center gap-1.5 focus-ring"
               >
                 <Download size={15} /> Download {exportOutput.filename}
               </button>

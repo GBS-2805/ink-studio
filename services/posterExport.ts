@@ -296,3 +296,98 @@ export async function exportPosterBlob(artboard: Artboard): Promise<Blob> {
   }
   return png;
 }
+
+function escXml(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+/**
+ * True vector export: clones the live board SVG with the same cleanup the
+ * poster path uses (camera transform dropped, grid and editor chrome removed,
+ * artboard rect as the viewBox), converts card-subtitle foreignObjects into
+ * native <text> runs, inlines the loaded webfonts and downloads the .svg.
+ */
+export async function exportSvg(artboard: Artboard): Promise<void> {
+  const ab = artboard;
+  const svg = document.querySelector('svg#board-svg') as SVGSVGElement | null;
+  if (!svg) throw new Error('board svg not found');
+  const foTexts = collectForeignTexts(svg);
+
+  const clone = svg.cloneNode(true) as SVGSVGElement;
+  clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  clone.setAttribute('width', String(ab.width));
+  clone.setAttribute('height', String(ab.height));
+  clone.setAttribute('viewBox', `${ab.x} ${ab.y} ${ab.width} ${ab.height}`);
+  clone.removeAttribute('class');
+  clone.removeAttribute('style');
+
+  const cam = clone.querySelector('#camera-g');
+  if (cam) cam.removeAttribute('transform');
+  clone.querySelector('#board-grid')?.remove();
+  const frame = clone.querySelector('#artboard-frame');
+  if (frame) frame.setAttribute('stroke', 'none');
+
+  const measure = document.createElement('canvas').getContext('2d');
+  Array.from(clone.querySelectorAll('foreignObject')).forEach((fo, i) => {
+    const t = foTexts[i];
+    if (!t || !measure) { fo.remove(); return; }
+    measure.font = t.font;
+    const m = measure.measureText('Mg');
+    const fa = m.fontBoundingBoxAscent ?? m.actualBoundingBoxAscent;
+    const fd = m.fontBoundingBoxDescent ?? m.actualBoundingBoxDescent;
+    const halfLead = Math.max(0, (t.lineHeight - (fa + fd)) / 2);
+    const words = t.text.split(/\s+/);
+    const lines: string[] = [];
+    let line = '';
+    for (const w of words) {
+      const next = line ? `${line} ${w}` : w;
+      if (!line || measure.measureText(next).width <= t.w) line = next;
+      else { lines.push(line); line = w; }
+    }
+    if (line) lines.push(line);
+
+    const fm = t.font.match(/^(italic\s+)?(\d+)\s+([\d.]+)px\s+(.+)$/);
+    const textEl = document.createElementNS(SVG_NS, 'text');
+    textEl.setAttribute('x', String(t.x));
+    textEl.setAttribute('y', String(t.y + halfLead + fa));
+    textEl.setAttribute('fill', t.color);
+    textEl.setAttribute('opacity', String(t.opacity));
+    textEl.setAttribute('font-family', fm ? fm[4] : 'sans-serif');
+    textEl.setAttribute('font-size', fm ? fm[3] : '11.5');
+    textEl.setAttribute('font-weight', fm ? fm[2] : '400');
+    textEl.setAttribute('font-style', fm && fm[1] ? fm[1].trim() : 'normal');
+    lines.forEach((ln, idx) => {
+      const tspan = document.createElementNS(SVG_NS, 'tspan');
+      tspan.setAttribute('x', String(t.x));
+      if (idx > 0) tspan.setAttribute('dy', String(t.lineHeight));
+      tspan.textContent = ln;
+      textEl.appendChild(tspan);
+    });
+    fo.replaceWith(textEl);
+  });
+
+  if (ab.background && ab.background !== 'transparent') {
+    const bg = document.createElementNS(SVG_NS, 'rect');
+    bg.setAttribute('x', String(ab.x));
+    bg.setAttribute('y', String(ab.y));
+    bg.setAttribute('width', String(ab.width));
+    bg.setAttribute('height', String(ab.height));
+    bg.setAttribute('fill', ab.background);
+    clone.insertBefore(bg, clone.firstChild);
+  }
+
+  const style = document.createElementNS(SVG_NS, 'style');
+  style.textContent = await inlineFontCss();
+  clone.insertBefore(style, clone.firstChild);
+
+  const out = new XMLSerializer().serializeToString(clone);
+  const blob = new Blob([out], { type: 'image/svg+xml;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${slug(ab.name)}-board.svg`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+}

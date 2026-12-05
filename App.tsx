@@ -51,7 +51,7 @@ import { SwapIconSheet, type SwapTarget } from './components/SwapIconSheet';
 import { ensureCatalog, getCatalog, type IconGeom } from './services/blockIcons';
 import { GooeyToolWheel, WheelItem } from './components/GooeyToolWheel';
 import { WheelSettingsSheet } from './components/WheelSettingsSheet';
-import { exportPoster, exportPosterBlob } from './services/posterExport';
+import { exportPoster, exportPosterBlob, exportSvg } from './services/posterExport';
 import { TopBar } from './components/TopBar';
 import { StudioSheet } from './components/StudioSheet';
 import { TimelinePocket } from './components/TimelinePocket';
@@ -896,6 +896,7 @@ export const App: React.FC = () => {
         }}
         onOpenWheelSettings={() => setWheelSettingsOpen(true)}
         onExportPoster={handleExportPoster}
+        onExportSvg={() => { void exportSvg(artboard); }}
         variant={isPhone ? 'phone' : 'desktop'}
         onBack={() => setPhoneNav('boards')}
         onImportImage={() => importImageRef.current?.click()}
@@ -1045,7 +1046,7 @@ export const App: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setActiveSheet('inspector')}
-                  className="min-h-[40px] px-4 rounded-full bg-[#EB631B] text-[#13151A] text-xs font-bold flex items-center gap-1.5 active:scale-[0.97] transition-transform whitespace-nowrap shadow-lg focus-ring"
+                  className="min-h-[40px] px-4 rounded-full bg-[var(--wheel-accent)] text-[#13151A] text-xs font-bold flex items-center gap-1.5 active:scale-[0.97] transition-transform whitespace-nowrap shadow-lg focus-ring"
                 >
                   <Pencil size={13} strokeWidth={2.4} />
                   <span>{editLabel}</span>
