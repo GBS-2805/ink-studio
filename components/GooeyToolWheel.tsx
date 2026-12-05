@@ -124,6 +124,19 @@ vec3 neonLut(float u) {
   return mix(vec3(0.047, 0.173, 0.588), vec3(0.024, 0.071, 0.314), clamp((u - 0.84) / 0.16, 0.0, 1.0));
 }
 
+vec3 thermalRamp(float t) {
+  // Sampled from the approved thermal master (photo-67e836 / v14 mock), core -> rim:
+  // red -> orange -> green -> teal -> blue -> indigo -> deep blue -> navy rim.
+  if (t < 0.10) return vec3(1.000, 0.259, 0.224);
+  if (t < 0.26) return mix(vec3(1.000, 0.259, 0.224), vec3(0.984, 0.576, 0.306), (t - 0.10) / 0.16);
+  if (t < 0.40) return mix(vec3(0.984, 0.576, 0.306), vec3(0.533, 0.788, 0.431), (t - 0.26) / 0.14);
+  if (t < 0.52) return mix(vec3(0.533, 0.788, 0.431), vec3(0.239, 0.737, 0.663), (t - 0.40) / 0.12);
+  if (t < 0.66) return mix(vec3(0.239, 0.737, 0.663), vec3(0.337, 0.631, 0.820), (t - 0.52) / 0.11);
+  if (t < 0.80) return mix(vec3(0.337, 0.631, 0.820), vec3(0.286, 0.439, 0.694), (t - 0.63) / 0.14);
+  if (t < 0.92) return mix(vec3(0.286, 0.439, 0.694), vec3(0.192, 0.271, 0.514), (t - 0.77) / 0.13);
+  return mix(vec3(0.192, 0.271, 0.514), vec3(0.153, 0.212, 0.451), clamp((t - 0.90) / 0.10, 0.0, 1.0));
+}
+
 void main() {
   vec2 px = vec2(v_uv.x, 1.0 - v_uv.y) * u_resolution;
   float field;
@@ -151,32 +164,21 @@ void main() {
 
   vec3 colOut;
   if (u_palette > 0.5) {
-    // Heat palette: the real bencho thermal pipeline (editor gist 5d6e0f28).
-    // Idle goo sits as translucent studio gray; at the parked heat point the
-    // gray multiply-cool radial darkens the field and the shipped NEON LUT
-    // colors the goo by depth — pink rim through red and gold into teal and
-    // deep blue, red-hot at the center of the bloom.
-    vec3 hgrey = vec3(0.588, 0.588, 0.604);
+    // Approved thermal master (photo-67e836 + the v14 mock the user signed off):
+    // the ramp fills the WHOLE goo — navy rim through blue, teal, green, gold
+    // and orange into the red cores under the icons. Heat is a full-mass field
+    // (body depth + wide soft core falloff); no hard-edged reveal disc anywhere.
     vec2 dhb = px - u_hot.xy;
-    float rBloom = max(40.0, u_hot.z * 1.5);
-    float qb = dot(dhb, dhb) / (rBloom * rBloom);
-    float tb = clamp(1.0 - qb, 0.0, 1.0);
-    float bloom = tb * tb * (3.0 - 2.0 * tb) * u_heatOn;
-    // v5 reveal-disc thermal (measured from the HH reference + the pocket
-    // editor capture): heat falls with distance from the dock through the
-    // NEON LUT — red-orange hot core, gold, cyan, blue — into frost gray.
-    // bodyDepth keeps the bands hugging the goo contours; u_heatOn is power.
-    float heatEff = bloom * (0.60 + 0.40 * bodyDepth);
-    float u = clamp(0.24 + (1.0 - heatEff) * 0.90, 0.0, 0.88);
-    vec3 heatCol = neonLut(u) * (0.82 + 0.18 * u_heatOn);
-    vec3 frostCol = hgrey * (0.88 + 0.28 * bodyDepth);
-    float fm = smoothstep(0.22, 0.30, heatEff);
-    colOut = mix(frostCol, heatCol, fm);
-    // incandescent pink-coral contour, heat-localized to the reveal's reach
-    float rimW = (1.0 - smoothstep(0.05, 0.20, bodyDepth)) * smoothstep(0.12, 0.40, heatEff);
-    vec3 rimCol = mix(vec3(0.984, 0.310, 0.561), vec3(1.0, 0.706, 0.882),
-                      1.0 - smoothstep(0.02, 0.16, bodyDepth));
-    colOut = mix(colOut, rimCol, rimW * 0.9);
+    float rCore = max(12.0, u_hot.z * 0.35);
+    float coreFall = exp(-dot(dhb, dhb) / (2.0 * rCore * rCore));
+    // Mock-matched thermal fill: the ramp radiates from the crest core across
+    // the whole mass — red core, gold ring, teal/green body, blue-navy rim.
+    float R = max(90.0, u_hot.z * 4.2);
+    float h = clamp(1.0 - length(dhb) / R, 0.0, 1.0) + 0.26 * coreFall * u_heatOn * u_heatOn;
+    colOut = thermalRamp(pow(clamp(1.0 - h, 0.0, 1.0), 0.90)) * (0.85 + 0.15 * u_heatOn);
+    // riso grain so the field reads printed, not plastic
+    float gn = fract(sin(dot(px + vec2(u_time * 13.0, u_time * 7.0), vec2(12.9898, 78.233))) * 43758.5453);
+    colOut *= 0.94 + 0.12 * gn;
   } else {
     // Goo palette (photo-d41623): soft multi-stop gradient cloud under the
     // cursor and icons — pale lavender edge out to a warm pink core, feathered.
@@ -221,31 +223,26 @@ function shadeCpuPixel(
 
   const bodyDepth = clamp01((field - edge) / 0.38);
   if (palette === 'heat') {
-    // Real bencho thermal: translucent studio-gray goo with the shipped NEON
-    // LUT blooming in the reveal disc, shifted toward the red end by heat.
-    const neonLut = (u: number): [number, number, number] => {
+    // Approved thermal master: the ramp fills the whole goo (matches the
+    // GLSL branch — navy rim through blue, teal, green, gold, orange, red core).
+    const thermalRamp = (t: number): [number, number, number] => {
       const stops: Array<[number, [number, number, number]]> = [
-        [0, [255, 150, 225]], [0.10, [255, 90, 190]], [0.20, [255, 50, 60]],
-        [0.32, [255, 150, 40]], [0.42, [255, 228, 100]], [0.54, [120, 215, 255]],
-        [0.68, [40, 120, 245]], [0.84, [12, 44, 150]], [1, [6, 18, 80]],
+        [0, [255, 66, 57]], [0.10, [255, 66, 57]], [0.26, [251, 147, 78]], [0.40, [136, 201, 110]],
+        [0.52, [61, 188, 169]], [0.63, [86, 161, 209]], [0.77, [73, 112, 177]],
+        [0.90, [49, 69, 131]], [1, [39, 54, 115]],
       ];
       let k = 0;
-      while (k < stops.length - 2 && u > stops[k + 1][0]) k++;
-      const [u0, c0] = stops[k];
-      const [u1, c1] = stops[k + 1];
-      const f = clamp01((u - u0) / (u1 - u0));
+      while (k < stops.length - 2 && t > stops[k + 1][0]) k++;
+      const [t0, c0] = stops[k];
+      const [t1, c1] = stops[k + 1];
+      const f = clamp01((t - t0) / (t1 - t0));
       return mix3(c0, c1, f);
     };
-    const heatEff = clamp01(reveal * (0.60 + 0.40 * bodyDepth));
-    const u = Math.max(0, Math.min(0.88, 0.24 + (1 - heatEff) * 0.90));
-    const mut = 0.82 + 0.18 * heatPower;
-    const heatCol = neonLut(u).map((c) => c * mut) as [number, number, number];
-    const sh = 0.88 + 0.28 * bodyDepth;
-    let col = mix3([150 * sh, 150 * sh, 154 * sh], heatCol, ss(0.22, 0.30, heatEff));
-    const rimW = (1 - ss(0.05, 0.20, bodyDepth)) * ss(0.12, 0.40, heatEff);
-    const rimCol = mix3([251, 79, 143], [255, 180, 225], 1 - ss(0.02, 0.16, bodyDepth));
-    col = mix3(col, rimCol, rimW * 0.9);
-    return col;
+    // Call site passes the crest-radial heat (GLSL branch mirrored): red core,
+    // gold ring, teal body, navy rim.
+    const h = Math.min(1, reveal);
+    const mut = 0.85 + 0.15 * heatPower;
+    return thermalRamp(Math.pow(1 - h, 0.90)).map((c) => c * mut) as [number, number, number];
   }
   const d = clamp01((field - edge) / 0.22 + reveal * 0.15);
   const cRimC: [number, number, number] = [184, 142, 224];   // #B88EE0
@@ -804,7 +801,13 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
               const dyH = y - hot.y;
               const distH = Math.hypot(dxH, dyH);
               const disc = Math.exp(-(distH * distH) / (2 * hot.radius * hot.radius));
-              const reveal = Math.max(0, Math.min(1, disc * heatOn));
+              const rCore = Math.max(12, hot.radius * 0.35);
+              const coreFall = Math.exp(-(distH * distH) / (2 * rCore * rCore));
+              const R = Math.max(90, hot.radius * 4.2);
+              const radial = Math.max(0, Math.min(1, 1 - distH / R));
+              const reveal = ws.palette === 'heat'
+                ? Math.min(1, radial + 0.26 * coreFall * heatOn * heatOn)
+                : Math.max(0, Math.min(1, disc * heatOn));
               const cm = coolAt(x, y);
               const [r, g, b] = shadeCpuPixel(field, edge, reveal, ws.palette, heatOn);
               data[idx] = r;
