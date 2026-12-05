@@ -28,7 +28,34 @@ interface GooeyToolWheelProps {
   onSnapSelect?: (id: string) => void;
 }
 
-const MAX_BLOBS = 20;
+const MAX_BLOBS = 32;
+
+// Corner goo silhouette (Dec 5, approved v14 master): reservoir seeds that
+// reproduce the reference mass filling each corner — [x from the screen edge,
+// y up from the bottom, sigma, weight] in base units, left-wheel orientation.
+const WHEEL_SILHOUETTE: Array<[number, number, number, number]> = [
+  [3.8, 145.7, 10.5, 0.94],
+  [15.4, 106.9, 9.0, 0.94],
+  [26.2, 98.6, 9.0, 0.94],
+  [37.1, 93.9, 9.0, 0.94],
+  [56.2, 104.5, 9.8, 0.94],
+  [67.8, 97.0, 9.0, 0.94],
+  [67.1, 75.5, 9.0, 0.94],
+  [73.2, 65.1, 9.0, 0.94],
+  [91.3, 63.9, 9.6, 0.94],
+  [96.0, 51.6, 9.0, 0.94],
+  [86.5, 34.2, 9.0, 0.94],
+  [95.7, 25.4, 9.0, 0.94],
+  [106.9, 15.4, 9.0, 0.94],
+  [133.8, 3.5, 12.1, 0.94],
+  [24.0, 28.0, 16.0, 0.94],
+  [30.0, 112.0, 16.0, 0.94],
+  [108.0, 28.0, 16.0, 0.94],
+  [78.0, 82.0, 16.0, 0.94],
+  [66.0, 40.0, 16.0, 0.94],
+  [36.0, 70.0, 16.0, 0.94],
+  [4.0, 174.0, 6.5, 0.94],
+];
 
 const VERT_SRC = `
 attribute vec2 a_pos;
@@ -261,8 +288,8 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
 
   const s = ws.wheelSize;
   const cd = ws.cornerDistance;
-  const width = Math.round(136 * s);
-  const height = Math.round(130 * s);
+  const width = Math.round(172 * s);
+  const height = Math.round(210 * s);
   const pivotX = side === 'left' ? cd : width - cd;
   const pivotY = height - cd;
   const baseOrbit = 92 * s;
@@ -366,16 +393,21 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
     const blobs: { x: number; y: number; sigma: number; weight: number; cool: number }[] = [];
     const iconPositions: { x: number; y: number; visible: boolean }[] = [];
 
-    // 1. Corner Reservoir Puddle
+    // 1. Corner Reservoir — Dec 5 shape pass: the goo fills each corner out to
+    // the approved master silhouette, mirrored per side. Shape-only change:
+    // physics, palettes and frost behavior untouched.
     const anchorX = side === 'left' ? 20 : width - 20;
     const anchorY = height - 5;
-    const anchorBreath = reducedMotion ? 0 : Math.sin(t * 1.1) * 1.0;
-    blobs.push({
-      x: anchorX + (side === 'left' ? anchorBreath : -anchorBreath),
-      y: anchorY - Math.abs(anchorBreath) * 0.35,
-      sigma: 22.0 * s,
-      weight: 0.94,
-      cool: 0,
+    WHEEL_SILHOUETTE.forEach(([bx0, byb, sig, wt], i) => {
+      const wx = reducedMotion ? 0 : Math.sin(t * 1.1 + i * 0.9) * 1.0;
+      const wy = reducedMotion ? 0 : Math.cos(t * 0.9 + i * 1.3) * 0.8;
+      blobs.push({
+        x: (side === 'left' ? bx0 : width - bx0) * s + (side === 'left' ? wx : -wx),
+        y: height - byb * s + wy,
+        sigma: sig * s,
+        weight: wt,
+        cool: 0,
+      });
     });
 
     // Nearest slot to the outer magnetic selection crest
@@ -609,8 +641,8 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
     let ctx2d: CanvasRenderingContext2D | null = null;
     let offscreen: HTMLCanvasElement | null = null;
     let offCtx: CanvasRenderingContext2D | null = null;
-    const cpuW = 74;
-    const cpuH = 52;
+    const cpuW = Math.max(60, Math.round(width / 1.9));
+    const cpuH = Math.max(46, Math.round(height / 2.6));
     if (!gl) {
       ctx2d = canvas.getContext('2d');
       offscreen = document.createElement('canvas');
@@ -946,15 +978,16 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
         className={`absolute bottom-0 pointer-events-auto touch-none ${
           side === 'left' ? 'left-0 rounded-tr-full' : 'right-0 rounded-tl-full'
         }`}
-        style={{ width: Math.round(122 * s), height: Math.round(124 * s) }}
+        style={{ width: Math.round(166 * s), height: Math.round(196 * s) }}
       />
 
       {/* Subtle Corner Header inside Wheel Section (ASSETS / TOOLS) */}
       {caption && (
         <div
-          className={`absolute top-0.5 z-10 flex items-center gap-1.5 ${
+          className={`absolute z-10 flex items-center gap-1.5 ${
             side === 'left' ? 'left-2.5' : 'right-2.5 pointer-events-none'
           }`}
+          style={{ bottom: Math.round(128 * s) }}
         >
           <span className="pointer-events-none text-[9px] font-mono-tabular font-semibold tracking-[0.2em] uppercase ${theme === 'dark' ? 'text-[#E3B4F5]/80' : 'text-[#3B1F4A]/75'}">
             {caption}
