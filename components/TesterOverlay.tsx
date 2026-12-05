@@ -16,6 +16,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 interface TesterOverlayProps {
   nodes: Array<{ id: string; benchoBlock?: string } & Record<string, unknown>>;
   selectedIds: string[];
+  underSheet?: boolean;
 }
 
 type ModeId = 'none' | 'prot' | 'deut' | 'trit' | 'achro';
@@ -104,7 +105,7 @@ const readContrastPairs = (root: Element): { name: string; ratio: number }[] => 
 const badgeFor = (r: number): { label: string; color: string } =>
   r >= 7 ? { label: 'AAA', color: '#6EB478' } : r >= 4.5 ? { label: 'AA', color: '#6EB478' } : r >= 3 ? { label: 'AA-L', color: '#D9A94A' } : { label: 'FAIL', color: '#EB6E6E' };
 
-export const TesterOverlay: React.FC<TesterOverlayProps> = ({ nodes, selectedIds }) => {
+export const TesterOverlay: React.FC<TesterOverlayProps> = ({ nodes, selectedIds, underSheet }) => {
   const hasBencho = nodes.some((n) => !!n.benchoBlock);
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<ModeId>('none');
@@ -221,7 +222,7 @@ export const TesterOverlay: React.FC<TesterOverlayProps> = ({ nodes, selectedIds
           background: 'rgba(24,24,26,0.94)',
           border: `3px solid ${SEL}`,
           borderLeft: 'none',
-          zIndex: 64,
+          zIndex: underSheet ? 30 : 64,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',

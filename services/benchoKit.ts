@@ -135,3 +135,48 @@ export function buildBenchoNodes(_tokens: DesignTokens, c: { x: number; y: numbe
     } as unknown as SceneNode,
   ];
 }
+
+
+/* Purpose shelves + screen filters: how the kit picker organises the 43.
+   Purpose answers "what is it for"; screen answers "does it work on a
+   foldable with no hover". Interaction type stays on each card. */
+export type KitPurpose = 'sections' | 'textfx' | 'backgrounds' | 'inputs' | 'feedback' | 'navigation' | 'ambient';
+export type KitScreen = 'touch' | 'hover' | 'self';
+
+export const KIT_PURPOSES: [KitPurpose, string][] = [
+  ['sections', 'Sections'],
+  ['textfx', 'Text effects'],
+  ['backgrounds', 'Backgrounds'],
+  ['inputs', 'Inputs'],
+  ['feedback', 'Feedback'],
+  ['navigation', 'Navigation'],
+  ['ambient', 'Ambient'],
+];
+
+const PURPOSE_OF: Record<string, KitPurpose> = {
+  'label-input': 'inputs', 'one-time-code': 'inputs', 'search': 'inputs',
+  'signature-pad': 'inputs', 'wake-slider': 'inputs', 'time-scrubber': 'inputs',
+  'assignees': 'inputs', 'magnetic-select': 'inputs', 'aspect-ratio': 'inputs',
+  'voice-note': 'inputs', 'todo-tower': 'inputs', 'checklist': 'inputs',
+  'create-menu': 'inputs', 'slingshot': 'inputs', 'slide-to-confirm': 'inputs',
+  'pull-to-refresh': 'inputs', 'dragging-ball': 'inputs', 'generate': 'inputs',
+  'liquid-toggle': 'inputs',
+  'like': 'feedback', 'emoji-reactions': 'feedback', 'toast-stack': 'feedback',
+  'rolling-counter': 'feedback', 'palette': 'feedback', 'asset-swap': 'feedback',
+  'image-compare': 'feedback', 'folding-bill': 'feedback', 'glass-bubble': 'feedback',
+  'card-swap': 'navigation', 'carousel': 'navigation', 'image-accordion': 'navigation',
+  'magnifying-dock': 'navigation', 'action-node': 'navigation', 'step-player': 'navigation',
+  'now-playing': 'navigation', 'huddle': 'navigation',
+  'particles': 'ambient', 'ascii-wake': 'ambient', 'eye-tracker': 'ambient',
+  'heat-map': 'ambient', 'tilt-card': 'ambient', 'stacked-bars': 'ambient',
+  'context-meter': 'ambient',
+};
+
+const SELF_RUNNING = new Set(['particles', 'ascii-wake', 'carousel', 'now-playing']);
+
+export const kitPurposeOf = (id: string): KitPurpose => PURPOSE_OF[id] ?? 'ambient';
+
+export const kitScreensOf = (b: BenchoBlock): KitScreen[] =>
+  b.cat === 'hover'
+    ? (SELF_RUNNING.has(b.id) ? ['hover', 'self'] : ['hover'])
+    : (SELF_RUNNING.has(b.id) ? ['touch', 'self'] : ['touch']);

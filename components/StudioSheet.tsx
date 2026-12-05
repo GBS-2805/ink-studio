@@ -68,7 +68,7 @@ import {
   KIT_CATALOG,
 } from '../services/kitsData';
 import type { KitCategory } from '../services/kitsData';
-import { BENCHO_BLOCKS, BENCHO_CATS } from '../services/benchoKit';
+import { BENCHO_BLOCKS, BENCHO_CATS, KIT_PURPOSES, kitPurposeOf, kitScreensOf, type KitPurpose, type KitScreen } from '../services/benchoKit';
 import { CATALOGUE, CATALOGUE_TABS, CATALOGUE_ACCENT, type CatalogueKitId, type CatalogueItem } from '../services/kitsCatalogue';
 import { KitPreview, KitDots } from './KitPreview';
 import { LK_PREVIEWS } from '../services/lkPreviews';
@@ -421,6 +421,11 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
   };
   const [selectedEasing, setSelectedEasing] = useState<EasingType>('spring');
   const [kitFilter, setKitFilter] = useState<BenchoCat>('all');
+  const [kitShelf, setKitShelf] = useState<KitPurpose>('inputs');
+  const [kitScreen, setKitScreen] = useState<'all' | KitScreen>('all');
+  const benchoVisible = BENCHO_BLOCKS.filter(
+    (b) => kitPurposeOf(b.id) === kitShelf && (kitScreen === 'all' || kitScreensOf(b).includes(kitScreen)),
+  );
   const [industrialFilter, setIndustrialFilter] = useState<'all' | KitCategory>('all');
   const [catKit, setCatKit] = useState<'bencho' | CatalogueKitId>('bencho');
   const [catFilter, setCatFilter] = useState<'all' | 'Primitive' | 'Block' | 'Interface'>('all');
@@ -2807,24 +2812,47 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
               </div>
 
               <div className="flex items-center gap-1.5 overflow-x-auto pb-1 studio-scroll">
-                {BENCHO_CATS.map(([catId, label]) => (
+                {KIT_PURPOSES.map(([pid, plabel]) => {
+                  const n = BENCHO_BLOCKS.filter((b) => kitPurposeOf(b.id) === pid).length;
+                  return (
+                    <button
+                      key={pid}
+                      type="button"
+                      onClick={() => { setKitShelf(pid); if (kitFilter === 'sounds') setKitFilter('all'); }}
+                      className={`min-h-[36px] px-2.5 rounded-full text-[11px] font-mono-tabular font-semibold whitespace-nowrap border transition-colors focus-ring ${
+                        kitShelf === pid
+                          ? 'bg-[var(--wheel-accent)] text-[#18181B] border-[var(--wheel-accent)]'
+                          : 'border-slate-200 dark:border-white/10 bg-white/60 dark:bg-[#111214] text-slate-600 dark:text-zinc-300'
+                      }`}
+                    >
+                      {plabel} {n}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 studio-scroll">
+                {([['all', 'All'], ['touch', 'touch'], ['hover', 'hover-only'], ['self', 'self-running']] as ['all' | KitScreen, string][]).map(([sid, slabel]) => (
                   <button
-                    key={catId}
+                    key={sid}
                     type="button"
-                    onClick={() => setKitFilter(catId)}
-                    className={`min-h-[36px] px-2.5 rounded-full text-[11px] font-mono-tabular font-semibold whitespace-nowrap border transition-colors focus-ring ${
-                      kitFilter === catId
-                        ? 'bg-slate-900 text-white border-slate-900 dark:bg-[#2C2C30] dark:border-[#2C2C30]'
-                        : 'border-slate-200 dark:border-white/10 text-slate-600 dark:text-zinc-300'
+                    onClick={() => setKitScreen(sid)}
+                    className={`min-h-[28px] px-2.5 rounded-full text-[10px] font-mono-tabular font-semibold whitespace-nowrap border transition-colors focus-ring ${
+                      kitScreen === sid
+                        ? 'bg-slate-900 text-white border-slate-900 dark:bg-[#18181B] dark:border-[#18181B]'
+                        : 'border-slate-200 dark:border-white/10 bg-white/60 dark:bg-[#111214] text-slate-600 dark:text-zinc-300'
                     }`}
                   >
-                    {label}
+                    {slabel}
                   </button>
                 ))}
               </div>
 
               <p className="text-[11px] font-mono-tabular text-slate-500 dark:text-zinc-500">
-                43 blocks · 30 sounds · MIT · props are the knobs
+                <button type="button" onClick={() => setKitFilter('all')} className={`font-mono-tabular transition-colors ${kitFilter !== 'sounds' ? 'text-[var(--wheel-accent)] font-semibold' : ''}`}>43 blocks</button>
+                {' · '}
+                <button type="button" onClick={() => setKitFilter('sounds')} className={`font-mono-tabular transition-colors ${kitFilter === 'sounds' ? 'text-[var(--wheel-accent)] font-semibold' : ''}`}>30 sounds</button>
+                {' · MIT · props are the knobs'}
               </p>
 
               {kitFilter === 'sounds' ? (
@@ -2835,17 +2863,22 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                   </p>
                   <code className="block text-[10px] font-mono-tabular text-amber-500">npx shadcn@latest add https://bencho.dev/r/like.json</code>
                 </div>
+              ) : benchoVisible.length === 0 ? (
+                <p className="text-[11px] font-mono-tabular text-slate-500 dark:text-zinc-500 py-6 text-center">
+                  Nothing on this shelf yet — reactbits and blocks.so land here
+                </p>
               ) : (
                 <div className="grid grid-cols-2 gap-2">
-                  {BENCHO_BLOCKS.filter((b) => kitFilter === 'all' || b.cat === kitFilter).map((b) => (
+                  {benchoVisible.map((b) => (
                     <button
                       key={b.id}
                       type="button"
                       onClick={() => onDropBencho(b.id)}
                       className="rounded-xl border border-slate-200 dark:border-white/10 bg-white/60 dark:bg-[#111214] hover:border-[var(--wheel-accent)] overflow-hidden text-left transition-colors focus-ring"
                     >
-                      <div className="m-1.5 mb-0 h-[86px] rounded-lg bg-[#CBCBCB] border border-black/5 overflow-hidden">
+                      <div className="relative m-1.5 mb-0 h-[86px] rounded-lg bg-[#CBCBCB] border border-black/5 overflow-hidden">
                         <BenchoLivePreview id={b.id} name={b.name} />
+                        <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-full text-[8px] font-mono-tabular bg-[#18181B]/90 text-[#F4EFE6] border border-white/40">bencho</span>
                       </div>
                       <div className="px-2 pt-1.5 pb-2">
                         <div className="flex items-baseline justify-between gap-1">

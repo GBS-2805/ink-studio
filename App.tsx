@@ -1149,7 +1149,7 @@ export const App: React.FC = () => {
         />
 
         {/* Accessibility tester: bencho block ecosystem only */}
-        <TesterOverlay nodes={nodes} selectedIds={selectedIds} />
+        <TesterOverlay nodes={nodes} selectedIds={selectedIds} underSheet={activeSheet !== null} />
       </main>
 
       {(() => {
