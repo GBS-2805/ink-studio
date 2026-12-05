@@ -493,7 +493,7 @@ export const App: React.FC = () => {
       const block = BENCHO_BLOCKS.find((b) => b.id === blockId);
       if (!block) return;
       const center = { x: artboard.x + artboard.width / 2, y: artboard.y + artboard.height / 2 };
-      const created = buildBenchoNodes(tokens, center, block);
+      const created = placeClearOf(nodes, buildBenchoNodes(tokens, center, block));
       commitNodes([...nodes, ...created], `Added ${block.name} to board`);
       setSelectedIds(created.map((c) => c.id));
       if (window.innerWidth < 768) {
@@ -503,10 +503,38 @@ export const App: React.FC = () => {
     [artboard, tokens, nodes, commitNodes]
   );
 
+
+  const placeClearOf = useCallback(
+    (existing: SceneNode[], created: SceneNode[]): SceneNode[] => {
+      if (!created.length) return created;
+      const box = (ns: SceneNode[]) => {
+        const x1 = Math.min(...ns.map((n) => n.x));
+        const y1 = Math.min(...ns.map((n) => n.y));
+        const x2 = Math.max(...ns.map((n) => n.x + n.width));
+        const y2 = Math.max(...ns.map((n) => n.y + n.height));
+        return { x1, y1, x2, y2 };
+      };
+      const hit = (b: { x1: number; y1: number; x2: number; y2: number }) =>
+        existing.some((n) => n.x < b.x2 - 8 && n.x + n.width > b.x1 + 8 && n.y < b.y2 - 8 && n.y + n.height > b.y1 + 8);
+      const step = 64;
+      for (let row = 0; row < 40; row++) {
+        for (let col = 0; col < 12; col++) {
+          const dx = col * step;
+          const dy = row * step;
+          const moved = created.map((n) => ({ ...n, x: n.x + dx, y: n.y + dy }));
+          const b = box(moved);
+          if (!hit(b)) return moved;
+        }
+      }
+      return created;
+    },
+    []
+  );
+
   const handleDropCatalogue = useCallback(
     (kitId: CatalogueKitId, item: CatalogueItem) => {
       const center = { x: artboard.x + artboard.width / 2, y: artboard.y + artboard.height / 2 };
-      const created = buildCatalogueNodes(tokens, center, kitId, item);
+      const created = placeClearOf(nodes, buildCatalogueNodes(tokens, center, kitId, item));
       commitNodes([...nodes, ...created], `Added ${item.name} to board`);
       setSelectedIds(created.map((c) => c.id));
       if (window.innerWidth < 768) {
@@ -521,7 +549,7 @@ export const App: React.FC = () => {
       const kit = KIT_CATALOG.find((k) => k.id === kitId);
       if (!kit) return;
       const center = { x: artboard.x + artboard.width / 2, y: artboard.y + artboard.height / 2 };
-      const created = kit.buildNodes(tokens, center);
+      const created = placeClearOf(nodes, kit.buildNodes(tokens, center));
       commitNodes([...nodes, ...created], `Added ${kit.name} to board`);
       setSelectedIds(created.map((c) => c.id));
       if (window.innerWidth < 768) {
