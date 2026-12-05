@@ -40,6 +40,7 @@ const STRIP_CSS = [
 // Cyberpunk only: clears the item's own dark demo backdrop so the component
 // sits straight on the artboard paper. Other styles keep their backdrops.
 const BG_STRIP_CSS = [
+  'html{color-scheme:light!important}',
   'html,body{background:transparent!important}',
   '[data-hook="pane.window"]{background:transparent!important}',
   '[data-hook="pane.window"] .rim{background:transparent!important}',
