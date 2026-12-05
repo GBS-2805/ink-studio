@@ -204,14 +204,14 @@ export function HeatWord({
   /* how big the patch under the hand is, 0..100 */
   area = 50,
   /* which heat map the hand reveals */
-  colors = "Neon",
+  colorway = "Neon",
   /* the shape it starts on; a press steps to the next */
   shape: start = "Dots",
 }: {
   heat?: number;
   soft?: number;
   area?: number;
-  colors?: string;
+  colorway?: string;
   shape?: string;
 } = {}) {
   const [seed, setSeed] = useState(() => Math.floor(Math.random() * 1000));
@@ -230,8 +230,8 @@ export function HeatWord({
     /* the dots were last drawn swollen, and owe one redraw at rest */
     swollen: false,
   });
-  const knobs = useRef({ heat, soft, area, colors });
-  knobs.current = { heat, soft, area, colors };
+  const knobs = useRef({ heat, soft, area, colorway });
+  knobs.current = { heat, soft, area, colorway };
   /* Area as a multiplier on every radius the hand has: half at 0,
      as it was at 50, half again at 100 */
   const spread = () => 0.5 + clamp(knobs.current.area, 0, 100) / 100;
@@ -335,7 +335,7 @@ export function HeatWord({
       g.fillRect(0, 0, w, h);
     }
     const src = g.getImageData(0, 0, w, h).data;
-    const LUT = lut(knobs.current.colors);
+    const LUT = lut(knobs.current.colorway);
     const out = c.getContext("2d")!.createImageData(w, h);
     const d = out.data;
     /* the reveal: how much heat map each pixel shows, a soft disc
