@@ -63,7 +63,7 @@ const stillness = () =>
 
 /* the player's own sleeve: the mountain the code reveal uses, not
    the shared COVER the island, pop-out and scratch card draw */
-const COVER = "/lab/mount.jpg";
+const COVER = `${import.meta.env.BASE_URL}lab/mount.jpg`;
 
 /* ══ Sound ════════════════════════════════════════════════
    A now-playing pill that opens into a player.

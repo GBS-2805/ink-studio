@@ -395,6 +395,7 @@ const CREW = [
   { id: "mara", orb: RADIAL[2] },
   { id: "ines", orb: RADIAL[5] },
   { id: "kai", orb: RADIAL[10] },
+  { id: "ada", orb: RADIAL[12] },
 ];
 
 /* ── and how many are on it altogether ─────────────────────
@@ -428,12 +429,28 @@ export function ActionNode({
   count = 4,
   /* the card's own corner, in px. The buttons keep theirs. */
   corner = 20,
+  /* the node's heading */
+  label = NODE,
+  /* the sentence under it */
+  say,
+  /* the card's surface and its ink */
+  cardBg,
+  ink,
+  /* faces shown, and how many are on the step altogether */
+  crew = 3,
+  total = ON_STEP,
 }: {
   reach?: number;
   bounce?: number;
   stagger?: number;
   count?: number;
   corner?: number;
+  label?: string;
+  say?: string;
+  cardBg?: string;
+  ink?: string;
+  crew?: number;
+  total?: number;
 } = {}) {
   const n = clamp(Math.round(count), 2, 4);
   const still = stillness();
@@ -586,6 +603,8 @@ export function ActionNode({
              bottom is a square in a square card, and the
              default is the rounded square in between. */
           "--nod-mark-r": `${Math.min(15, c * 0.47).toFixed(2)}px`,
+          "--fill-slab": cardBg,
+          "--fill-on": ink,
           /* here rather than in the sheet because the fan's
              anchor below has to be offset by the same number,
              and two copies of it is one copy too many */
@@ -634,7 +653,7 @@ export function ActionNode({
                 already use is the furthest thing from one. */}
             <GitCommitHorizontal size={18} strokeWidth={2} />
           </span>
-          <span className="nod-name">{NODE}</span>
+          <span className="nod-name">{label}</span>
           {/* ── AND THERE IS NO BADGE ANY MORE ─────────────
               A "Connected" pill sat here, green dot and all, at
               the right-hand end of this row. It had already
@@ -656,10 +675,7 @@ export function ActionNode({
               as much card as the demonstration needs. */}
         </div>
 
-        <p className="nod-say">
-          Reads the thread, writes a summary, and posts it back to the channel it
-          came from.
-        </p>
+        <p className="nod-say">{say ?? "Reads the thread, writes a summary, and posts it back to the channel it came from."}</p>
 
         {/* ── the faces, and they come AFTER the sentence ───
             They sat between the name and the description,
@@ -672,10 +688,10 @@ export function ActionNode({
             urgent of the three and the heaviest to look at,
             which is exactly the thing to put last. */}
         <div className="nod-chain" aria-hidden="true">
-          {CREW.map((p) => (
+          {CREW.slice(0, Math.max(0, Math.round(crew))).map((p) => (
             <span key={p.id} className="nod-link" style={{ background: p.orb }} />
           ))}
-          <span className="nod-more">+{ON_STEP - CREW.length}</span>
+          <span className="nod-more">+{Math.max(0, Math.round(total) - Math.min(Math.round(crew), CREW.length))}</span>
         </div>
       </div>
 

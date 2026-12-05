@@ -105,16 +105,24 @@ export function AsciiWake({
   trail = 1.2,
   /* how far the glyphs lean toward the hand, 0..100 */
   pull = 40,
+  /* a custom ramp: its characters, lightest to densest; the
+     first is the resting field, the rest come in as it warms */
+  chars = "",
+  /* the ink, as a hex; empty keeps the theme's own */
+  ink = "",
 }: {
   glyphs?: string;
   size?: number;
   reach?: number;
   trail?: number;
   pull?: number;
+  chars?: string;
+  ink?: string;
 } = {}) {
   const cv = useRef<HTMLCanvasElement>(null);
-  const knobs = useRef({ glyphs, reach, trail, pull });
-  knobs.current = { glyphs, reach, trail, pull };
+  const inkIsHex = /^#[0-9a-fA-F]{3,8}$/.test(ink);
+  const knobs = useRef({ glyphs, chars, reach, trail, pull });
+  knobs.current = { glyphs, chars, reach, trail, pull };
   const st = useRef({
     cols: 0, rows: 0, cw: 0, ch: 0, ox: 0, oy: 0, font: "",
     /* the wake, one number per cell */
@@ -203,7 +211,8 @@ export function AsciiWake({
     g.font = s.font;
     g.textAlign = "center";
     g.textBaseline = "middle";
-    const ramp = RAMPS[knobs.current.glyphs] ?? RAMPS.Classic;
+    const custom = knobs.current.chars;
+    const ramp = custom && custom.trim().length ? custom.split("") : (RAMPS[knobs.current.glyphs] ?? RAMPS.Classic);
     const top = ramp.length - 1;
     /* the lean: up to most of a cell toward the hand, fading with
        distance over twice the wake's width */
@@ -317,6 +326,8 @@ export function AsciiWake({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [size]);
   useEffect(() => { paint(); }, [glyphs]);
+  /* an ink change re-reads the page's light and rebuilds the field */
+  useEffect(() => { build(); paint(); }, [ink]);
   useEffect(() => () => { cancelAnimationFrame(st.current.raf); st.current.raf = 0; }, []);
   useEffect(() => {
     /* a theme flip turns the shading round, so the field is rebuilt */
@@ -366,7 +377,7 @@ export function AsciiWake({
       role="img"
       aria-label="A cube of dots that a pointer drags a wake through"
     >
-      <canvas ref={cv} className="asc-canvas" style={{ width: W, height: H }} aria-hidden="true" />
+      <canvas ref={cv} className="asc-canvas" style={{ width: W, height: H, ...(inkIsHex ? { color: ink } : {}) }} aria-hidden="true" />
     </div>
   );
 }

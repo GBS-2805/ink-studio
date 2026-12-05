@@ -27,15 +27,13 @@ const STEP_Z = 70;
 
 type Card = { id: string; title: string; src: string };
 const CARDS: Card[] = [
-  { id: "mount", title: "Mountain", src: "/lab/mount.jpg" },
-  { id: "bloom", title: "Bloom", src: "/lab/flower.jpg" },
+  { id: "mount", title: "Mountain", src: `${import.meta.env.BASE_URL}lab/mount.jpg` },
+  { id: "bloom", title: "Bloom", src: `${import.meta.env.BASE_URL}lab/flower.jpg` },
   /* the Desktop "mountain", shared with the scratch card */
-  { id: "peak", title: "Peak", src: "/lab/scratch-mountain.jpg" },
-  { id: "wings", title: "Wings", src: "/lab/butterfly.jpg" },
+  { id: "peak", title: "Peak", src: `${import.meta.env.BASE_URL}lab/scratch-mountain.jpg` },
+  { id: "wings", title: "Wings", src: `${import.meta.env.BASE_URL}lab/butterfly.jpg` },
 ];
 
-const slot = (k: number) =>
-  `translate3d(${k * STEP_X}px, ${-k * STEP_Y}px, ${-k * STEP_Z}px) skewY(6deg)`;
 
 export function CardSwap({
   /* off by default: a stack that reshuffles itself on a timer is a
@@ -43,11 +41,45 @@ export function CardSwap({
   auto = false,
   /* seconds between swaps, when it is on */
   every = 4,
+  /* comma-separated photo URLs and their titles; defaults to the four lab shots */
+  photos,
+  titles,
+  /* the stack: how far each card sits right, up and back from the one in front,
+     and how much the whole deck leans */
+  stepX = STEP_X,
+  stepY = STEP_Y,
+  stepZ = STEP_Z,
+  skew = 6,
+  /* how long a swap travels, and the card's own corner */
+  speed = 600,
+  radius = 20,
+  /* the card's surface and its ink */
+  cardBg,
+  ink,
 }: {
   auto?: boolean;
   every?: number;
+  photos?: string;
+  titles?: string;
+  stepX?: number;
+  stepY?: number;
+  stepZ?: number;
+  skew?: number;
+  speed?: number;
+  radius?: number;
+  cardBg?: string;
+  ink?: string;
 } = {}) {
-  const [order, setOrder] = useState(CARDS.map((c) => c.id));
+  const photoList = (photos ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  const titleList = (titles ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  const cards: Card[] = photoList.length
+    ? photoList.map((src, i) => ({ id: `p${i}`, title: titleList[i] ?? `Card ${i + 1}`, src }))
+    : titleList.length
+      ? CARDS.map((c, i) => ({ ...c, title: titleList[i] ?? c.title }))
+      : CARDS;
+  const slot = (k: number) =>
+    `translate3d(${k * stepX}px, ${-k * stepY}px, ${-k * stepZ}px) skewY(${skew}deg)`;
+  const [order, setOrder] = useState(cards.map((c) => c.id));
   const els = useRef<Record<string, HTMLDivElement | null>>({});
   const st = useRef({ hover: false, drag: null as null | { id: string; real: boolean; pid: number; x: number; y: number; dx: number; dy: number; t: number } });
 
@@ -125,12 +157,21 @@ export function CardSwap({
   return (
     <div
       className="csw"
-      style={{ width: W, height: H }}
+      style={
+        {
+          width: W,
+          height: H,
+          "--csw-speed": `${speed}ms`,
+          "--csw-r": `${radius}px`,
+          "--fill-slab": cardBg,
+          "--fill-on": ink,
+        } as React.CSSProperties
+      }
       onPointerEnter={() => { st.current.hover = true; }}
       onPointerLeave={() => { st.current.hover = false; }}
     >
       <div className="csw-stage" style={{ width: CW, height: CH }}>
-        {CARDS.map((c) => {
+        {cards.map((c) => {
           const k = order.indexOf(c.id);
           const front = k === 0;
           return (
@@ -143,7 +184,7 @@ export function CardSwap({
                  transform; the drag writes the transform itself, which
                  wins until it is cleared */
               style={{
-                zIndex: CARDS.length - k,
+                zIndex: cards.length - k,
                 ["--t" as string]: slot(k),
               }}
               onPointerDown={(e) => grab(e, c.id, front)}

@@ -78,31 +78,23 @@ function Roll({ text, up }: { text: string; up: boolean }) {
 /* biggest first, as it stands before compacting: the order of the
    field, the bar and the chips alike. Fixed, so Compact shrinks the
    chat in place rather than reshuffling the bands */
-const ORDER = KINDS.map((_, i) => i).sort((a, b) => KINDS[b].k - KINDS[a].k);
 
 /* which kind each dot is, before and after compacting: running
    totals, a dot per thousand. Both are fixed, so the dots that
    differ between them — and so the ripple's delays — are too */
-const ownersFor = (sizes: number[]) => {
+const ownersFor = (sizes: number[], total: number, order: number[]) => {
   const out: (number | null)[] = [];
-  ORDER.forEach((ci) => {
-    for (let j = 0; j < Math.round(sizes[ci]) && out.length < WINDOW; j++) out.push(ci);
+  order.forEach((ci) => {
+    for (let j = 0; j < Math.round((sizes[ci] / total) * WINDOW) && out.length < WINDOW; j++) out.push(ci);
   });
   while (out.length < WINDOW) out.push(null);
   return out;
 };
-const OWNERS = [
-  ownersFor(KINDS.map((c) => c.k)),
-  ownersFor(KINDS.map((c) => (c.id === "chat" ? CHAT_COMPACT : c.k))),
-];
-const FIRST = OWNERS[0].findIndex((o, i) => o !== OWNERS[1][i]);
-const LAST = OWNERS[0].reduce<number>((l, o, i) => (o !== OWNERS[1][i] ? i : l), FIRST);
 /* the whole ripple fits inside the compact sound's squeeze: every dot
    that changes has started by RIPPLE ms, so the swap lands with the
    knock at ~280 rather than trailing on for a second after it.
    1 rather than 0 for the first, since 0 reads as "unchanged" */
 const RIPPLE = 220;
-const DELAY = OWNERS[0].map((o, i) => (o !== OWNERS[1][i] ? 1 + Math.round(((i - FIRST) / (LAST - FIRST || 1)) * RIPPLE) : 0));
 
 /* the bar's corners: OUTER at its two ends, INNER where pieces meet */
 const OUTER = 6;
@@ -120,23 +112,62 @@ export function ContextMeter({
   /* the five hues, or strengths of the ink */
   colour = "Colour",
   text,
+  /* the window in K: what the figure reads "of", and what the dots divide */
+  windowK = 200,
+  /* "Name:K" pairs, comma-separated, up to five, in the order
+     System, Tools, Files, Chat, Memory */
+  kinds,
+  /* comma-separated hexes for the five kinds, in the same order */
+  palette,
+  /* the dot's square size, and the gap between dots */
+  dot = DOT_W,
+  gap = GAP,
 }: {
   style?: MeterStyle;
   colour?: "Colour" | "Mono";
   text?: string;
+  windowK?: number;
+  kinds?: string;
+  palette?: string;
+  dot?: number;
+  gap?: number;
 } = {}) {
   const [compact, setCompact] = useState(false);
   const [hot, setHot] = useState<string | null>(null);
-  const sizes = KINDS.map((c) => (c.id === "chat" && compact ? CHAT_COMPACT : c.k));
+  const pairs = (kinds ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  const paletteList = (palette ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  /* the card keeps its 309px width while the default grid fits it; bigger
+     dots or gaps widen the card to hold the grid rather than spill it */
+  const gridW = COLS * dot + (COLS - 1) * gap + 32;
+  const paletteVars: Record<string, string> = {};
+  paletteList.forEach((h, i) => {
+    paletteVars[`--k-${["sys", "tools", "files", "chat", "mem"][i]}`] = h;
+  });
+  const list: Kind[] = pairs.length
+    ? KINDS.map((c, i) => {
+        const p = pairs[i];
+        if (!p) return c;
+        const at = p.indexOf(":");
+        const nm = at < 0 ? "" : p.slice(0, at).trim();
+        const k = parseFloat(at < 0 ? "" : p.slice(at + 1));
+        return { id: c.id, name: nm || c.name, k: Number.isFinite(k) ? k : c.k };
+      })
+    : KINDS;
+  const sizes = list.map((c) => (c.id === "chat" && compact ? CHAT_COMPACT : c.k));
   const used = sizes.reduce((a, b) => a + b, 0);
-
-  const owner = OWNERS[compact ? 1 : 0];
-  const was = OWNERS[compact ? 0 : 1];
+  const compactSizes = list.map((c) => (c.id === "chat" ? CHAT_COMPACT : c.k));
+  const order = list.map((_, i) => i).sort((a, b) => list[b].k - list[a].k);
+  const owner = ownersFor(compact ? compactSizes : sizes, windowK, order);
+  const was = ownersFor(compact ? sizes : compactSizes, windowK, order);
+  const first = owner.findIndex((o, i) => o !== was[i]);
+  const lastIdx = owner.reduce<number>((l, o, i) => (o !== was[i] ? i : l), first);
+  const delay = owner.map((o, i) =>
+    o !== was[i] ? 1 + Math.round(((i - first) / (lastIdx - first || 1)) * RIPPLE) : 0);
   /* the swap only plays once Compact has been pressed: on first paint
      there is nothing to swap from */
   const [moved, setMoved] = useState(false);
   /* the big number rolls toward whatever it is showing */
-  const hotKind = hot ? KINDS.findIndex((c) => c.id === hot) : -1;
+  const hotKind = hot ? list.findIndex((c) => c.id === hot) : -1;
   const target = hotKind >= 0 ? sizes[hotKind] : used;
   /* which way the wheels turn: up for more, down for less */
   const last = useRef(target);
@@ -149,6 +180,7 @@ export function ContextMeter({
       data-hot={hot || undefined}
       data-mono={colour === "Mono" || undefined}
       onPointerLeave={() => setHot(null)}
+      style={{ width: `${Math.max(309, gridW)}px`, "--ctx-gap": `${gap}px`, ...paletteVars } as React.CSSProperties}
     >
       {/* only what reads at a glance: the name, and the one action */}
       <div className="ctx-head">
@@ -162,7 +194,7 @@ export function ContextMeter({
           <span className="ctx-sr">{fmt(target)}</span>
           <Roll text={fmt(target)} up={up.current} />
         </span>
-        <span className="ctx-of">{hotKind >= 0 ? KINDS[hotKind].name : `of ${WINDOW}K`}</span>
+        <span className="ctx-of">{hotKind >= 0 ? list[hotKind].name : `of ${windowK}K`}</span>
       </div>
       {style === "Bar" ? (
         /* the bar: one segment per kind, as wide as its share, and the
@@ -183,8 +215,8 @@ export function ContextMeter({
           data-wave={moved ? (compact ? "a" : "b") : undefined}
           onPointerLeave={() => setHot(null)}
         >
-          {ORDER.map((ci, n) => {
-            const c = KINDS[ci];
+          {order.map((ci, n) => {
+            const c = list[ci];
             return (
               <i
                 key={c.id}
@@ -205,7 +237,7 @@ export function ContextMeter({
           })}
           <i
             className="ctx-seg ctx-seg-room"
-            style={{ flexGrow: WINDOW - used, ...corners(false, true) }}
+            style={{ flexGrow: windowK - used, ...corners(false, true) }}
             data-dim={hot !== null || undefined}
             onPointerEnter={() => setHot(null)}
           />
@@ -220,9 +252,9 @@ export function ContextMeter({
             /* fixed tracks, not fractions: a fraction lands each column on
                its own sub-pixel, and neighbouring squares round to
                different sizes */
-            gridTemplateRows: `repeat(${ROWS}, ${DOT_H}px)`,
-            gridTemplateColumns: `repeat(${COLS}, ${DOT_W}px)`,
-            gap: GAP,
+            gridTemplateRows: `repeat(${ROWS}, ${dot}px)`,
+            gridTemplateColumns: `repeat(${COLS}, ${dot}px)`,
+            gap,
           }}
           aria-hidden="true"
           onPointerLeave={() => setHot(null)}
@@ -231,24 +263,24 @@ export function ContextMeter({
             <i
               /* a dot that changes kind is a new element, so its swap
                  animation starts again; the rest keep theirs */
-              key={moved && DELAY[i] ? `${i}${compact ? "+" : "-"}` : i}
+              key={moved && delay[i] ? `${i}${compact ? "+" : "-"}` : i}
               className="ctx-dot"
-              data-kind={o === null ? undefined : KINDS[o].id}
-              data-swap={moved && DELAY[i] ? (o === null ? "drain" : "fill") : undefined}
-              data-dim={hot !== null && (o === null || KINDS[o].id !== hot) || undefined}
-              style={DELAY[i] ? ({
-                transitionDelay: `${DELAY[i]}ms`,
-                animationDelay: `${DELAY[i]}ms`,
-                "--was": was[i] === null ? "var(--ctx-empty)" : `var(--k-${KINDS[was[i]!].id})`,
-                "--now": o === null ? "var(--ctx-empty)" : `var(--k-${KINDS[o].id})`,
+              data-kind={o === null ? undefined : list[o].id}
+              data-swap={moved && delay[i] ? (o === null ? "drain" : "fill") : undefined}
+              data-dim={hot !== null && (o === null || list[o].id !== hot) || undefined}
+              style={delay[i] ? ({
+                transitionDelay: `${delay[i]}ms`,
+                animationDelay: `${delay[i]}ms`,
+                "--was": was[i] === null ? "var(--ctx-empty)" : `var(--k-${list[was[i]!].id})`,
+                "--now": o === null ? "var(--ctx-empty)" : `var(--k-${list[o].id})`,
               } as React.CSSProperties) : undefined}
-              onPointerEnter={() => setHot(o === null ? null : KINDS[o].id)}
+              onPointerEnter={() => setHot(o === null ? null : list[o].id)}
             />
           ))}
         </div>
       )}
       <div className="ctx-chips" onPointerLeave={() => setHot(null)}>
-        {ORDER.map((ci) => KINDS[ci]).map((c) => (
+        {order.map((ci) => list[ci]).map((c) => (
           <button
             key={c.id}
             type="button"
