@@ -1463,7 +1463,10 @@ export const App: React.FC = () => {
           announce(`Smart guides ${!smartGuides ? 'enabled' : 'disabled'}`);
         }}
         onChangeArtboard={(ab) => {
-          setArtboard((prev) => ({ ...ab, x: prev.x, y: prev.y }));
+          /* Keep the artboard's own id (same desync guard as the top bar):
+             adopting the preset id strands activeArtboardId and later
+             size updates stop matching anything. */
+          setArtboard((prev) => ({ ...prev, name: ab.name, width: ab.width, height: ab.height }));
           announce(`Artboard set to ${ab.name}`);
         }}
         onApplyTokens={handleApplyTokens}
