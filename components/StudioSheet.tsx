@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import React, { useEffect, useRef, useState } from 'react';
+import { loadWheelSettings, subscribeWheelSettings, WHEEL_ACCENTS, type WheelPalette } from '../services/wheelSettings';
 import {
   ArrowDown,
   ArrowUp,
@@ -252,6 +253,8 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
   onDelete,
   onAnnounce,
 }) => {
+  const [wheelPal, setWheelPal] = useState<WheelPalette>(loadWheelSettings().palette);
+  useEffect(() => subscribeWheelSettings(() => setWheelPal(loadWheelSettings().palette)), []);
   const [selectedEasing, setSelectedEasing] = useState<EasingType>('spring');
   const [kitFilter, setKitFilter] = useState<BenchoCat>('all');
   const [industrialFilter, setIndustrialFilter] = useState<'all' | KitCategory>('all');
@@ -420,7 +423,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
       className="fixed bottom-0 inset-x-0 md:inset-x-auto md:right-4 md:bottom-4 md:top-16 md:w-96 z-40 bg-white/95 dark:bg-[#222227]/95 backdrop-blur-lg border-t md:border border-slate-200 dark:border-white/10 text-[#13151A] dark:text-[#F4EFE6] rounded-t-3xl md:rounded-2xl shadow-2xl flex flex-col max-h-[38vh] md:max-h-none pb-safe"
     >
       {/* Mobile Drag Handle */}
-      <div className="md:hidden w-10 h-1.5 bg-slate-300 dark:bg-zinc-700 rounded-full mx-auto mt-2.5 mb-1 shrink-0" />
+      <div className="md:hidden w-10 h-1.5 rounded-full mx-auto mt-2.5 mb-1 shrink-0" style={{ background: WHEEL_ACCENTS[wheelPal].handle }} />
 
       {/* Sheet Header + Tabs */}
       <div className="px-3 pt-2 pb-2 border-b border-slate-200 dark:border-white/10 flex items-center justify-between gap-2 shrink-0">

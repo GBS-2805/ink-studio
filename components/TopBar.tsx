@@ -2,7 +2,7 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  */
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ChevronDown,
   Copy,
@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { Artboard, GridMode, SheetTab } from '../types';
 import { ARTBOARD_PRESETS } from '../services/kitsData';
+import { loadWheelSettings, subscribeWheelSettings, WHEEL_ACCENTS, type WheelPalette } from '../services/wheelSettings';
 
 interface TopBarProps {
   artboard: Artboard;
@@ -75,6 +76,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   const [boardMenuOpen, setBoardMenuOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [importMode, setImportMode] = useState(false);
+  const [wheelPal, setWheelPal] = useState<WheelPalette>(loadWheelSettings().palette);
+  useEffect(() => subscribeWheelSettings(() => setWheelPal(loadWheelSettings().palette)), []);
 
   const pillSurface =
     'bg-[#8A8A8A]/85 dark:bg-[#222228]/90 backdrop-blur-md text-white shadow-lg';
@@ -133,10 +136,10 @@ export const TopBar: React.FC<TopBarProps> = ({
               aria-label={importMode ? 'Mode: import, tap to switch to export' : 'Mode: export, tap to switch to import'}
               className="w-3.5 h-9 flex items-center justify-center focus-ring"
             >
-              <span className="relative block w-[4px] h-[15px] rounded-full" style={{ background: 'rgba(201,166,232,0.5)' }}>
+              <span className="relative block w-[4px] h-[15px] rounded-full" style={{ background: WHEEL_ACCENTS[wheelPal].track }}>
                 <span
                   className="absolute left-[-0.5px] w-[5px] h-[5px] rounded-full"
-                  style={{ background: '#E3B4F5', top: importMode ? 9 : -1, transition: 'top 0.18s ease' }}
+                  style={{ background: WHEEL_ACCENTS[wheelPal].dot, top: importMode ? 9 : -1, transition: 'top 0.18s ease' }}
                 />
               </span>
             </button>

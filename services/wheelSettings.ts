@@ -74,3 +74,17 @@ export function subscribeWheelSettings(fn: () => void): () => void {
     listeners.delete(fn);
   };
 }
+
+export interface WheelAccents { track: string; dot: string; handle: string }
+export const WHEEL_ACCENTS: Record<WheelPalette, WheelAccents> = {
+  goo: {
+    track: 'rgba(242, 166, 200, 0.55)',
+    dot: '#C9A6E8',
+    handle: 'linear-gradient(90deg, #F2A6C8 0%, #C9A6E8 100%)',
+  },
+  heat: {
+    track: 'rgba(255, 50, 60, 0.5)',
+    dot: '#78D7FF',
+    handle: 'linear-gradient(90deg, #FF323C 0%, #FF9628 34%, #FFE464 52%, #78D7FF 100%)',
+  },
+};
