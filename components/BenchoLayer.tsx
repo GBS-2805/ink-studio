@@ -225,8 +225,6 @@ const BenchoMount: React.FC<{
         cursor: 'default',
         outline: selected ? '1px dashed rgba(235,99,27,0.45)' : 'none',
         outlineOffset: 3,
-        borderRadius: node.cornerRadius ? `${node.cornerRadius}px` : undefined,
-        overflow: node.cornerRadius ? 'hidden' : undefined,
       }}
     >
       {swatchCss ? <style>{swatchCss}</style> : null}

@@ -1474,7 +1474,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                 })()}
 
                 {/* RECT / CARD / IMAGE CORNER RADIUS */}
-                {(selectedNode.type === 'rect' || selectedNode.type === 'card' || selectedNode.type === 'image') && (
+                {(selectedNode.type === 'rect' || selectedNode.type === 'card' || selectedNode.type === 'image') && !isBencho && (
                   <section className="space-y-1">
                     <div className="flex justify-between text-xs">
                       <span className="font-semibold text-slate-600 dark:text-zinc-300">Corner Radius</span>
