@@ -3,7 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * TesterOverlay: the accessibility tester for the bencho block ecosystem.
- * A floating eye button sits half-tucked on the right screen edge and only
+ * A floating eye tab sits flush on the left screen edge, right above the
+ * left wheel, and only
  * exists while the current board carries at least one bencho block (the
  * ecosystem the tester belongs to). Opening it slides a frosted panel over
  * the board: color-blind simulation modes applied to the SELECTED bencho
@@ -201,7 +202,7 @@ export const TesterOverlay: React.FC<TesterOverlayProps> = ({ nodes, selectedIds
         />
       )}
 
-      {/* eye button: half-tucked on the right edge, vertically centred */}
+      {/* eye tab: flush left, right above the left wheel */}
       <button
         type="button"
         aria-label="Open accessibility tester"
@@ -211,19 +212,19 @@ export const TesterOverlay: React.FC<TesterOverlayProps> = ({ nodes, selectedIds
         }}
         style={{
           position: 'fixed',
-          right: -16,
-          top: '50%',
-          width: 56,
-          height: 56,
-          marginTop: -28,
-          borderRadius: '50%',
+          left: 0,
+          bottom: 148,
+          width: 44,
+          height: 64,
+          borderTopRightRadius: 16,
+          borderBottomRightRadius: 16,
           background: 'rgba(24,24,26,0.94)',
           border: `3px solid ${SEL}`,
+          borderLeft: 'none',
           zIndex: 64,
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          paddingLeft: 10,
           touchAction: 'none',
         }}
       >
@@ -237,7 +238,7 @@ export const TesterOverlay: React.FC<TesterOverlayProps> = ({ nodes, selectedIds
         <div
           style={{
             position: 'fixed',
-            right: 0,
+            left: 0,
             top: 76,
             bottom: 'auto',
             maxHeight: 'calc(100vh - 168px)',
@@ -248,9 +249,9 @@ export const TesterOverlay: React.FC<TesterOverlayProps> = ({ nodes, selectedIds
             backdropFilter: 'blur(14px)',
             WebkitBackdropFilter: 'blur(14px)',
             border: '1px solid rgba(90,80,120,0.9)',
-            borderRight: 'none',
-            borderTopLeftRadius: 14,
-            borderBottomLeftRadius: 14,
+            borderLeft: 'none',
+            borderTopRightRadius: 14,
+            borderBottomRightRadius: 14,
             zIndex: 65,
             padding: '22px 22px 18px',
             color: CREAM,
