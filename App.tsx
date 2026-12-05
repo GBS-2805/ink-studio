@@ -55,12 +55,33 @@ import { exportPoster, exportPosterBlob, exportSvg } from './services/posterExpo
 import { TopBar } from './components/TopBar';
 import { StudioSheet } from './components/StudioSheet';
 import { TimelinePocket } from './components/TimelinePocket';
-import { loadWheelSettings, subscribeWheelSettings } from './services/wheelSettings';
+import { loadWheelSettings, subscribeWheelSettings, WHEEL_ACCENTS } from './services/wheelSettings';
+import { ArtboardPanel } from './components/ArtboardPanel';
 import { BoardsScreen } from './components/BoardsScreen';
 import { renderBoardThumb } from './services/boardThumb';
 import { boardCloud, type BoardMeta } from './services/boardCloud';
 
 const MAX_HISTORY = 100;
+
+function sanitizeArtboards(raw: unknown, base: Artboard): Artboard[] {
+  if (Array.isArray(raw)) {
+    const list = (raw as Record<string, unknown>[])
+      .filter((a) => a && typeof a === 'object' && typeof a.width === 'number' && typeof a.height === 'number')
+      .map((a, i) => ({
+        id: typeof a.id === 'string' && a.id ? a.id : `ab-${i}`,
+        name: typeof a.name === 'string' ? a.name : `Artboard ${i + 1}`,
+        x: typeof a.x === 'number' ? a.x : 0,
+        y: typeof a.y === 'number' ? a.y : 0,
+        width: a.width as number,
+        height: a.height as number,
+        background: typeof a.background === 'string' ? a.background : 'transparent',
+        radius: typeof a.radius === 'number' ? a.radius : 16,
+      })) as Artboard[];
+    if (list.length > 0) return list;
+  }
+  const baseRadius = typeof base.radius === 'number' ? base.radius : 16;
+  return [{ ...base, radius: baseRadius }];
+}
 
 // Local-first paint: the last saved board renders on the very first frame,
 // so the demo scene never flashes while cloud sync resolves (bug fix, Dec 3, 2026).
@@ -75,10 +96,31 @@ export const App: React.FC = () => {
     const t = LOCAL_BOOT?.tokens as Partial<DesignTokens> | undefined;
     return t ? { ...COLOR_SYSTEMS[0], ...t } : COLOR_SYSTEMS[0];
   });
-  const [artboard, setArtboard] = useState<Artboard>(() => {
-    const a = LOCAL_BOOT?.artboard as Partial<Artboard> | undefined;
-    return a ? ({ ...ARTBOARD_PRESETS[0], ...a } as Artboard) : ARTBOARD_PRESETS[0];
-  });
+  const [artboards, setArtboards] = useState<Artboard[]>(() =>
+    sanitizeArtboards(
+      (LOCAL_BOOT as { artboards?: unknown } | undefined)?.artboards,
+      ((): Artboard => {
+        const a = LOCAL_BOOT?.artboard as Partial<Artboard> | undefined;
+        return a ? ({ ...ARTBOARD_PRESETS[0], ...a } as Artboard) : { ...ARTBOARD_PRESETS[0] };
+      })()
+    )
+  );
+  const [activeArtboardId, setActiveArtboardId] = useState<string>(() => artboards[0]?.id ?? ARTBOARD_PRESETS[0].id);
+  const artboardsRef = useRef<Artboard[]>(artboards);
+  artboardsRef.current = artboards;
+  const artboard = useMemo<Artboard>(
+    () => artboards.find((a) => a.id === activeArtboardId) ?? artboards[0],
+    [artboards, activeArtboardId]
+  );
+  const activeArtboardIdRef = useRef(activeArtboardId);
+  activeArtboardIdRef.current = activeArtboardId;
+  const setArtboard = useCallback((updater: Artboard | ((prev: Artboard) => Artboard)) => {
+    const id = activeArtboardIdRef.current;
+    setArtboards((prev) =>
+      prev.map((a) => (a.id === id ? (typeof updater === 'function' ? (updater as (p: Artboard) => Artboard)(a) : updater) : a))
+    );
+  }, []);
+  const [artboardPanelId, setArtboardPanelId] = useState<string | null>(null);
   const [nodes, setNodes] = useState<SceneNode[]>(() => {
     const n = LOCAL_BOOT?.nodes;
     return Array.isArray(n) ? (n as unknown as SceneNode[]) : createInitialScene(STARTER_TOKENS);
@@ -174,8 +216,8 @@ export const App: React.FC = () => {
   const [boards, setBoards] = useState<BoardMeta[]>(() => boardCloud.ensureIndex());
   const [activeBoardId, setActiveBoardId] = useState<string>(INITIAL_BOARD_ID);
   const activeBoardIdRef = useRef(INITIAL_BOARD_ID);
-  const latestRef = useRef({ nodes, artboard, tokens, motion });
-  latestRef.current = { nodes, artboard, tokens, motion };
+  const latestRef = useRef({ nodes, artboard, tokens, motion, artboards });
+  latestRef.current = { nodes, artboard, tokens, motion, artboards };
   useEffect(() => {
     const mq = window.matchMedia('(max-width: 699px)');
     const onChange = (): void => setIsPhone(mq.matches);
@@ -209,8 +251,10 @@ export const App: React.FC = () => {
     nodes: JSON.parse(JSON.stringify(nodes)),
     selectedIds: [...selectedIds],
     artboard: { ...artboard },
+    artboards: JSON.parse(JSON.stringify(artboards)),
+    activeArtboardId,
     tokens: { ...tokens },
-  }), [nodes, selectedIds, artboard, tokens]);
+  }), [nodes, selectedIds, artboard, artboards, activeArtboardId, tokens]);
 
   const commitNodes = useCallback(
     (nextNodes: SceneNode[], label?: string) => {
@@ -232,7 +276,14 @@ export const App: React.FC = () => {
     redoStackRef.current.push(snapshotCurrent());
     setNodes(prev.nodes);
     setSelectedIds(prev.selectedIds);
-    setArtboard(prev.artboard);
+    if (prev.artboards) {
+      setArtboards(JSON.parse(JSON.stringify(prev.artboards)));
+      if (prev.activeArtboardId && prev.artboards.some((a) => a.id === prev.activeArtboardId)) {
+        setActiveArtboardId(prev.activeArtboardId);
+      }
+    } else {
+      setArtboard(prev.artboard);
+    }
     setTokens(prev.tokens);
     setHistoryTick((t) => t + 1);
     announce('Undid last action');
@@ -244,7 +295,14 @@ export const App: React.FC = () => {
     undoStackRef.current.push(snapshotCurrent());
     setNodes(next.nodes);
     setSelectedIds(next.selectedIds);
-    setArtboard(next.artboard);
+    if (next.artboards) {
+      setArtboards(JSON.parse(JSON.stringify(next.artboards)));
+      if (next.activeArtboardId && next.artboards.some((a) => a.id === next.activeArtboardId)) {
+        setActiveArtboardId(next.activeArtboardId);
+      }
+    } else {
+      setArtboard(next.artboard);
+    }
     setTokens(next.tokens);
     setHistoryTick((t) => t + 1);
     announce('Redid action');
@@ -434,7 +492,7 @@ export const App: React.FC = () => {
     (blockId: string) => {
       const block = BENCHO_BLOCKS.find((b) => b.id === blockId);
       if (!block) return;
-      const center = { x: artboard.width / 2, y: artboard.height / 2 };
+      const center = { x: artboard.x + artboard.width / 2, y: artboard.y + artboard.height / 2 };
       const created = buildBenchoNodes(tokens, center, block);
       commitNodes([...nodes, ...created], `Added ${block.name} to board`);
       setSelectedIds(created.map((c) => c.id));
@@ -447,7 +505,7 @@ export const App: React.FC = () => {
 
   const handleDropCatalogue = useCallback(
     (kitId: CatalogueKitId, item: CatalogueItem) => {
-      const center = { x: artboard.width / 2, y: artboard.height / 2 };
+      const center = { x: artboard.x + artboard.width / 2, y: artboard.y + artboard.height / 2 };
       const created = buildCatalogueNodes(tokens, center, kitId, item);
       commitNodes([...nodes, ...created], `Added ${item.name} to board`);
       setSelectedIds(created.map((c) => c.id));
@@ -462,7 +520,7 @@ export const App: React.FC = () => {
     (kitId: string) => {
       const kit = KIT_CATALOG.find((k) => k.id === kitId);
       if (!kit) return;
-      const center = { x: artboard.width / 2, y: artboard.height / 2 };
+      const center = { x: artboard.x + artboard.width / 2, y: artboard.y + artboard.height / 2 };
       const created = buildCardNodes(tokens, center, { kitId: kit.id, eyebrow: kit.tag, title: kit.name, subtitle: kit.subtitle, action: 'LANDINGKIT \u00b7 DROP' });
       commitNodes([...nodes, ...created], `Added ${kit.name} to board`);
       setSelectedIds(created.map((c) => c.id));
@@ -499,8 +557,8 @@ export const App: React.FC = () => {
     }
     const bw = Math.max(40, maxX - minX);
     const bh = Math.max(40, maxY - minY);
-    const cx = (minX + maxX) / 2 - artboard.width / 2;
-    const cy = (minY + maxY) / 2 - artboard.height / 2;
+    const cx = (minX + maxX) / 2 - (artboard.x + artboard.width / 2);
+    const cy = (minY + maxY) / 2 - (artboard.y + artboard.height / 2);
     const targetZoom = clamp(Math.min((window.innerWidth * 0.65) / bw, (window.innerHeight * 0.55) / bh), 0.5, 3);
     setViewport({
       panX: -cx * targetZoom,
@@ -520,18 +578,26 @@ export const App: React.FC = () => {
       boardCloud.save(from, {
         nodes: JSON.parse(JSON.stringify(cur.nodes)),
         artboard: { ...cur.artboard },
+        artboards: JSON.parse(JSON.stringify(cur.artboards)),
         tokens: { ...cur.tokens },
         motion: { durationMs: cur.motion.durationMs, loop: cur.motion.loop, cutOnMotion: cur.motion.cutOnMotion },
       });
       const snap = boardCloud.localSnapshot(id);
       if (snap) {
         if (snap.nodes) setNodes(snap.nodes as unknown as SceneNode[]);
-        if (snap.artboard) setArtboard({ ...ARTBOARD_PRESETS[0], ...(snap.artboard as object) } as Artboard);
+        const mergedBase: Artboard = snap.artboard
+          ? ({ ...ARTBOARD_PRESETS[0], ...(snap.artboard as object) } as Artboard)
+          : { ...ARTBOARD_PRESETS[0] };
+        const list = sanitizeArtboards((snap as { artboards?: unknown }).artboards, mergedBase);
+        setArtboards(list);
+        setActiveArtboardId(list[0].id);
         if (snap.tokens) setTokens((prev) => ({ ...prev, ...(snap.tokens as object) }));
         if (snap.motion) setMotion((prev) => ({ ...prev, ...(snap.motion as object), isPlaying: false }));
       } else {
         setNodes([]);
-        setArtboard({ ...ARTBOARD_PRESETS[0] } as Artboard);
+        const fresh: Artboard = { ...ARTBOARD_PRESETS[0] };
+        setArtboards([fresh]);
+        setActiveArtboardId(fresh.id);
       }
       setSelectedIds([]);
       undoStackRef.current = [];
@@ -546,7 +612,15 @@ export const App: React.FC = () => {
         if (!cloud || activeBoardIdRef.current !== id) return;
         if ((cloud.savedAt ?? 0) <= preSaved) return;
         if (cloud.nodes) setNodes(cloud.nodes as unknown as SceneNode[]);
-        if (cloud.artboard) setArtboard({ ...ARTBOARD_PRESETS[0], ...(cloud.artboard as object) } as Artboard);
+        const cloudAbs = (cloud as { artboards?: unknown }).artboards;
+        if (cloud.artboard || Array.isArray(cloudAbs)) {
+          const mergedBase: Artboard = cloud.artboard
+            ? ({ ...ARTBOARD_PRESETS[0], ...(cloud.artboard as object) } as Artboard)
+            : { ...ARTBOARD_PRESETS[0] };
+          const list = sanitizeArtboards(cloudAbs, mergedBase);
+          setArtboards(list);
+          setActiveArtboardId((curId) => (list.some((a) => a.id === curId) ? curId : list[0].id));
+        }
         if (cloud.tokens) setTokens((prev) => ({ ...prev, ...(cloud.tokens as object) }));
         if (cloud.motion) setMotion((prev) => ({ ...prev, ...(cloud.motion as object), isPlaying: false }));
       }).catch(() => {});
@@ -560,18 +634,22 @@ export const App: React.FC = () => {
     let name = 'Untitled board';
     let n = 2;
     while (taken.has(name)) { name = `Untitled board ${n++}`; }
-    const ab = { id: 'ab-poster', name, x: 0, y: 0, width: 1080, height: 1080, background: 'transparent' } as Artboard;
+    const ab = { id: 'ab-poster', name, x: 0, y: 0, width: 1080, height: 1080, background: 'transparent', radius: 16 } as Artboard;
     const cur = latestRef.current;
     boardCloud.save(id, {
       nodes: [],
       artboard: { ...ab },
+      artboards: [{ ...ab }],
       tokens: { ...cur.tokens },
       motion: { durationMs: cur.motion.durationMs, loop: cur.motion.loop, cutOnMotion: cur.motion.cutOnMotion },
     });
-    boardCloud.upsertBoard({ id, name, createdAt: Date.now(), savedAt: Date.now(), w: 1080, h: 1080 });
+    boardCloud.upsertBoard({ id, name, createdAt: Date.now(), savedAt: Date.now(), w: 1080, h: 1080, boards: 1 });
     setBoards(boardCloud.listBoards());
     setNodes([]);
-    setArtboard(ab);
+    const freshList: Artboard[] = [{ ...ab }];
+    artboardsRef.current = freshList;
+    setArtboards(freshList);
+    setActiveArtboardId(ab.id);
     setSelectedIds([]);
     undoStackRef.current = [];
     redoStackRef.current = [];
@@ -581,6 +659,65 @@ export const App: React.FC = () => {
     setPhoneNav('canvas');
     announce('New board started');
   }, [announce]);
+
+  const handleAddArtboard = useCallback(() => {
+    const prev = artboardsRef.current;
+    if (prev.length >= 12) {
+      announce('Artboard limit reached');
+      return;
+    }
+    const act = prev.find((a) => a.id === activeArtboardIdRef.current) ?? prev[0];
+    const rightmost = prev.reduce((m, a) => Math.max(m, a.x + a.width), act.x + act.width);
+    const ab: Artboard = {
+      id: `ab-${Date.now().toString(36)}${Math.floor(Math.random() * 46656).toString(36)}`,
+      name: `My ${prev.length + 1}`,
+      x: rightmost + 24,
+      y: act.y,
+      width: act.width,
+      height: act.height,
+      background: 'transparent',
+      radius: act.radius ?? 16,
+    };
+    const next = [...prev, ab];
+    artboardsRef.current = next;
+    setArtboards(next);
+    setActiveArtboardId(ab.id);
+    setViewport((vp) => ({ ...vp, panX: 0, panY: 16 }));
+    setArtboardPanelId(ab.id);
+    announce(`Added ${ab.name}`);
+  }, [announce]);
+
+  const handleDeleteArtboard = useCallback((id: string) => {
+    const prev = artboardsRef.current;
+    if (prev.length <= 1) {
+      announce('A board needs at least one artboard');
+      return;
+    }
+    const idx = prev.findIndex((a) => a.id === id);
+    if (idx < 0) return;
+    const next = prev.filter((a) => a.id !== id);
+    artboardsRef.current = next;
+    setArtboards(next);
+    if (id === activeArtboardIdRef.current) {
+      const neighbor = next[Math.max(0, idx - 1)];
+      setActiveArtboardId(neighbor.id);
+      setViewport((vp) => ({ ...vp, panX: 0, panY: 16 }));
+    }
+    setArtboardPanelId(null);
+    announce('Deleted artboard');
+  }, [announce]);
+
+  const handleUpdateArtboard = useCallback((id: string, patchArtboard: Partial<Artboard>) => {
+    setArtboards((prev) => prev.map((a) => (a.id === id ? { ...a, ...patchArtboard } : a)));
+  }, []);
+
+  const handleOpenArtboardOptions = useCallback((id: string) => {
+    setArtboardPanelId(id);
+    if (id !== activeArtboardIdRef.current) {
+      setActiveArtboardId(id);
+      setViewport((vp) => ({ ...vp, panX: 0, panY: 16 }));
+    }
+  }, []);
 
   const handleSharePoster = useCallback(async () => {
     try {
@@ -635,6 +772,12 @@ export const App: React.FC = () => {
       if (saved && !editedRef.current) {
         if (saved.nodes) setNodes(saved.nodes as unknown as SceneNode[]);
         if (saved.artboard) setArtboard((prev) => ({ ...prev, ...(saved.artboard as object) }));
+        const savedAbs = (saved as { artboards?: unknown }).artboards;
+        if (Array.isArray(savedAbs)) {
+          const list = sanitizeArtboards(savedAbs, { ...ARTBOARD_PRESETS[0], ...(saved.artboard as object) } as Artboard);
+          setArtboards(list);
+          setActiveArtboardId((curId) => (list.some((a) => a.id === curId) ? curId : list[0].id));
+        }
         if (saved.tokens) setTokens((prev) => ({ ...prev, ...(saved.tokens as object) }));
         if (saved.motion) setMotion((prev) => ({ ...prev, ...(saved.motion as object), isPlaying: false }));
       }
@@ -660,22 +803,24 @@ export const App: React.FC = () => {
       boardCloud.save(id, {
         nodes: JSON.parse(JSON.stringify(nodes)),
         artboard: { ...artboard },
+        artboards: JSON.parse(JSON.stringify(artboards)),
         tokens: { ...tokens },
         motion: { durationMs: motion.durationMs, loop: motion.loop, cutOnMotion: motion.cutOnMotion },
       });
       boardCloud.upsertBoard({
         id,
-        name: artboard.name,
+        name: artboards[0].name,
         savedAt: Date.now(),
         w: artboard.width,
         h: artboard.height,
+        boards: artboards.length,
         thumb: renderBoardThumb(nodes, artboard, { size: 120, bg: '#1B1B22' }),
       });
       setBoards(boardCloud.listBoards());
     }, 900);
     return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [nodes, artboard, tokens, motionSettingsKey]);
+  }, [nodes, artboards, artboard, tokens, motionSettingsKey]);
 
   // 60fps Motion Engine Playback Loop
   useEffect(() => {
@@ -813,8 +958,8 @@ export const App: React.FC = () => {
           id: uid('img'),
           name: file.name.replace(/\.[^.]+$/, '') || 'Image',
           type: 'image',
-          x: Math.round(artboard.width / 2 - w / 2),
-          y: Math.round(artboard.height / 2 - h / 2),
+          x: Math.round(artboard.x + artboard.width / 2 - w / 2),
+          y: Math.round(artboard.y + artboard.height / 2 - h / 2),
           width: w,
           height: h,
           rotation: 0,
@@ -871,7 +1016,7 @@ export const App: React.FC = () => {
         zoom={viewport.zoom}
         gridMode={gridMode}
         onSelectArtboard={(ab) => {
-          setArtboard(ab);
+          setArtboard((prev) => ({ ...ab, x: prev.x, y: prev.y }));
           announce(`Switched board to ${ab.name}`);
         }}
         onToggleTheme={() => {
@@ -934,6 +1079,10 @@ export const App: React.FC = () => {
           nodes={nodes}
           selectedIds={selectedIds}
           artboard={artboard}
+          artboards={artboards}
+          activeArtboardId={activeArtboardId}
+          onOpenArtboardOptions={handleOpenArtboardOptions}
+          onAddArtboard={handleAddArtboard}
           viewport={viewport}
           onSelectionScreenBox={setSelScreenBox}
           onSwapIcon={(nodeId) => setSwapTarget({ kind: 'path', nodeId })}
@@ -968,6 +1117,27 @@ export const App: React.FC = () => {
           onOpenEditSheet={() => setActiveSheet('inspector')}
         />
       </main>
+
+      {(() => {
+        const panelAb = artboardPanelId ? artboards.find((a) => a.id === artboardPanelId) ?? null : null;
+        if (!panelAb) return null;
+        const aCx = artboard.x + artboard.width / 2;
+        const aCy = artboard.y + artboard.height / 2;
+        const tagSx = window.innerWidth / 2 + viewport.panX + (panelAb.x - aCx) * viewport.zoom;
+        const tagSy = window.innerHeight / 2 + viewport.panY + (panelAb.y - aCy) * viewport.zoom;
+        return (
+          <ArtboardPanel
+            artboard={panelAb}
+            accent={WHEEL_ACCENTS[wheelPalette].dot}
+            canDelete={artboards.length > 1}
+            x={tagSx - 4}
+            y={tagSy + 30}
+            onChange={(patchArtboard) => handleUpdateArtboard(panelAb.id, patchArtboard)}
+            onDelete={() => handleDeleteArtboard(panelAb.id)}
+            onClose={() => setArtboardPanelId(null)}
+          />
+        );
+      })()}
 
 {/* Live Status Cue when present */}
       {announcement && activeSheet === null && (
@@ -1291,7 +1461,7 @@ export const App: React.FC = () => {
           announce(`Smart guides ${!smartGuides ? 'enabled' : 'disabled'}`);
         }}
         onChangeArtboard={(ab) => {
-          setArtboard(ab);
+          setArtboard((prev) => ({ ...ab, x: prev.x, y: prev.y }));
           announce(`Artboard set to ${ab.name}`);
         }}
         onApplyTokens={handleApplyTokens}

@@ -168,6 +168,7 @@ export interface Artboard {
   width: number;
   height: number;
   background: string;
+  radius?: number;
 }
 
 export interface DesignTokens {
@@ -201,6 +202,8 @@ export interface EditorSnapshot {
   nodes: SceneNode[];
   selectedIds: string[];
   artboard: Artboard;
+  artboards?: Artboard[];
+  activeArtboardId?: string;
   tokens: DesignTokens;
 }
 

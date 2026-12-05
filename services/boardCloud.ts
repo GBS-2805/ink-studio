@@ -66,12 +66,14 @@ export interface BoardMeta {
   savedAt?: number;
   w?: number;
   h?: number;
+  boards?: number;
   thumb?: string;
 }
 
 export interface BoardSnapshot {
   nodes?: unknown;
   artboard?: unknown;
+  artboards?: unknown;
   tokens?: unknown;
   motion?: unknown;
   savedAt?: number;

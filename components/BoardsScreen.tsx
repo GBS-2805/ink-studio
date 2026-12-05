@@ -59,6 +59,7 @@ export const BoardsScreen: React.FC<BoardsScreenProps> = ({ boards, activeId, on
             <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: 17, fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{b.name}</div>
               <div style={{ fontSize: 13, color: theme === 'dark' ? '#8E8E99' : '#6B6B75', marginTop: 3 }}>{relTime(b.savedAt ?? Date.now())}</div>
+              <div style={{ fontSize: 9, fontFamily: "'JetBrains Mono', monospace", letterSpacing: '0.1em', color: theme === 'dark' ? '#6E6B78' : '#8A8A93', marginTop: 4 }}>{b.boards ?? 1} ARTBOARD{(b.boards ?? 1) === 1 ? '' : 'S'}</div>
             </div>
             <div style={{ marginLeft: 'auto', width: 40, height: 40, borderRadius: '50%', border: '2px solid #7A4A8C', display: 'flex', alignItems: 'center', justifyContent: 'center', flex: 'none', opacity: b.id === activeId ? 1 : 0 }}>
               <div style={{ width: 32, height: 32, borderRadius: '50%', background: '#E3B4F5', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>

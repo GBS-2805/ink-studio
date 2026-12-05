@@ -59,7 +59,7 @@ export const BenchoLayer: React.FC<BenchoLayerProps> = ({
           transformOrigin: '0 0',
           transform: `translate(${canvasSize.w / 2 + viewport.panX}px, ${
             canvasSize.h / 2 + viewport.panY
-          }px) scale(${viewport.zoom}) translate(${-artboard.width / 2}px, ${-artboard.height / 2}px)`,
+          }px) scale(${viewport.zoom}) translate(${-(artboard.x + artboard.width / 2)}px, ${-(artboard.y + artboard.height / 2)}px)`,
         }}
       >
         {benchoNodes.map((node) => (

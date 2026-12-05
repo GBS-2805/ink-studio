@@ -243,7 +243,7 @@ export const TopBar: React.FC<TopBarProps> = ({
                   }}
                   className={`w-full min-h-[44px] px-3 rounded-xl text-left text-xs font-semibold flex items-center justify-between focus-ring ${
                     artboard.id === ab.id
-                      ? 'bg-[#EB631B] text-[#13151A]'
+                      ? 'bg-[var(--wheel-accent)] text-[#13151A]'
                       : 'hover:bg-white/10'
                   }`}
                 >

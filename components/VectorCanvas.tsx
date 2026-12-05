@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { WHEEL_ACCENTS } from '../services/wheelSettings';
 import { Check, Plus, Scissors, X } from 'lucide-react';
 import {
   Artboard,
@@ -103,6 +104,10 @@ interface VectorCanvasProps {
   nodes: SceneNode[];
   selectedIds: string[];
   artboard: Artboard;
+  artboards: Artboard[];
+  activeArtboardId: string;
+  onOpenArtboardOptions: (id: string) => void;
+  onAddArtboard: () => void;
   viewport: CanvasViewport;
   activeTool: ToolId;
   gridMode: GridMode;
@@ -153,6 +158,10 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
   nodes,
   selectedIds,
   artboard,
+  artboards,
+  activeArtboardId,
+  onOpenArtboardOptions,
+  onAddArtboard,
   viewport,
   activeTool,
   gridMode,
@@ -353,11 +362,11 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
       const cx = rect.width / 2;
       const cy = rect.height / 2;
       return {
-        x: (clientX - rect.left - cx - viewport.panX) / viewport.zoom + artboard.width / 2,
-        y: (clientY - rect.top - cy - viewport.panY) / viewport.zoom + artboard.height / 2,
+        x: (clientX - rect.left - cx - viewport.panX) / viewport.zoom + artboard.x + artboard.width / 2,
+        y: (clientY - rect.top - cy - viewport.panY) / viewport.zoom + artboard.y + artboard.height / 2,
       };
     },
-    [viewport.panX, viewport.panY, viewport.zoom, artboard.width, artboard.height]
+    [viewport.panX, viewport.panY, viewport.zoom, artboard.x, artboard.y, artboard.width, artboard.height]
   );
 
   // Hit-testing in reverse layer order (top-most first)
@@ -1218,9 +1227,9 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
     if (!rect) return null;
     const zoom = viewport.zoom;
     const toX = (wx: number) =>
-      rect.left + rect.width / 2 + viewport.panX + (wx - artboard.width / 2) * zoom;
+      rect.left + rect.width / 2 + viewport.panX + (wx - (artboard.x + artboard.width / 2)) * zoom;
     const toY = (wy: number) =>
-      rect.top + rect.height / 2 + viewport.panY + (wy - artboard.height / 2) * zoom;
+      rect.top + rect.height / 2 + viewport.panY + (wy - (artboard.y + artboard.height / 2)) * zoom;
     const { x, y, width, height, rotation } = selectionBox;
     const cx = x + width / 2;
     const cy = y + height / 2;
@@ -1239,7 +1248,7 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
       if (sy > maxY) maxY = sy;
     }
     return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
-  }, [selectionBox, viewport.panX, viewport.panY, viewport.zoom, canvasSize.w, canvasSize.h, artboard.width, artboard.height, selectedNodes]);
+  }, [selectionBox, viewport.panX, viewport.panY, viewport.zoom, canvasSize.w, canvasSize.h, artboard.x, artboard.y, artboard.width, artboard.height, selectedNodes]);
 
   useEffect(() => {
     onSelectionScreenBox?.(selScreenBox);
@@ -1696,7 +1705,7 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
           id="camera-g"
           transform={`translate(${canvasSize.w / 2 + viewport.panX}, ${
             canvasSize.h / 2 + viewport.panY
-          }) scale(${viewport.zoom}) translate(${-artboard.width / 2}, ${-artboard.height / 2})`}
+          }) scale(${viewport.zoom}) translate(${-(artboard.x + artboard.width / 2)}, ${-(artboard.y + artboard.height / 2)})`}
         >
           {/* Infinite Dotted / Line / Iso Field */}
           {gridMode !== 'none' && (
@@ -1718,23 +1727,28 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
             />
           )}
 
-          {/* Artboard Frame */}
-          <rect
-            id="artboard-frame"
-            x={artboard.x}
-            y={artboard.y}
-            width={artboard.width}
-            height={artboard.height}
-            rx={16}
-            fill={artboard.background === 'transparent' ? 'none' : artboard.background}
-            stroke={
-              theme === 'dark'
-                ? (artboard.background === 'transparent' ? 'rgba(244,239,230,0.10)' : 'rgba(244,239,230,0.14)')
-                : (artboard.background === 'transparent' ? 'rgba(19,21,26,0.08)' : 'rgba(19,21,26,0.12)')
-            }
-            strokeWidth={1 / viewport.zoom}
-            pointerEvents="none"
-          />
+          {/* Artboard Frames (multi-artboard: one per artboard, active brightest) */}
+          {artboards.map((ab) => (
+            <rect
+              key={ab.id}
+              id={ab.id === activeArtboardId ? 'artboard-frame' : undefined}
+              data-ab={ab.id}
+              x={ab.x}
+              y={ab.y}
+              width={ab.width}
+              height={ab.height}
+              rx={ab.radius ?? 16}
+              fill={ab.background === 'transparent' ? 'none' : ab.background}
+              stroke={
+                theme === 'dark'
+                  ? (ab.background === 'transparent' ? 'rgba(244,239,230,0.10)' : 'rgba(244,239,230,0.14)')
+                  : (ab.background === 'transparent' ? 'rgba(19,21,26,0.08)' : 'rgba(19,21,26,0.12)')
+              }
+              strokeWidth={1 / viewport.zoom}
+              opacity={ab.id === activeArtboardId ? 1 : 0.55}
+              pointerEvents="none"
+            />
+          ))}
 
           {/* Scene Objects */}
           {nodes.map((node, index) => {
@@ -2171,6 +2185,69 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
                 </g>
               );
             })}
+          {/* Artboard tags: Illustrator-style label chips hanging off each frame border */}
+          {artboards.map((ab) => {
+            const label = (ab.name.split(' ')[0] || 'AB').toUpperCase().slice(0, 6);
+            const tagW = 16 + label.length * 6.2;
+            const abActive = ab.id === activeArtboardId;
+            const accentDot = WHEEL_ACCENTS[palette].dot;
+            return (
+              <g key={`tag-${ab.id}`} transform={`translate(${ab.x}, ${ab.y}) scale(${1 / viewport.zoom})`}>
+                <g
+                  id={`artboard-tag-${ab.id}`}
+                  style={{ cursor: 'pointer' }}
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    onOpenArtboardOptions(ab.id);
+                  }}
+                >
+                  <rect
+                    x={0}
+                    y={-26}
+                    width={tagW}
+                    height={24}
+                    rx={7}
+                    fill={abActive ? accentDot : '#2C2C31'}
+                    stroke={abActive ? 'none' : 'rgba(255,255,255,0.12)'}
+                    strokeWidth={1}
+                  />
+                  <text
+                    x={8}
+                    y={-14}
+                    fontSize={10}
+                    dominantBaseline="central"
+                    style={{ fontFamily: "'JetBrains Mono', monospace", fontWeight: 500, letterSpacing: '0.04em' }}
+                    fill={abActive ? '#13151A' : '#A8A5AF'}
+                  >
+                    {label}
+                  </text>
+                </g>
+                {abActive && (
+                  <g
+                    id="artboard-add-chip"
+                    style={{ cursor: 'pointer' }}
+                    onPointerDown={(e) => {
+                      e.stopPropagation();
+                      onAddArtboard();
+                    }}
+                  >
+                    <rect
+                      x={tagW + 6}
+                      y={-26}
+                      width={24}
+                      height={24}
+                      rx={7}
+                      fill="#2C2C31"
+                      stroke="rgba(255,255,255,0.12)"
+                      strokeWidth={1}
+                    />
+                    <line x1={tagW + 12} y1={-14} x2={tagW + 24} y2={-14} stroke={accentDot} strokeWidth={2} strokeLinecap="round" />
+                    <line x1={tagW + 18} y1={-20} x2={tagW + 18} y2={-8} stroke={accentDot} strokeWidth={2} strokeLinecap="round" />
+                  </g>
+                )}
+              </g>
+            );
+          })}
           {/* Selection + bezier chrome render in the overlay svg below (above the blocks layer) */}
         </g>
       </svg>
@@ -2184,7 +2261,7 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
         <g
           transform={`translate(${canvasSize.w / 2 + viewport.panX}, ${
             canvasSize.h / 2 + viewport.panY
-          }) scale(${viewport.zoom}) translate(${-artboard.width / 2}, ${-artboard.height / 2})`}
+          }) scale(${viewport.zoom}) translate(${-(artboard.x + artboard.width / 2)}, ${-(artboard.y + artboard.height / 2)})`}
         >
           {SELECTION_CHROME}
           {BEZIER_CHROME}
