@@ -14,8 +14,8 @@
   padding: 0 20px 0 16px;
   border: 0;
   border-radius: var(--r);
-  background: var(--fill-slab, var(--card));
-  color: var(--fill-on, var(--ink));
+  background: var(--lk-bg, var(--fill-slab, var(--card)));
+  color: var(--lk-ink, var(--fill-on, var(--ink)));
   font: inherit;
   font-family: var(--font-ui);
   font-size: 16px;
@@ -29,6 +29,8 @@
 
 .lk:active { scale: 0.96; }
 
+.lk[data-liked] { background: var(--lk-bg-on, var(--lk-bg, var(--fill-slab, var(--card)))); }
+
 .lk:focus-visible {
   outline: none;
   box-shadow: 0 0 0 2px var(--fill-slab, #fff), 0 0 0 4px var(--signal, #2231dd);}
@@ -40,7 +42,7 @@
   width: 20px;
   height: 20px;}
 
-.lk-glyph { position: relative; z-index: 1; display: grid; }
+.lk-glyph { position: relative; z-index: 1; display: grid; color: var(--lk-off, currentColor); }
 
 /* the heart is gone while the bloom happens, then springs in
    from nothing, red, past its size and back */
@@ -115,19 +117,20 @@
 .lk-count {
   display: flex;
   font-variant-numeric: tabular-nums;
+  font-family: var(--lk-font, inherit);
   line-height: 1;}
 
 .lk-wheel {
   position: relative;
   display: inline-block;
-  height: 1.25em;
+  height: var(--lk-drum, 1.25em);
   overflow: hidden;}
 
 .lk-digit {
   display: block;
-  line-height: 1.25em;}
+  line-height: var(--lk-drum, 1.25em);}
 
-.lk-comma { line-height: 1.25em; }
+.lk-comma { line-height: var(--lk-drum, 1.25em); }
 
 @media (prefers-reduced-motion: reduce) {
   .lk-glyph[data-on], .lk-bloom, .lk-spoke i, .lk-fw, .lk-fw i { animation: none; }

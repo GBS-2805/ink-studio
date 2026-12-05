@@ -25,14 +25,47 @@ const GAP = 4; // bar pitch minus its width
 const BAR = 3;
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
+/* ── the bar effects ──────────────────────────────────────
+   Ink is the shipped look. Thermal maps the lit run through an
+   ironbow ramp: the coldest a lit bar gets is cyan-blue, then
+   cyan, green-teal, yellow, orange, red at the hand — one
+   continuous ramp, no missing band between amber and blue. */
+export const EFFECTS = ["Ink", "Thermal"] as const;
+const THERMAL: [number, number, number][] = [
+  [30, 155, 224],   /* cyan-blue, the cold end of the lit run */
+  [0, 188, 212],    /* cyan */
+  [38, 166, 154],   /* green-teal */
+  [154, 204, 101],  /* green */
+  [253, 216, 53],   /* yellow */
+  [251, 140, 0],    /* orange */
+  [229, 57, 53],    /* red, at the hand */
+];
+const ramp = (t: number) => {
+  const x = clamp(t, 0, 1) * (THERMAL.length - 1);
+  const i = Math.min(THERMAL.length - 2, Math.floor(x));
+  const f = x - i;
+  const a = THERMAL[i], b = THERMAL[i + 1];
+  const ch = (j: number) => Math.round(a[j] + (b[j] - a[j]) * f);
+  return `rgb(${ch(0)}, ${ch(1)}, ${ch(2)})`;
+};
+
 export function WakeSlider({
   /* how many bars make the track */
   bars = 36,
   /* how high the wake rises, 0..100 */
   wake = 60,
+  max = 100,
+  settle = 50,
+  litColor = "",
+  /* the bar effect along the lit run */
+  fx = "Ink",
 }: {
   bars?: number;
   wake?: number;
+  max?: number;
+  settle?: number;
+  litColor?: string;
+  fx?: string;
 } = {}) {
   const n = Math.round(clamp(bars, 12, 64));
   const [value, setValue] = useState(50);
@@ -50,6 +83,13 @@ export function WakeSlider({
   });
   const knob = useRef(wake);
   knob.current = wake;
+  /* inspector knobs: range top, how fast the wake dies, lit bar colour */
+  const top = Math.max(10, Math.round(max || 100));
+  const decay = useRef(6.5);
+  decay.current = 1 + (100 - clamp(settle, 0, 100)) * 0.11;
+  const eff = (EFFECTS as readonly string[]).includes(fx) ? fx : "Ink";
+  const colVars: Record<string, string> = {};
+  if (/^#[0-9a-fA-F]{3,8}$/.test(litColor)) colVars["--wks-lit"] = litColor;
 
   /* a new bar count is a new row */
   useEffect(() => {
@@ -64,7 +104,7 @@ export function WakeSlider({
       const dt = Math.min(0.05, (now - prev) / 1000);
       prev = now;
       let live = false;
-      const fall = Math.exp(-dt * 6.5);
+      const fall = Math.exp(-dt * decay.current);
       for (let i = 0; i < s.energy.length; i++) {
         s.energy[i] *= fall;
         if (s.energy[i] < 0.002) s.energy[i] = 0;
@@ -95,7 +135,7 @@ export function WakeSlider({
     if (b !== s.lastBar) {
       s.lastBar = b;
     }
-    setValue(Math.round(f * 100));
+    setValue(Math.round(f * top));
     loop();
   };
 
@@ -104,10 +144,10 @@ export function WakeSlider({
     return (clientX - r.left) / r.width;
   };
 
-  const lit = Math.round((value / 100) * (n - 1));
+  const lit = Math.round((value / top) * (n - 1));
 
   return (
-    <div className="wks">
+    <div className="wks" style={colVars as React.CSSProperties}>
       <div
         ref={track}
         className="wks-track"
@@ -115,7 +155,7 @@ export function WakeSlider({
         tabIndex={0}
         aria-label="Value"
         aria-valuemin={0}
-        aria-valuemax={100}
+        aria-valuemax={top}
         aria-valuenow={value}
         style={{ width: n * (BAR + GAP) - GAP, height: H * 2.6 }}
         onPointerDown={(e) => {
@@ -164,7 +204,7 @@ export function WakeSlider({
             ref={(b) => { els.current[i] = b; }}
             className="wks-bar"
             data-on={(value > 0 && i <= lit) || undefined}
-            style={{ height: H }}
+            style={{ height: H, ...(eff === "Thermal" && i <= lit ? { background: ramp(i / Math.max(lit, 1)) } : {}) }}
           />
         ))}
       </div>

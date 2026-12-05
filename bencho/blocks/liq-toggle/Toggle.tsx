@@ -79,10 +79,27 @@ export function Toggle({
   stretch = 36,
   /* how fast it crosses, 0..100 */
   speed = 50,
+  trackOff = "",
+  trackOn = "",
+  knobOff = "",
+  knobOn = "",
 }: {
   stretch?: number;
   speed?: number;
+  trackOff?: string;
+  trackOn?: string;
+  knobOff?: string;
+  knobOn?: string;
 } = {}) {
+  /* inspector color overrides; empty keeps the token default */
+  const hex = (s?: string) => (s && /^#[0-9a-fA-F]{3,8}$/.test(s) ? s : undefined);
+  const colVars = {
+    "--liq-thumb": `${THUMB}px`,
+    ...(hex(trackOff) ? { "--liq-track-off": hex(trackOff) } : {}),
+    ...(hex(trackOn) ? { "--liq-track-on": hex(trackOn) } : {}),
+    ...(hex(knobOff) ? { "--liq-knob-off": hex(knobOff) } : {}),
+    ...(hex(knobOn) ? { "--liq-knob-on": hex(knobOn) } : {}),
+  } as React.CSSProperties;
   const [on, setOn] = useState(false);
   /* held, so the settling spring knows to keep out of the way
      while a finger owns the thumb */
@@ -311,7 +328,7 @@ export function Toggle({
   };
 
   return (
-    <div className="liq-well" style={{ "--liq-thumb": `${THUMB}px` } as React.CSSProperties}>
+    <div className="liq-well" style={colVars}>
       <button
         ref={rail}
         className="liq-sw"

@@ -32,12 +32,12 @@ const CONFETTI = ["#f48ea7", "#cc8ef5", "#8ce8c3", "#91d2fa", "#f5a524", "#e5484
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const fmt = (n: number) => n.toLocaleString("en-US");
 
-function Roll({ value, up }: { value: number; up: boolean }) {
+function Roll({ value, up, drumEm, rollS }: { value: number; up: boolean; drumEm: string; rollS: number }) {
   const chars = fmt(value).split("");
   /* places counted from the right, so a new leading digit does
      not shift the keys of the ones already there */
   return (
-    <span className="lk-count" aria-hidden="true">
+    <span className="lk-count" aria-hidden="true" style={{ "--lk-drum": drumEm } as React.CSSProperties}>
       {chars.map((c, i) => {
         const place = chars.length - 1 - i;
         if (c === ",") return <span key={`c${place}`} className="lk-comma">,</span>;
@@ -50,7 +50,7 @@ function Roll({ value, up }: { value: number; up: boolean }) {
                 initial={{ y: up ? "100%" : "-100%", opacity: 0 }}
                 animate={{ y: "0%", opacity: 1 }}
                 exit={{ y: up ? "-100%" : "100%", opacity: 0 }}
-                transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1], delay: place * 0.04 }}
+                transition={{ duration: rollS, ease: [0.22, 1, 0.36, 1], delay: place * 0.04 }}
               >
                 {c}
               </motion.span>
@@ -75,8 +75,9 @@ const jit = (k: number, seed: number) => {
   return x - Math.floor(x);
 };
 
-function Burst({ fx, fly, ink }: { fx: string; fly: number; ink: boolean }) {
-  const c = (k: number) => (ink ? "var(--lk-on)" : CONFETTI[k % CONFETTI.length]);
+function Burst({ fx, fly, ink, palette }: { fx: string; fly: number; ink: boolean; palette?: string[] }) {
+  const pal = palette && palette.length ? palette : CONFETTI;
+  const c = (k: number) => (ink ? "var(--lk-on)" : pal[k % pal.length]);
   const style = (o: Record<string, string | number>) => o as React.CSSProperties;
 
   if (fx === "Firework") {
@@ -119,7 +120,26 @@ export function Like({
   burst = 50,
   color = "Red",
   corner = H / 2,
+  heart = "",
+  confetti = "",
   text,
+  /* the button's own color, resting and pressed */
+  btn = "",
+  btnOn = "",
+  /* text and count ink */
+  ink: inkProp = "",
+  /* the heart at rest (pressed color is `heart`) */
+  heartOff = "",
+  /* heart size, px */
+  heartSize = 20,
+  /* swap the heart for any glyph: an emoji, a mark */
+  glyph = "",
+  /* the digits' font */
+  font = "",
+  /* digit drum height, % of the default */
+  drum = 125,
+  /* roll feel, ms a digit takes to roll in */
+  roll = 420,
 }: {
   text?: string;
   start?: number;
@@ -127,6 +147,17 @@ export function Like({
   burst?: number;
   color?: string;
   corner?: number;
+  heart?: string;
+  confetti?: string;
+  btn?: string;
+  btnOn?: string;
+  ink?: string;
+  heartOff?: string;
+  heartSize?: number;
+  glyph?: string;
+  font?: string;
+  drum?: number;
+  roll?: number;
 } = {}) {
   const tnum = text && text.trim() ? Number(text.replace(/[^0-9.-]/g, "")) : NaN;
   const base = Math.max(0, Math.round(Number.isFinite(tnum) ? tnum : start));
@@ -137,6 +168,23 @@ export function Like({
   const r = clamp(corner, 0, H / 2);
   const ink = color === "Ink";
   const fx = (EFFECTS as readonly string[]).includes(effect) ? effect : "Bloom";
+  /* inspector overrides: a heart hex, and a confetti palette as comma hex */
+  const onColor = ink ? "var(--fill-on, var(--ink))" : (/^#[0-9a-fA-F]{3,8}$/.test(heart) ? heart : RED);
+  const palette = (confetti.match(/#[0-9a-fA-F]{3,8}/g) || []) as string[];
+
+  /* ── the inspector's knobs, as css ─────────────────────── */
+  const isHex = (v: string) => /^#[0-9a-fA-F]{3,8}$/.test(v);
+  const hex = (v?: string) => (v && isHex(v) ? v : "");
+  const hs = clamp(Math.round(heartSize), 12, 44);
+  const drumEm = `${clamp(drum, 100, 220) / 100}em`;
+  const rollS = clamp(roll, 80, 1500) / 1000;
+  const vs: Record<string, string> = { "--r": `${r}px`, "--lk-on": onColor };
+  const restBg = hex(btn), onBg = hex(btnOn);
+  if (restBg) vs["--lk-bg"] = restBg;
+  if (onBg) vs["--lk-bg-on"] = onBg;
+  if (hex(inkProp)) vs["--lk-ink"] = hex(inkProp)!;
+  if (hex(heartOff)) vs["--lk-off"] = hex(heartOff)!;
+  if (font.trim()) vs["--lk-font"] = font.trim();
 
   const press = () => {
     const next = !liked;
@@ -156,21 +204,23 @@ export function Like({
         data-fx={fx}
         aria-pressed={liked}
         aria-label={`Like. ${fmt(count)} likes`}
-        style={{ height: H, "--r": `${r}px`, "--lk-on": ink ? "var(--fill-on, var(--ink))" : RED } as React.CSSProperties}
+        style={vs as React.CSSProperties}
         onClick={press}
       >
-        <span className="lk-heart">
+        <span className="lk-heart" style={{ width: hs, height: hs }}>
           {/* keyed by the press, so every like plays once */}
           <span key={liked ? `on${beat}` : "off"} className="lk-glyph" data-on={liked || undefined}>
-            <Heart size={20} strokeWidth={2} fill={liked ? "currentColor" : "none"} />
+            {glyph.trim()
+              ? <span className="lk-emo" style={{ fontSize: hs }}>{glyph.trim()}</span>
+              : <Heart size={hs} strokeWidth={2} fill={liked ? "currentColor" : "none"} />}
           </span>
           {liked && fly > 0 && (
             <span key={beat} className="lk-burst" style={{ "--fly": fly } as React.CSSProperties} aria-hidden="true">
-              <Burst fx={fx} fly={fly} ink={ink} />
+              <Burst fx={fx} fly={fly} ink={ink} palette={palette} />
             </span>
           )}
         </span>
-        <Roll value={count} up={liked} />
+        <Roll value={count} up={liked} drumEm={drumEm} rollS={rollS} />
       </button>
     </div>
   );

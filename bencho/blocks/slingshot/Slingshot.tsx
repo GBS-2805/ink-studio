@@ -67,17 +67,25 @@ export function Slingshot({
   power = 100,
   /* how lively a bounce off the walls is, 0..100 */
   bounce = 30,
+  /* how far the band reaches, px */
+  pull = 118,
+  /* ball and socket size, % of built-in */
+  size = 100,
 }: {
   power?: number;
   bounce?: number;
+  pull?: number;
+  size?: number;
 } = {}) {
   const box = useRef<HTMLDivElement | null>(null);
   const ball = useRef<HTMLSpanElement | null>(null);
   const band = useRef<SVGPathElement | null>(null);
   const arrow = useRef<SVGSVGElement | null>(null);
   const dust = useRef<SVGGElement | null>(null);
-  const knobs = useRef({ power, bounce });
-  knobs.current = { power, bounce };
+  const knobs = useRef({ power, bounce, pull: 118, size: 100 });
+  knobs.current = { power, bounce, pull: clamp(pull, 40, 220), size: clamp(size, 50, 150) };
+  const rOf = () => 29 * knobs.current.size / 100;
+  const socketOf = () => 38 * knobs.current.size / 100;
 
   const S = useRef({
     x: REST.x, y: REST.y, vx: 0, vy: 0,
@@ -106,7 +114,7 @@ export function Slingshot({
      top speed (0.7 + 1.1·u², so 0.8x at a third, 1.1x at 60%, 1.8x
      taut) */
   const launch = (x: number, y: number) => {
-    const u = clamp(Math.hypot(REST.x - x, REST.y - y) / PULL, 0, 1);
+    const u = clamp(Math.hypot(REST.x - x, REST.y - y) / knobs.current.pull, 0, 1);
     const k = K * (knobs.current.power / 100) * (0.7 + 1.1 * u * u);
     return { vx: (REST.x - x) * k, vy: (REST.y - y) * k };
   };
@@ -131,6 +139,7 @@ export function Slingshot({
 
   const paint = () => {
     const s = S.current;
+    const r = rOf();
     const b = ball.current;
     if (b) {
       const sp = Math.hypot(s.vx, s.vy);
@@ -142,7 +151,7 @@ export function Slingshot({
       const t = performance.now() / 1000;
       s.jx = j * Math.sin(t * 60); s.jy = j * Math.cos(t * 49);
       b.style.transform =
-        `translate(${(s.x + s.jx - R).toFixed(2)}px, ${(s.y + s.jy - R).toFixed(2)}px) rotate(${ang}rad) scale(${(1 + st) * s.appear}, ${(1 - st * 0.7) * s.appear}) rotate(${-ang}rad)`;
+        `translate(${(s.x + s.jx - r).toFixed(2)}px, ${(s.y + s.jy - r).toFixed(2)}px) rotate(${ang}rad) scale(${(1 + st) * s.appear}, ${(1 - st * 0.7) * s.appear}) rotate(${-ang}rad)`;
       b.style.opacity = s.phase === "gone" ? "0" : "1";
     }
     /* the arrow: where a pull would send it, or the way it is flying */
@@ -177,7 +186,7 @@ export function Slingshot({
     }
     /* the band: the socket's hull, stretched to its free end */
     const l = band.current;
-    if (l) l.setAttribute("d", hull(REST.x, REST.y, SOCKET, s.bx + (s.phase === "held" ? s.jx : 0), s.by + (s.phase === "held" ? s.jy : 0), R + 6));
+    if (l) l.setAttribute("d", hull(REST.x, REST.y, socketOf(), s.bx + (s.phase === "held" ? s.jx : 0), s.by + (s.phase === "held" ? s.jy : 0), r + 6));
   };
 
   /* two circles and the outer tangents between them: a capsule that
@@ -203,6 +212,7 @@ export function Slingshot({
 
   const step = (dt: number) => {
     const s = S.current;
+    const r = rOf();
     if (s.appear < 1) s.appear = Math.min(1, s.appear + dt * 5);
     /* the band's end: on the ball in the hand, sprung home otherwise */
     let banding = false;
@@ -237,7 +247,7 @@ export function Slingshot({
       s.fired = true;
       const sp = Math.hypot(s.vx, s.vy) || 1;
       const ux = s.vx / sp, uy = s.vy / sp;
-      puff(REST.x + ux * SOCKET, REST.y + uy * SOCKET, ux, uy, Math.round(12 + s.pull * 10), 150 + s.pull * 170, 1.7);
+      puff(REST.x + ux * socketOf(), REST.y + uy * socketOf(), ux, uy, Math.round(12 + s.pull * 10), 150 + s.pull * 170, 1.7);
     }
     const e = 0.2 + (knobs.current.bounce / 100) * 0.6;
     s.vy += G * dt;
@@ -246,16 +256,16 @@ export function Slingshot({
     /* a fast ball is drawn stretched along its flight: meet the card's
        edge with the tip of the stretch, not its middle, or the edge
        clips it */
-    const m = R * (1 + clamp(Math.hypot(s.vx, s.vy) / 2400, 0, 0.22));
+    const m = r * (1 + clamp(Math.hypot(s.vx, s.vy) / 2400, 0, 0.22));
     if (s.x < s.wl + m) { s.x = s.wl + m; s.vx = Math.abs(s.vx) * e; }
     if (s.x > s.wr - m) { s.x = s.wr - m; s.vx = -Math.abs(s.vx) * e; }
     if (s.y < s.wt + m) { s.y = s.wt + m; s.vy = Math.abs(s.vy) * e; }
-    if (s.y > H - R) {
-      s.y = H - R; s.vy = -Math.abs(s.vy) * e; s.vx *= 0.8;
+    if (s.y > H - r) {
+      s.y = H - r; s.vy = -Math.abs(s.vy) * e; s.vx *= 0.8;
       if (Math.abs(s.vy) < 40) s.vy = 0;
     }
     /* at rest on the floor for a moment: back to the band */
-    if (s.y >= H - R - 0.5 && Math.abs(s.vx) < 12 && Math.abs(s.vy) < 1) {
+    if (s.y >= H - r - 0.5 && Math.abs(s.vx) < 12 && Math.abs(s.vy) < 1) {
       s.still += dt;
       if (s.still > 0.5) { s.still = 0; s.phase = "gone"; window.setTimeout(respawn, 200); }
     } else s.still = 0;
@@ -313,7 +323,7 @@ export function Slingshot({
     if (s.grip && e.nativeEvent.isTrusted && !s.grip.real) { s.grip = null; unhook.current(); }
     if (s.grip || e.button !== 0 || s.phase !== "rest") return;
     const p = local(e);
-    if (Math.hypot(p.x - s.x, p.y - s.y) > R + 14) return;
+    if (Math.hypot(p.x - s.x, p.y - s.y) > rOf() + 14) return;
     e.preventDefault();
     s.grip = { id: e.pointerId, real: e.nativeEvent.isTrusted, dx: s.x - p.x, dy: s.y - p.y };
     s.phase = "held";
@@ -324,7 +334,7 @@ export function Slingshot({
       let dx = q.x + g.dx - REST.x, dy = q.y + g.dy - REST.y;
       const d = Math.hypot(dx, dy);
       /* the band gives freely, then stiffens hard near its end */
-      const m = give(d / PULL);
+      const m = give(d / knobs.current.pull);
       if (d > 0) { dx *= (m * PULL) / d; dy *= (m * PULL) / d; }
       s.x = REST.x + dx; s.y = REST.y + dy;
       s.strain = strainOf(m);
@@ -349,7 +359,7 @@ export function Slingshot({
       walls();
       s.phase = "fly";
       /* the burst waits until the ball clears the sling — see step() */
-      s.pull = clamp(pulled / PULL, 0, 1);
+      s.pull = clamp(pulled / knobs.current.pull, 0, 1);
       s.fired = false;
       wake();
     };
@@ -373,7 +383,7 @@ export function Slingshot({
           {Array.from({ length: POOL }, (_, i) => <line key={i} opacity="0" />)}
         </g>
       </svg>
-      <span ref={ball} className="sls-ball" style={{ width: R * 2, height: R * 2 }} aria-hidden="true">
+      <span ref={ball} className="sls-ball" style={{ width: 58 * knobs.current.size / 100, height: 58 * knobs.current.size / 100 }} aria-hidden="true">
         <ArrowUp ref={arrow} className="sls-arrow" size={28} strokeWidth={2} />
       </span>
     </div>

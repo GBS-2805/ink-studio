@@ -103,13 +103,13 @@
      is the board's own grey, so a white pill on it is an
      object. Stroke's hairline is there for anywhere it is
      not. */
-  background: var(--fill-slab, var(--card));
+  background: var(--liq-track-off, var(--fill-slab, var(--card)));
   cursor: pointer;
   /* it is a rail you can push along, not only a button */
   touch-action: none;
   transition: background 420ms ease;}
 
-.liq-sw[data-on="true"] { background: var(--fill-on, var(--ink)); }
+.liq-sw[data-on="true"] { background: var(--liq-track-on, var(--fill-on, var(--ink))); }
 
 .liq-sw-blobs {
   position: absolute; inset: 0;}
@@ -146,7 +146,7 @@
   width: var(--liq-thumb, 36px); height: var(--liq-thumb, 36px);
   margin-top: calc(var(--liq-thumb, 36px) / -2);
   border-radius: 999px;
-  background: color-mix(in srgb, var(--fill-on, var(--ink)) 19%, var(--fill-slab, var(--card)));
+  background: var(--liq-knob-off, color-mix(in srgb, var(--fill-on, var(--ink)) 19%, var(--fill-slab, var(--card))));
   /* transform is Framer's — a CSS transition on the same
      property re-interpolates every frame the spring writes,
      and what you see is the easing, not the spring. The colour
@@ -158,7 +158,7 @@
 /* ON inverts the pair: ink track, slab droplet. The two states
    are the two ends of the fill's ramp and never two values of
    the same one. */
-.liq-sw[data-on="true"] .liq-thumb { background: var(--fill-slab, var(--board)); }
+.liq-sw[data-on="true"] .liq-thumb { background: var(--liq-knob-on, var(--fill-slab, var(--board))); }
 
 @media (prefers-reduced-motion: reduce) {
   .liq-thumb, .liq-pill, .liq-bead { transition-duration: 160ms; }

@@ -30,7 +30,7 @@
   transform-origin: 50% 50%;
   transition: background-color 160ms ease;}
 
-.wks-bar[data-on] { background: var(--fill-on, #17181a); }
+.wks-bar[data-on] { background: var(--wks-lit, var(--fill-on, #17181a)); }
 
 .wks-value {
   min-width: 3ch;
