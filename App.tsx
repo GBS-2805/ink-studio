@@ -521,7 +521,7 @@ export const App: React.FC = () => {
       const kit = KIT_CATALOG.find((k) => k.id === kitId);
       if (!kit) return;
       const center = { x: artboard.x + artboard.width / 2, y: artboard.y + artboard.height / 2 };
-      const created = buildCardNodes(tokens, center, { kitId: kit.id, eyebrow: kit.tag, title: kit.name, subtitle: kit.subtitle, action: 'LANDINGKIT \u00b7 DROP' });
+      const created = kit.buildNodes(tokens, center);
       commitNodes([...nodes, ...created], `Added ${kit.name} to board`);
       setSelectedIds(created.map((c) => c.id));
       if (window.innerWidth < 768) {

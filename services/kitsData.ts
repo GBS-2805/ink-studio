@@ -642,9 +642,17 @@ export function applyTokensToScene(nodes: SceneNode[], tokens: DesignTokens): Sc
 
 export const ARTBOARD_PRESETS: Artboard[] = [
   { id: 'ab-first', name: 'My first board', x: 0, y: 0, width: 390, height: 700, background: 'transparent' },
+  { id: 'ab-iphone', name: 'iPhone 393×852', x: 0, y: 0, width: 393, height: 852, background: 'transparent' },
+  { id: 'ab-flip7', name: 'Flip 7 412×915', x: 0, y: 0, width: 412, height: 915, background: 'transparent' },
+  { id: 'ab-ipad', name: 'iPad 820×1180', x: 0, y: 0, width: 820, height: 1180, background: 'transparent' },
+  { id: 'ab-desktop', name: 'Desktop 1440×900', x: 0, y: 0, width: 1440, height: 900, background: 'transparent' },
+  { id: 'ab-laptop', name: 'Laptop 1280×800', x: 0, y: 0, width: 1280, height: 800, background: 'transparent' },
   { id: 'ab-square', name: 'Square 512×512', x: 0, y: 0, width: 512, height: 512, background: 'transparent' },
-  { id: 'ab-desktop', name: 'Desktop 1024×640', x: 0, y: 0, width: 1024, height: 640, background: 'transparent' },
   { id: 'ab-poster', name: 'Poster 1080×1080', x: 0, y: 0, width: 1080, height: 1080, background: 'transparent' },
+  { id: 'ab-story', name: 'Story 1080×1920', x: 0, y: 0, width: 1080, height: 1920, background: 'transparent' },
+  { id: 'ab-feed', name: 'Feed post 1080×1350', x: 0, y: 0, width: 1080, height: 1350, background: 'transparent' },
+  { id: 'ab-a4', name: 'A4 print 595×842', x: 0, y: 0, width: 595, height: 842, background: 'transparent' },
+  { id: 'ab-banner', name: 'Banner 1500×500', x: 0, y: 0, width: 1500, height: 500, background: 'transparent' },
 ];
 
 export function createInitialScene(tokens: DesignTokens): SceneNode[] {
