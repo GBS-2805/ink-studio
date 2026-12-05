@@ -44,6 +44,8 @@ const BG_STRIP_CSS = [
   '[data-hook="pane.window"]{background:transparent!important}',
   '[data-hook="pane.window"] .rim{background:transparent!important}',
   '[data-hook="pane.window"] .rim > *{background:transparent!important}',
+  '[data-hook="pane.window"] .rim [data-style]{background:transparent!important}',
+  '[data-hook="pane.window"] .rim [data-ready]{background:transparent!important}',
 ].join('');
 
 const LkFrame: React.FC<{ node: SceneNode; atomMode?: boolean; onAtoms?: (id: string, rects: AtomRect[]) => void }> = ({ node, atomMode, onAtoms }) => {
