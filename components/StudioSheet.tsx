@@ -2918,6 +2918,65 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
               </div>
             </section>
 
+              <section className="space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-xs font-semibold font-mono-tabular uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                    LandingKit // {lkKit.charAt(0).toUpperCase() + lkKit.slice(1)}
+                  </h3>
+                  <span className="text-[10px] font-mono-tabular text-slate-500 dark:text-zinc-500">designprompts.dev</span>
+                </div>
+                <p className="text-[11px] font-mono-tabular text-slate-500 dark:text-zinc-500">
+                  98 items in {lkKit.charAt(0).toUpperCase() + lkKit.slice(1)}: 37 Primitives, 58 Blocks, 3 Interfaces
+                </p>
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-1 studio-scroll">
+                  {([['all', 'All 98'], ['Primitive', 'Primitives 37'], ['Block', 'Blocks 58'], ['Interface', 'Interfaces 3']] as ['all' | 'Primitive' | 'Block' | 'Interface', string][]).map(([fid, flabel]) => (
+                    <button
+                      key={fid}
+                      type="button"
+                      onClick={() => setCatFilter(fid)}
+                      className={`min-h-[36px] px-2.5 rounded-full text-[11px] font-mono-tabular font-semibold whitespace-nowrap border transition-colors focus-ring ${
+                        catFilter === fid
+                          ? 'border-[var(--wheel-accent)] text-[var(--wheel-accent)] bg-[var(--wheel-accent)]/10'
+                          : 'border-slate-200 dark:border-white/10 text-slate-600 dark:text-zinc-300'
+                      }`}
+                    >
+                      {flabel}
+                    </button>
+                  ))}
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {CATALOGUE[lkKit].filter((it) => catFilter === 'all' || it.type === catFilter).map((item) => (
+                    <button
+                      key={item.slug}
+                      type="button"
+                      onClick={() => onDropCatalogue(lkKit, item)}
+                      className="rounded-xl border border-slate-200 dark:border-white/10 bg-white/60 dark:bg-[#111214] hover:border-[var(--wheel-accent)] overflow-hidden text-left transition-colors focus-ring"
+                    >
+                      <div className="m-1.5 mb-0 h-[86px] rounded-lg bg-[#F4EFE6] border border-black/5 overflow-hidden">
+                        {(LK_PREVIEWS[lkKit] || []).includes(item.slug) ? (
+                          <img
+                            src={`${import.meta.env.BASE_URL}lk/${lkKit}/${item.slug}.jpg`}
+                            alt={`${item.name} preview`}
+                            loading="lazy"
+                            className="h-full w-full object-cover"
+                          />
+                        ) : (
+                          <svg viewBox="0 0 160 90" className="h-full w-full" role="img" aria-label={`${item.name} preview`}>
+                            <KitPreview slug={item.slug} accent={CATALOGUE_ACCENT[lkKit]} />
+                          </svg>
+                        )}
+                      </div>
+                      <div className="px-2 pt-1.5 pb-2">
+                        <div className="text-xs font-bold text-[#13151A] dark:text-[#F4EFE6] truncate">{item.name}</div>
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-[9px] font-mono-tabular text-[var(--wheel-accent)]">{item.type}</span>
+                          <KitDots />
+                        </div>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </section>
             {lkKit === 'industrial' && (
             <>
             {/* Industrial Color & Token Systems */}
