@@ -860,21 +860,38 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
         const dy = wp.y - st.startWorld.y;
         let { x, y, width, height } = initNode;
         const c = st.resizeCorner;
-        if (c.includes('e')) width = Math.max(12, initNode.width + dx);
-        if (c.includes('s')) height = Math.max(12, initNode.height + dy);
-        if (c.includes('w')) {
-          const nw = Math.max(12, initNode.width - dx);
-          x = initNode.x + (initNode.width - nw);
-          width = nw;
-        }
-        if (c.includes('n')) {
-          const nh = Math.max(12, initNode.height - dy);
-          y = initNode.y + (initNode.height - nh);
-          height = nh;
-        }
-        if (snapToGrid) {
-          width = Math.max(8, Math.round(width / 8) * 8);
-          height = Math.max(8, Math.round(height / 8) * 8);
+        /* Corner-drag keeps proportions by default (the dominant axis drives the
+           scale); hold Shift for a free one-axis stretch. */
+        if (!e.shiftKey) {
+          const sx = (initNode.width + (c.includes('e') ? dx : -dx)) / Math.max(1, initNode.width);
+          const sy = (initNode.height + (c.includes('s') ? dy : -dy)) / Math.max(1, initNode.height);
+          let s = Math.max(sx, sy);
+          s = Math.max(s, 12 / initNode.width, 12 / initNode.height, 0.01);
+          if (snapToGrid) {
+            const sw = Math.max(8, Math.round((initNode.width * s) / 8) * 8);
+            s = sw / Math.max(1, initNode.width);
+          }
+          width = initNode.width * s;
+          height = initNode.height * s;
+          if (c.includes('w')) x = initNode.x + (initNode.width - width);
+          if (c.includes('n')) y = initNode.y + (initNode.height - height);
+        } else {
+          if (c.includes('e')) width = Math.max(12, initNode.width + dx);
+          if (c.includes('s')) height = Math.max(12, initNode.height + dy);
+          if (c.includes('w')) {
+            const nw = Math.max(12, initNode.width - dx);
+            x = initNode.x + (initNode.width - nw);
+            width = nw;
+          }
+          if (c.includes('n')) {
+            const nh = Math.max(12, initNode.height - dy);
+            y = initNode.y + (initNode.height - nh);
+            height = nh;
+          }
+          if (snapToGrid) {
+            width = Math.max(8, Math.round(width / 8) * 8);
+            height = Math.max(8, Math.round(height / 8) * 8);
+          }
         }
         /* Text frames scale their type with the frame so glyphs track the box */
         const textFs = initNode.type === 'text'
