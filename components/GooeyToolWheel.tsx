@@ -28,7 +28,7 @@ interface GooeyToolWheelProps {
   onSnapSelect?: (id: string) => void;
 }
 
-const MAX_BLOBS = 32;
+const MAX_BLOBS = 34;
 
 // Corner goo silhouette (Dec 5, approved v14 master): reservoir seeds that
 // reproduce the reference mass filling each corner — [x from the screen edge,
@@ -67,6 +67,7 @@ const WHEEL_SILHOUETTE: Array<[number, number, number, number]> = [
   [150.0, 2.5, 11.0, 0.94],
   // Soft interior fillers (body bulk)
   [24.0, 28.0, 16.0, 0.94],
+  [66.0, 40.0, 16.0, 0.94],
   [30.0, 112.0, 16.0, 0.94],
   [108.0, 28.0, 16.0, 0.94],
   [78.0, 82.0, 16.0, 0.94],
