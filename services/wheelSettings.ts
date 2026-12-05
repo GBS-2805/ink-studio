@@ -24,7 +24,7 @@ export const DEFAULT_WHEEL_SETTINGS: WheelSettings = {
   cornerDistance: 4,
 };
 
-const KEY = 'ink-studio-wheel-settings-v2';
+const KEY = 'ink-studio-wheel-settings-v1';
 let cached: WheelSettings | null = null;
 const listeners = new Set<() => void>();
 
