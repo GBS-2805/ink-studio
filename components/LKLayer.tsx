@@ -37,6 +37,15 @@ const STRIP_CSS = [
   '[data-hook="pane.window"] .rim{aspect-ratio:auto!important;border-radius:0!important;border-width:0!important;box-shadow:none!important}',
 ].join('');
 
+// Cyberpunk only: clears the item's own dark demo backdrop so the component
+// sits straight on the artboard paper. Other styles keep their backdrops.
+const BG_STRIP_CSS = [
+  'html,body{background:transparent!important}',
+  '[data-hook="pane.window"]{background:transparent!important}',
+  '[data-hook="pane.window"] .rim{background:transparent!important}',
+  '[data-hook="pane.window"] .rim > *{background:transparent!important}',
+].join('');
+
 const LkFrame: React.FC<{ node: SceneNode; atomMode?: boolean; onAtoms?: (id: string, rects: AtomRect[]) => void }> = ({ node, atomMode, onAtoms }) => {
   const ref = React.useRef<HTMLIFrameElement>(null);
   const loaded = React.useRef(false);
@@ -66,6 +75,12 @@ const LkFrame: React.FC<{ node: SceneNode; atomMode?: boolean; onAtoms?: (id: st
         st.id = 'lk-strip';
         st.textContent = STRIP_CSS;
         (doc.head || doc.documentElement).appendChild(st);
+        if (kit === 'cyberpunk' && !doc.getElementById('lk-strip-bg')) {
+          const st2 = doc.createElement('style');
+          st2.id = 'lk-strip-bg';
+          st2.textContent = BG_STRIP_CSS;
+          (doc.head || doc.documentElement).appendChild(st2);
+        }
       } catch { /* ignore */ }
     };
     if (loaded.current) strip();
@@ -266,7 +281,7 @@ export const LKLayer: React.FC<LKLayerProps> = ({
                   inset: 0,
                   overflow: 'hidden',
                   borderRadius: node.cornerRadius ? `${node.cornerRadius}px` : undefined,
-                  background: '#141414',
+                  background: ((node as { lkKit?: string }).lkKit || 'industrial') === 'cyberpunk' ? 'transparent' : '#141414',
                 }}
               >
                 <LkFrame node={node} atomMode={atomsOpen} onAtoms={onAtoms} />
