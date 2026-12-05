@@ -30,6 +30,16 @@ export const BENCHO_TEXT: Record<string, string> = {
   'voice-note': 'Hold to record',
   sound: 'Cabra Field',
   'label-input': 'Email',
+  'rb-split-text': 'Ink Studio',
+  'rb-blur-text': 'Comes into focus',
+  'rb-shiny-text': 'Shiny text',
+  'rb-gradient-text': 'Gradient text',
+  'rb-scramble-text': 'Decrypting the kit',
+  'rb-rotating-text': 'design, motion, shaders, kit',
+  'rb-true-focus': 'Focus on what matters',
+  'rb-circular-text': 'INK STUDIO',
+  'rb-decrypted-text': 'Access granted',
+};
 };
 
 const BENCHO_EXPORT: Record<string, string> = {"action-node": "ActionNode", "ascii-wake": "AsciiWake", "aspect": "Aspect", "asset-swap": "Swap", "card-swap": "CardSwap", "carousel": "Carousel", "checklist": "Checklist", "context-meter": "ContextMeter", "dock": "GlassDock", "drag-ball": "Ball", "emoji-reactions": "Reactions", "eye-tracker": "Watcher", "folding-bill": "FoldingBill", "generate": "Generate", "glass-bubble": "LiquidGlass", "heat-word": "HeatWord", "huddle": "Huddle", "image-accordion": "Accordion", "image-compare": "Compare", "label-input": "LabelInput", "like": "Like", "liq-create": "Create", "liq-toggle": "Toggle", "magnet-select": "MagneticSelect", "one-time-code": "Otp", "palette": "Palette", "particles": "Particles", "picker": "Picker", "pull": "Balance", "rolling-counter": "Counter", "seek": "Seek", "signature": "Signature", "slide-confirm": "SlideConfirm", "slingshot": "Slingshot", "sound": "Sound", "stacked-bars": "StackedBars", "step-player": "StepPlayer", "tilt": "Tilt", "time-scrubber": "Scrub", "toast-stack": "ToastStack", "todo-tower": "Tower", "voice-note": "VoiceNote", "wake-slider": "WakeSlider"};
@@ -69,4 +79,24 @@ export function getBenchoComponent(dir: string): ComponentType<any> | null {
   });
   cache.set(dir, Comp as unknown as ComponentType<any>);
   return Comp as unknown as ComponentType<any>;
+}
+
+/* reactbits.dev first wave (MIT + Commons Clause): same lazy pattern, own glob */
+const rbGlob = import.meta.glob('../reactbits/*/*.tsx') as Record<string, () => Promise<Record<string, unknown>>>;
+const kitCache = new Map<string, ComponentType<any>>();
+
+export function getKitComponent(dir: string): ComponentType<any> | null {
+  const bencho = getBenchoComponent(dir);
+  if (bencho) return bencho;
+  const hit = kitCache.get(dir);
+  if (hit) return hit;
+  const rbPath = Object.keys(rbGlob).find((p) => p.includes(`/${dir}/`));
+  if (!rbPath) return null;
+  const Comp = lazy(async () => {
+    const mod = (await rbGlob[rbPath]()) as Record<string, unknown>;
+    const C = mod.default || Object.values(mod).find((v) => typeof v === 'function') || (() => null);
+    return { default: C as ComponentType<any> };
+  });
+  kitCache.set(dir, Comp);
+  return Comp;
 }

@@ -10,14 +10,14 @@ import type { DesignTokens, SceneNode } from '../types';
 import { uid } from './vectorMath';
 import { BENCHO_DIRS, BENCHO_TEXT } from './benchoRegistry';
 
-export type BenchoCat = 'all' | 'press' | 'hover' | 'drag' | 'swipe' | 'slide' | 'type' | 'select' | 'sounds';
+export type BenchoCat = 'all' | 'press' | 'hover' | 'drag' | 'swipe' | 'slide' | 'type' | 'select' | 'sounds' | 'run' | 'text' | 'bg';
 
 export type BenchoKind =
   | 'like' | 'drop' | 'wake' | 'heat' | 'sling' | 'counter' | 'check' | 'tower'
   | 'stack' | 'wave' | 'glass' | 'steps' | 'palette' | 'field' | 'code' | 'pill'
   | 'dock' | 'menu' | 'coins' | 'toast' | 'eyes' | 'particles' | 'accordion'
   | 'node' | 'bars' | 'scrub' | 'bill' | 'compare' | 'sign' | 'pull' | 'ball'
-  | 'select' | 'ratio';
+  | 'select' | 'ratio' | 'rb';
 
 export interface BenchoBlock {
   id: string;
@@ -26,6 +26,8 @@ export interface BenchoBlock {
   desc: string;
   kind: BenchoKind;
   accent?: string;
+  source?: 'bencho' | 'reactbits';
+  screens?: KitScreen[];
 }
 
 export const BENCHO_CATS: [BenchoCat, string][] = [
@@ -91,6 +93,24 @@ export const BENCHO_BLOCKS: BenchoBlock[] = [
   { id: 'magnetic-select', name: 'Magnetic select', cat: 'select', kind: 'select', desc: 'Option swells, others pushed aside' },
   { id: 'assignees', name: 'Assignees', cat: 'select', kind: 'pill', accent: 'faces', desc: 'Faces stack up in the pill' },
   { id: 'aspect-ratio', name: 'Aspect ratio', cat: 'select', kind: 'ratio', desc: 'Crop switches, same area each time' },
+  // REACTBITS first wave (reactbits.dev, MIT + Commons Clause)
+  { id: 'rb-split-text', name: 'Split text', cat: 'text', kind: 'rb', desc: 'Letters rise in one after another', source: 'reactbits', screens: ['touch', 'self'] },
+  { id: 'rb-blur-text', name: 'Blur text', cat: 'text', kind: 'rb', desc: 'Arrives out of focus, sharpens in', source: 'reactbits', screens: ['touch', 'self'] },
+  { id: 'rb-shiny-text', name: 'Shiny text', cat: 'text', kind: 'rb', desc: 'A sheen sweeps across the letters', source: 'reactbits', screens: ['touch', 'self'] },
+  { id: 'rb-gradient-text', name: 'Gradient text', cat: 'text', kind: 'rb', desc: 'Colour drifts through the type', source: 'reactbits', screens: ['touch', 'self'] },
+  { id: 'rb-scramble-text', name: 'Scramble text', cat: 'text', kind: 'rb', desc: 'Glyphs shuffle, resolve left to right', source: 'reactbits', screens: ['touch', 'self'] },
+  { id: 'rb-rotating-text', name: 'Rotating text', cat: 'text', kind: 'rb', desc: 'Words swap in on a drum', source: 'reactbits', screens: ['touch', 'self'] },
+  { id: 'rb-circular-text', name: 'Circular text', cat: 'text', kind: 'rb', desc: 'A phrase rides a ring forever', source: 'reactbits', screens: ['touch', 'self'] },
+  { id: 'rb-true-focus', name: 'True focus', cat: 'text', kind: 'rb', desc: 'The frame hops word to word', source: 'reactbits', screens: ['touch', 'self'] },
+  { id: 'rb-aurora', name: 'Aurora', cat: 'bg', kind: 'rb', desc: 'Blurred colour fields drift behind dark', source: 'reactbits', screens: ['touch', 'self'] },
+  { id: 'rb-squares', name: 'Squares', cat: 'bg', kind: 'rb', desc: 'Grid cells pulse in a travelling wave', source: 'reactbits', screens: ['touch', 'self'] },
+  { id: 'rb-dot-grid', name: 'Dot grid', cat: 'bg', kind: 'rb', desc: 'Dots swell around your pointer', source: 'reactbits', screens: ['touch', 'self'] },
+  { id: 'rb-waves', name: 'Waves', cat: 'bg', kind: 'rb', desc: 'Layered sine lines drift and cross', source: 'reactbits', screens: ['touch', 'self'] },
+  { id: 'rb-beams', name: 'Beams', cat: 'bg', kind: 'rb', desc: 'Light beams sweep across the dark', source: 'reactbits', screens: ['touch', 'self'] },
+  { id: 'rb-lightning', name: 'Lightning', cat: 'bg', kind: 'rb', desc: 'Bolts strike at random and fade', source: 'reactbits', screens: ['touch', 'self'] },
+  { id: 'rb-decrypted-text', name: 'Decrypted text', cat: 'run', kind: 'rb', desc: 'Resolves out of noise, tap to redo', source: 'reactbits', screens: ['touch', 'self'] },
+  { id: 'rb-animated-list', name: 'Animated list', cat: 'run', kind: 'rb', desc: 'Notices slide in, older ease out', source: 'reactbits', screens: ['touch', 'self'] },
+
 ];
 
 const isDarkSurface = (hex: string): boolean => {
@@ -170,6 +190,10 @@ const PURPOSE_OF: Record<string, KitPurpose> = {
   'particles': 'ambient', 'ascii-wake': 'ambient', 'eye-tracker': 'ambient',
   'heat-map': 'ambient', 'tilt-card': 'ambient', 'stacked-bars': 'ambient',
   'context-meter': 'ambient',
+  'rb-split-text': 'textfx', 'rb-blur-text': 'textfx', 'rb-shiny-text': 'textfx', 'rb-gradient-text': 'textfx', 'rb-scramble-text': 'textfx', 'rb-rotating-text': 'textfx', 'rb-circular-text': 'textfx', 'rb-true-focus': 'textfx',
+  'rb-aurora': 'backgrounds', 'rb-squares': 'backgrounds', 'rb-dot-grid': 'backgrounds', 'rb-waves': 'backgrounds', 'rb-beams': 'backgrounds', 'rb-lightning': 'backgrounds',
+  'rb-decrypted-text': 'feedback', 'rb-animated-list': 'feedback',
+
 };
 
 const SELF_RUNNING = new Set(['particles', 'ascii-wake', 'carousel', 'now-playing']);
@@ -177,6 +201,7 @@ const SELF_RUNNING = new Set(['particles', 'ascii-wake', 'carousel', 'now-playin
 export const kitPurposeOf = (id: string): KitPurpose => PURPOSE_OF[id] ?? 'ambient';
 
 export const kitScreensOf = (b: BenchoBlock): KitScreen[] =>
-  b.cat === 'hover'
+  b.screens ??
+  (b.cat === 'hover'
     ? (SELF_RUNNING.has(b.id) ? ['hover', 'self'] : ['hover'])
-    : (SELF_RUNNING.has(b.id) ? ['touch', 'self'] : ['touch']);
+    : (SELF_RUNNING.has(b.id) ? ['touch', 'self'] : ['touch']));

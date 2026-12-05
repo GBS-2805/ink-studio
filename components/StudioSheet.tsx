@@ -423,6 +423,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
   const [kitFilter, setKitFilter] = useState<BenchoCat>('all');
   const [kitShelf, setKitShelf] = useState<KitPurpose>('inputs');
   const [kitScreen, setKitScreen] = useState<'all' | KitScreen>('all');
+  const RB_COUNT = BENCHO_BLOCKS.filter((b) => b.source === 'reactbits').length;
   const benchoVisible = BENCHO_BLOCKS.filter(
     (b) => kitPurposeOf(b.id) === kitShelf && (kitScreen === 'all' || kitScreensOf(b).includes(kitScreen)),
   );
@@ -2806,9 +2807,9 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
             <section className="space-y-2.5">
               <div className="flex items-center justify-between">
                 <h3 className="text-xs font-semibold font-mono-tabular uppercase tracking-wider text-slate-500 dark:text-zinc-400">
-                  Bencho // Block Kit
+                  Block Kit // bencho + reactbits
                 </h3>
-                <span className="text-[10px] font-mono-tabular text-slate-500 dark:text-zinc-500">bencho.dev</span>
+                <span className="text-[10px] font-mono-tabular text-slate-500 dark:text-zinc-500">bencho.dev · reactbits.dev</span>
               </div>
 
               <div className="flex items-center gap-1.5 overflow-x-auto pb-1 studio-scroll">
@@ -2849,10 +2850,10 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
               </div>
 
               <p className="text-[11px] font-mono-tabular text-slate-500 dark:text-zinc-500">
-                <button type="button" onClick={() => setKitFilter('all')} className={`font-mono-tabular transition-colors ${kitFilter !== 'sounds' ? 'text-[var(--wheel-accent)] font-semibold' : ''}`}>43 blocks</button>
+                <button type="button" onClick={() => setKitFilter('all')} className={`font-mono-tabular transition-colors ${kitFilter !== 'sounds' ? 'text-[var(--wheel-accent)] font-semibold' : ''}`}>{BENCHO_BLOCKS.length - RB_COUNT} bencho</button>
                 {' · '}
                 <button type="button" onClick={() => setKitFilter('sounds')} className={`font-mono-tabular transition-colors ${kitFilter === 'sounds' ? 'text-[var(--wheel-accent)] font-semibold' : ''}`}>30 sounds</button>
-                {' · MIT · props are the knobs'}
+                {' · '}{RB_COUNT} reactbits · MIT · props are the knobs
               </p>
 
               {kitFilter === 'sounds' ? (
@@ -2865,7 +2866,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                 </div>
               ) : benchoVisible.length === 0 ? (
                 <p className="text-[11px] font-mono-tabular text-slate-500 dark:text-zinc-500 py-6 text-center">
-                  Nothing on this shelf yet — reactbits and blocks.so land here
+                  Nothing on this shelf yet, the next reactbits wave and blocks.so land here
                 </p>
               ) : (
                 <div className="grid grid-cols-2 gap-2">
@@ -2878,7 +2879,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                     >
                       <div className="relative m-1.5 mb-0 h-[86px] rounded-lg bg-[#CBCBCB] border border-black/5 overflow-hidden">
                         <BenchoLivePreview id={b.id} name={b.name} />
-                        <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-full text-[8px] font-mono-tabular bg-[#18181B]/90 text-[#F4EFE6] border border-white/40">bencho</span>
+                        <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-full text-[8px] font-mono-tabular bg-[#18181B]/90 text-[#F4EFE6] border border-white/40">{b.source === 'reactbits' ? 'reactbits' : 'bencho'}</span>
                       </div>
                       <div className="px-2 pt-1.5 pb-2">
                         <div className="flex items-baseline justify-between gap-1">
