@@ -34,27 +34,43 @@ const MAX_BLOBS = 32;
 // reproduce the reference mass filling each corner — [x from the screen edge,
 // y up from the bottom, sigma, weight] in base units, left-wheel orientation.
 const WHEEL_SILHOUETTE: Array<[number, number, number, number]> = [
-  [3.8, 145.7, 10.5, 0.94],
-  [15.4, 106.9, 9.0, 0.94],
-  [26.2, 98.6, 9.0, 0.94],
-  [37.1, 93.9, 9.0, 0.94],
-  [56.2, 104.5, 9.8, 0.94],
-  [67.8, 97.0, 9.0, 0.94],
-  [67.1, 75.5, 9.0, 0.94],
-  [73.2, 65.1, 9.0, 0.94],
-  [91.3, 63.9, 9.6, 0.94],
-  [96.0, 51.6, 9.0, 0.94],
-  [86.5, 34.2, 9.0, 0.94],
-  [95.7, 25.4, 9.0, 0.94],
-  [106.9, 15.4, 9.0, 0.94],
+  // Inner diagonal edge (organic lumps, from bottom terminus up to the shoulder)
   [133.8, 3.5, 12.1, 0.94],
+  [106.9, 15.4, 9.0, 0.94],
+  [95.7, 25.4, 9.0, 0.94],
+  [86.5, 34.2, 9.0, 0.94],
+  [96.0, 51.6, 9.0, 0.94],
+  [91.3, 63.9, 9.6, 0.94],
+  [73.2, 65.1, 9.0, 0.94],
+  [67.1, 75.5, 9.0, 0.94],
+  [67.8, 97.0, 9.0, 0.94],
+  [56.2, 104.5, 9.8, 0.94],
+  [37.1, 93.9, 9.0, 0.94],
+  [26.2, 98.6, 9.0, 0.94],
+  [15.4, 106.9, 9.0, 0.94],
+  // Crest: kept organic, tip lowered to sit just above the caption row
+  [3.8, 145.7, 10.5, 0.94],
+  [8.0, 127.0, 10.0, 0.94],
+  [3.5, 151.0, 7.0, 0.94],
+  // Side-edge wall: the mass rests ON the screen edge from the crest to the corner
+  [2.5, 6.0, 11.0, 0.94],
+  [5.0, 34.0, 11.0, 0.94],
+  [2.5, 62.0, 11.0, 0.94],
+  [6.0, 90.0, 11.0, 0.94],
+  [3.0, 118.0, 11.0, 0.94],
+  [4.0, 140.0, 9.5, 0.94],
+  // Bottom-edge row: the mass rests ON the screen bottom across the footprint
+  [10.0, 2.5, 11.0, 0.94],
+  [42.0, 2.5, 11.0, 0.94],
+  [74.0, 2.5, 11.0, 0.94],
+  [106.0, 2.5, 11.0, 0.94],
+  [150.0, 2.5, 11.0, 0.94],
+  // Soft interior fillers (body bulk)
   [24.0, 28.0, 16.0, 0.94],
   [30.0, 112.0, 16.0, 0.94],
   [108.0, 28.0, 16.0, 0.94],
   [78.0, 82.0, 16.0, 0.94],
-  [66.0, 40.0, 16.0, 0.94],
   [36.0, 70.0, 16.0, 0.94],
-  [4.0, 174.0, 6.5, 0.94],
 ];
 
 const VERT_SRC = `
@@ -82,8 +98,8 @@ uniform float u_heatOn;             // 0..1 reveal power
 uniform float u_time;
 uniform float u_cool[${MAX_BLOBS}]; // 0 = full heat orb, 1 = faded frosted orb
 uniform float u_palette;            // 0 = goo gradient, 1 = heat thermal
-uniform vec4 u_excl0;               // keep-out: xy center canvas px, zw radii (0 = off)
-uniform vec4 u_excl1;               // second keep-out (redo)
+uniform vec4 u_excl0;               // keep-out border: xy center canvas px, zw half extents (0 = off)
+uniform vec4 u_excl1;               // second keep-out border (redo)
 
 float evalField(vec2 p) {
   float f = 0.0;
@@ -110,12 +126,14 @@ void evalFieldCool(vec2 p, out float f, out float coolMask) {
     cAcc += u_cool[i] * g;
   }
   if (u_excl0.z > 0.0) {
-    vec2 e0 = (p - u_excl0.xy) / u_excl0.zw;
-    fAcc -= 1.4 * exp(-0.5 * dot(e0, e0));
+    vec2 q0 = abs(p - u_excl0.xy) - u_excl0.zw;
+    float d0 = length(max(q0, 0.0)) + min(max(q0.x, q0.y), 0.0);
+    fAcc -= 1.4 * exp(-max(d0, 0.0) / 7.0);
   }
   if (u_excl1.z > 0.0) {
-    vec2 e1 = (p - u_excl1.xy) / u_excl1.zw;
-    fAcc -= 1.4 * exp(-0.5 * dot(e1, e1));
+    vec2 q1 = abs(p - u_excl1.xy) - u_excl1.zw;
+    float d1 = length(max(q1, 0.0)) + min(max(q1.x, q1.y), 0.0);
+    fAcc -= 1.4 * exp(-max(d1, 0.0) / 7.0);
   }
   f = fAcc;
   coolMask = clamp(cAcc / max(fAcc, 0.0001), 0.0, 1.0);
@@ -664,7 +682,7 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
 
     let rafId = 0;
 
-    let exclList: { x: number; y: number; r: number }[] = [];
+    let exclList: { x: number; y: number; hx: number; hy: number }[] = [];
     let exclTick = 0;
 
     const renderFrame = (now: number) => {
@@ -674,7 +692,7 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
       if (exclTick % 30 === 1) {
         try {
           const rect = canvas.getBoundingClientRect();
-          const found: { x: number; y: number; r: number }[] = [];
+          const found: { x: number; y: number; hx: number; hy: number }[] = [];
           document.querySelectorAll('button, [role="button"]').forEach((el) => {
             const label = (el.getAttribute('aria-label') || el.title || '').toLowerCase();
             if (label !== 'undo' && label !== 'redo') return;
@@ -683,7 +701,7 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
             const cx = r.left + r.width / 2 - rect.left;
             const cy = r.top + r.height / 2 - rect.top;
             if (cx < -80 || cx > width + 80 || cy < -80 || cy > height + 80) return;
-            found.push({ x: cx, y: cy, r: r.width / 2 + 14 });
+            found.push({ x: cx, y: cy, hx: r.width / 2 + 7, hy: r.height / 2 + 7 });
           });
           exclList = found.slice(0, 2);
         } catch {
@@ -793,8 +811,8 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
         gl.uniform1f(uPalette, ws.palette === 'heat' ? 1 : 0);
         const e0 = exclList[0];
         const e1 = exclList[1];
-        gl.uniform4f(uExcl0, e0 ? e0.x : 0, e0 ? e0.y : 0, e0 ? e0.r : 0, e0 ? e0.r : 0);
-        gl.uniform4f(uExcl1, e1 ? e1.x : 0, e1 ? e1.y : 0, e1 ? e1.r : 0, e1 ? e1.r : 0);
+        gl.uniform4f(uExcl0, e0 ? e0.x : 0, e0 ? e0.y : 0, e0 ? e0.hx : 0, e0 ? e0.hy : 0);
+        gl.uniform4f(uExcl1, e1 ? e1.x : 0, e1 ? e1.y : 0, e1 ? e1.hx : 0, e1 ? e1.hy : 0);
         const coolFlat = new Float32Array(MAX_BLOBS);
         for (let i = 0; i < count; i++) coolFlat[i] = blobs[i].cool || 0;
         gl.uniform1fv(uCool, coolFlat);
@@ -815,9 +833,12 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
             f += b.weight * Math.exp(-(dx * dx + dy * dy) / (2 * b.sigma * b.sigma));
           }
           for (const e of exclList) {
-            const ex = (x - e.x) / e.r;
-            const ey = (y - e.y) / e.r;
-            f -= 1.4 * Math.exp(-0.5 * (ex * ex + ey * ey));
+            const qx = Math.abs(x - e.x) - e.hx;
+            const qy = Math.abs(y - e.y) - e.hy;
+            const dx = Math.max(qx, 0);
+            const dy = Math.max(qy, 0);
+            const d = Math.sqrt(dx * dx + dy * dy) + Math.min(Math.max(qx, qy), 0);
+            f -= 1.4 * Math.exp(-Math.max(d, 0) / 7);
           }
           return f;
         };
@@ -1014,8 +1035,8 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
   return (
     <div
       ref={containerRef}
-      style={{ width, height, pointerEvents: 'none' }}
-      className={`fixed bottom-0 pb-safe z-30 select-none overflow-hidden ${
+      style={{ width, height, pointerEvents: 'none', bottom: 'calc(env(safe-area-inset-bottom, 0px) * -1)' }}
+      className={`fixed z-30 select-none overflow-hidden ${
         side === 'left' ? 'left-0' : 'right-0'
       }`}
       onPointerDown={handlePointerDown}
