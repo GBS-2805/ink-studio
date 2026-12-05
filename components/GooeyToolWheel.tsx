@@ -82,6 +82,8 @@ uniform float u_heatOn;             // 0..1 reveal power
 uniform float u_time;
 uniform float u_cool[${MAX_BLOBS}]; // 0 = full heat orb, 1 = faded frosted orb
 uniform float u_palette;            // 0 = goo gradient, 1 = heat thermal
+uniform vec4 u_excl0;               // keep-out: xy center canvas px, zw radii (0 = off)
+uniform vec4 u_excl1;               // second keep-out (redo)
 
 float evalField(vec2 p) {
   float f = 0.0;
@@ -106,6 +108,14 @@ void evalFieldCool(vec2 p, out float f, out float coolMask) {
     float g = b.w * exp(-dot(d, d) / (2.0 * b.z * b.z));
     fAcc += g;
     cAcc += u_cool[i] * g;
+  }
+  if (u_excl0.z > 0.0) {
+    vec2 e0 = (p - u_excl0.xy) / u_excl0.zw;
+    fAcc -= 1.4 * exp(-0.5 * dot(e0, e0));
+  }
+  if (u_excl1.z > 0.0) {
+    vec2 e1 = (p - u_excl1.xy) / u_excl1.zw;
+    fAcc -= 1.4 * exp(-0.5 * dot(e1, e1));
   }
   f = fAcc;
   coolMask = clamp(cAcc / max(fAcc, 0.0001), 0.0, 1.0);
@@ -587,6 +597,8 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
     let uTime: WebGLUniformLocation | null = null;
     let uCool: WebGLUniformLocation | null = null;
     let uPalette: WebGLUniformLocation | null = null;
+        let uExcl0: WebGLUniformLocation | null = null;
+        let uExcl1: WebGLUniformLocation | null = null;
 
     try {
       gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: true });
@@ -630,6 +642,8 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
         uTime = gl.getUniformLocation(program, 'u_time');
         uCool = gl.getUniformLocation(program, 'u_cool[0]');
         uPalette = gl.getUniformLocation(program, 'u_palette');
+        uExcl0 = gl.getUniformLocation(program, 'u_excl0');
+        uExcl1 = gl.getUniformLocation(program, 'u_excl1');
       }
     } catch {
       gl = null;
@@ -650,7 +664,33 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
 
     let rafId = 0;
 
+    let exclList: { x: number; y: number; r: number }[] = [];
+    let exclTick = 0;
+
     const renderFrame = (now: number) => {
+      // Keep-out border around the undo/redo controls: the goo carves itself
+      // around them instead of covering the buttons (user ask, Dec 5).
+      exclTick++;
+      if (exclTick % 30 === 1) {
+        try {
+          const rect = canvas.getBoundingClientRect();
+          const found: { x: number; y: number; r: number }[] = [];
+          document.querySelectorAll('button, [role="button"]').forEach((el) => {
+            const label = (el.getAttribute('aria-label') || el.title || '').toLowerCase();
+            if (label !== 'undo' && label !== 'redo') return;
+            const r = el.getBoundingClientRect();
+            if (!r.width) return;
+            const cx = r.left + r.width / 2 - rect.left;
+            const cy = r.top + r.height / 2 - rect.top;
+            if (cx < -80 || cx > width + 80 || cy < -80 || cy > height + 80) return;
+            found.push({ x: cx, y: cy, r: r.width / 2 + 14 });
+          });
+          exclList = found.slice(0, 2);
+        } catch {
+          exclList = [];
+        }
+      }
+
       if (!draggingRef.current) {
         if (snapTargetOffsetRef.current !== null && ws.magneticDock) {
           const diff = snapTargetOffsetRef.current - angleOffsetRef.current;
@@ -751,6 +791,10 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
         gl.uniform1f(uHeatOn, heatOn);
         gl.uniform1f(uTime, time);
         gl.uniform1f(uPalette, ws.palette === 'heat' ? 1 : 0);
+        const e0 = exclList[0];
+        const e1 = exclList[1];
+        gl.uniform4f(uExcl0, e0 ? e0.x : 0, e0 ? e0.y : 0, e0 ? e0.r : 0, e0 ? e0.r : 0);
+        gl.uniform4f(uExcl1, e1 ? e1.x : 0, e1 ? e1.y : 0, e1 ? e1.r : 0, e1 ? e1.r : 0);
         const coolFlat = new Float32Array(MAX_BLOBS);
         for (let i = 0; i < count; i++) coolFlat[i] = blobs[i].cool || 0;
         gl.uniform1fv(uCool, coolFlat);
@@ -769,6 +813,11 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
             const dx = x - b.x;
             const dy = y - b.y;
             f += b.weight * Math.exp(-(dx * dx + dy * dy) / (2 * b.sigma * b.sigma));
+          }
+          for (const e of exclList) {
+            const ex = (x - e.x) / e.r;
+            const ey = (y - e.y) / e.r;
+            f -= 1.4 * Math.exp(-0.5 * (ex * ex + ey * ey));
           }
           return f;
         };
