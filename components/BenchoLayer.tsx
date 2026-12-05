@@ -196,6 +196,7 @@ const BenchoMount: React.FC<{
   return (
     <div
       onPointerDown={handleDown}
+      data-bencho-node={node.id}
       style={{
         position: 'absolute',
         left: node.x,

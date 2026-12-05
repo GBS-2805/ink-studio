@@ -47,6 +47,7 @@ import { buildCardNodes, buildCatalogueNodes, type CatalogueItem, type Catalogue
 import { KIT_CATALOG } from './services/kitsData';
 import { clamp, performBooleanOp, uid } from './services/vectorMath';
 import { VectorCanvas } from './components/VectorCanvas';
+import { TesterOverlay } from './components/TesterOverlay';
 import { SwapIconSheet, type SwapTarget } from './components/SwapIconSheet';
 import { ensureCatalog, getCatalog, type IconGeom } from './services/blockIcons';
 import { GooeyToolWheel, WheelItem } from './components/GooeyToolWheel';
@@ -1146,6 +1147,9 @@ export const App: React.FC = () => {
           onZoomToSelection={handleZoomToSelection}
           onOpenEditSheet={() => setActiveSheet('inspector')}
         />
+
+        {/* Accessibility tester: bencho block ecosystem only */}
+        <TesterOverlay nodes={nodes} selectedIds={selectedIds} />
       </main>
 
       {(() => {
