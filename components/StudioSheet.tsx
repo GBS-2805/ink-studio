@@ -221,11 +221,91 @@ interface StudioSheetProps {
 }
 
 import { BENCHO_SETTINGS } from '../services/benchoSettings';
+import type { BenchoPropSpec } from '../services/benchoSettings';
 import { LK_STYLES } from '../services/lkStyles';
 import { getBlockIcons } from '../services/blockIcons';
 import { BENCHO_TEXT } from '../services/benchoRegistry';
 
 const SWATCHES = ['#000000', '#18181B', '#F4EFE6', '#EB631B', '#F59E0B', '#2563EB', '#059669', '#FFFFFF'];
+
+
+/** One bencho block knob row, shared by Edit Item (look), Motion (motion) and Colors (color props). */
+function BenchoPropRow({ p, bp, setProp }: {
+  p: BenchoPropSpec;
+  bp: Record<string, unknown>;
+  setProp: (name: string, value: unknown) => void;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <label className="text-[11px] font-semibold text-slate-500 dark:text-zinc-400 shrink-0">{p.label}</label>
+      {p.kind === 'boolean' ? (
+        <div className="flex gap-1">
+          {[true, false].map((bval) => (
+            <button
+              key={String(bval)}
+              type="button"
+              onClick={() => setProp(p.name, bval)}
+              className={`min-h-[32px] px-2.5 rounded-lg border text-[11px] font-semibold ${
+                bp[p.name] === bval
+                  ? 'bg-[var(--wheel-accent)] text-[#13151A] border-[var(--wheel-accent)]'
+                  : 'border-slate-200 dark:border-white/10 text-slate-600 dark:text-zinc-300'
+              }`}
+            >
+              {bval ? 'On' : 'Off'}
+            </button>
+          ))}
+        </div>
+      ) : p.kind === 'choice' ? (
+        <div className="flex gap-1">
+          {(p.options || []).map((opt) => (
+            <button
+              key={opt}
+              type="button"
+              onClick={() => setProp(p.name, opt)}
+              className={`min-h-[32px] px-2.5 rounded-lg border text-[11px] font-semibold ${
+                bp[p.name] === opt
+                  ? 'bg-[var(--wheel-accent)] text-[#13151A] border-[var(--wheel-accent)]'
+                  : 'border-slate-200 dark:border-white/10 text-slate-600 dark:text-zinc-300'
+              }`}
+            >
+              {opt}
+            </button>
+          ))}
+        </div>
+      ) : p.kind === 'color' ? (
+        <input
+          type="color"
+          value={/^#[0-9a-fA-F]{6}$/.test(String(bp[p.name] || '')) ? String(bp[p.name]) : '#7c6cff'}
+          onChange={(e) => setProp(p.name, e.target.value)}
+          className="w-10 h-8 rounded-lg border border-slate-200 dark:border-white/15 bg-transparent cursor-pointer"
+        />
+      ) : p.kind === 'number' ? (
+        <div className="flex items-center gap-2 flex-1 min-w-0">
+          <input
+            type="range"
+            min={p.min}
+            max={p.max}
+            step={p.max !== undefined && (p.max - (p.min || 0)) <= 12 ? 1 : 0.1}
+            value={bp[p.name] === undefined ? Math.round(((p.min || 0) + (p.max || 100)) / 2) : Number(bp[p.name])}
+            onChange={(e) => setProp(p.name, Number(e.target.value))}
+            className="flex-1 min-w-0 h-8 accent-[var(--wheel-accent)] cursor-pointer"
+          />
+          <span className="w-12 text-right text-[11px] font-mono-tabular shrink-0 text-slate-500 dark:text-zinc-400">
+            {bp[p.name] === undefined ? 'auto' : String(bp[p.name])}
+          </span>
+        </div>
+      ) : (
+        <input
+          type="text"
+          value={bp[p.name] === undefined ? '' : String(bp[p.name])}
+          placeholder="built-in"
+          onChange={(e) => setProp(p.name, e.target.value === '' ? undefined : e.target.value)}
+          className="w-32 min-h-[34px] rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] px-2 text-xs text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[var(--wheel-accent)]"
+        />
+      )}
+    </div>
+  );
+}
 
 export const StudioSheet: React.FC<StudioSheetProps> = ({
   activeTab,
@@ -426,6 +506,13 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
   const isBencho = !!selectedNode && selectedNode.type === 'card' && (selectedNode as { kitId?: string }).kitId === 'bencho-block';
   const isLk = !!selectedNode && !!(selectedNode as { lkSlug?: string }).lkSlug;
 
+  const benchoSpec = (() => {
+    if (!isBencho) return null;
+    const dir = (selectedNode as { benchoBlock?: string }).benchoBlock || '';
+    return dir ? BENCHO_SETTINGS[dir] || null : null;
+  })();
+  const benchoColorTab = !!benchoSpec && ((benchoSpec.swatches?.length || 0) > 0 || benchoSpec.props.some((p) => p.kind === 'color' || ['colors', 'palette', 'confetti'].includes(p.name)));
+
   const copyText = (text: string, label: string) => {
     navigator.clipboard.writeText(text).then(() => {
       setCopiedFlag(true);
@@ -522,6 +609,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                   ? `${selectedIds.length} Selected`
                   : 'Board',
               ],
+              ...(benchoColorTab ? [['colors', 'Colors'] as [SheetTab, string]] : []),
               ['shapes', 'Shapes'],
               ['kits', 'Kits'],
               ['images', 'Images'],
@@ -530,7 +618,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
               ['layers', 'Layers'],
               ['motion', 'Motion'],
               ['settings', 'Settings'],
-            ] as const
+            ] as [SheetTab, string][]
           ).map(([id, label]) => (
             <button
               key={id}
@@ -1309,6 +1397,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                   const bp = ((selectedNode as { blockProps?: Record<string, unknown> }).blockProps || {}) as Record<string, unknown>;
                   const setProp = (name: string, value: unknown) =>
                     onUpdateNode(selectedNode.id, { blockProps: { ...bp, [name]: value } }, true);
+                  const lookProps = spec.props.filter((p) => p.group !== 'motion' && p.kind !== 'color' && !['colors', 'palette', 'confetti'].includes(p.name));
                   return (
                     <section className="space-y-2 pt-1 border-t border-slate-200 dark:border-white/10">
                       <div className="flex items-center justify-between">
@@ -1318,73 +1407,16 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                       <p className="text-[11px] leading-snug text-slate-500 dark:text-zinc-400">{spec.desc}</p>
                       {spec.props.length === 0 && (
                         <p className="text-[11px] text-slate-400 dark:text-zinc-500">
-                          {spec.colors.length > 0 ? 'Built-in palette, no editable knobs yet.' : 'This block runs on its built-in settings.'}
+                          {spec.swatches?.length ? 'Its colors live on the Colors tab.' : spec.colors.length > 0 ? 'Built-in palette, no editable knobs yet.' : 'This block runs on its built-in settings.'}
                         </p>
                       )}
-                      {spec.props.map((p) => (
-                        <div key={p.name} className="flex items-center justify-between gap-2">
-                          <label className="text-[11px] font-semibold text-slate-500 dark:text-zinc-400 shrink-0">{p.label}</label>
-                          {p.kind === 'boolean' ? (
-                            <div className="flex gap-1">
-                              {[true, false].map((bval) => (
-                                <button
-                                  key={String(bval)}
-                                  type="button"
-                                  onClick={() => setProp(p.name, bval)}
-                                  className={`min-h-[32px] px-2.5 rounded-lg border text-[11px] font-semibold ${
-                                    bp[p.name] === bval
-                                      ? 'bg-[var(--wheel-accent)] text-[#13151A] border-[var(--wheel-accent)]'
-                                      : 'border-slate-200 dark:border-white/10 text-slate-600 dark:text-zinc-300'
-                                  }`}
-                                >
-                                  {bval ? 'On' : 'Off'}
-                                </button>
-                              ))}
-                            </div>
-                          ) : p.kind === 'choice' ? (
-                            <div className="flex gap-1">
-                              {(p.options || []).map((opt) => (
-                                <button
-                                  key={opt}
-                                  type="button"
-                                  onClick={() => setProp(p.name, opt)}
-                                  className={`min-h-[32px] px-2.5 rounded-lg border text-[11px] font-semibold ${
-                                    bp[p.name] === opt
-                                      ? 'bg-[var(--wheel-accent)] text-[#13151A] border-[var(--wheel-accent)]'
-                                      : 'border-slate-200 dark:border-white/10 text-slate-600 dark:text-zinc-300'
-                                  }`}
-                                >
-                                  {opt}
-                                </button>
-                              ))}
-                            </div>
-                          ) : p.kind === 'color' ? (
-                            <input
-                              type="color"
-                              value={String(bp[p.name] || 'var(--wheel-accent)')}
-                              onChange={(e) => setProp(p.name, e.target.value)}
-                              className="w-10 h-8 rounded-lg border border-slate-200 dark:border-white/15 bg-transparent cursor-pointer"
-                            />
-                          ) : p.kind === 'number' ? (
-                            <input
-                              type="number"
-                              min={p.min}
-                              max={p.max}
-                              value={bp[p.name] === undefined ? '' : String(bp[p.name])}
-                              placeholder="built-in"
-                              onChange={(e) => setProp(p.name, e.target.value === '' ? undefined : Number(e.target.value))}
-                              className="w-20 min-h-[34px] rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] px-2 text-xs font-mono-tabular text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[var(--wheel-accent)]"
-                            />
-                          ) : (
-                            <input
-                              type="text"
-                              value={bp[p.name] === undefined ? '' : String(bp[p.name])}
-                              placeholder="built-in"
-                              onChange={(e) => setProp(p.name, e.target.value === '' ? undefined : e.target.value)}
-                              className="w-32 min-h-[34px] rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] px-2 text-xs text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[var(--wheel-accent)]"
-                            />
-                          )}
-                        </div>
+                      {lookProps.length === 0 && spec.props.length > 0 && (
+                        <p className="text-[11px] text-slate-400 dark:text-zinc-500">
+                          Color and motion knobs live on the Colors and Motion tabs.
+                        </p>
+                      )}
+                      {lookProps.map((p) => (
+                        <BenchoPropRow key={p.name} p={p} bp={bp} setProp={setProp} />
                       ))}
                     </section>
                   );
@@ -2334,8 +2366,131 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
         )}
 
         {/* ================= MOTION ENGINE TAB ================= */}
+        {activeTab === 'colors' && (
+          <div className="space-y-4">
+            {isBencho && benchoSpec ? (() => {
+              const bp = ((selectedNode as { blockProps?: Record<string, unknown> }).blockProps || {}) as Record<string, unknown>;
+              const setProp = (name: string, value: unknown) =>
+                onUpdateNode(selectedNode.id, { blockProps: { ...bp, [name]: value } }, true);
+              const swatches = benchoSpec.swatches || [];
+              const colorProps = benchoSpec.props.filter((p) => p.kind === 'color');
+              const paletteProps = benchoSpec.props.filter((p) => ['colors', 'palette', 'confetti'].includes(p.name));
+              const ov = (bp.colors || {}) as Record<string, string>;
+              const setSw = (key: string, hex: string | null) => {
+                const next = { ...ov };
+                if (hex) next[key] = hex; else delete next[key];
+                setProp('colors', Object.keys(next).length ? next : undefined);
+              };
+              return (
+                <section className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xs font-semibold text-slate-500 dark:text-zinc-400">{benchoSpec.name} colors</h3>
+                    <span className="text-[10px] font-mono-tabular uppercase tracking-wider text-slate-400 dark:text-zinc-500">{benchoSpec.cat}</span>
+                  </div>
+                  {swatches.length === 0 && colorProps.length === 0 && paletteProps.length === 0 && (
+                    <p className="text-[11px] text-slate-400 dark:text-zinc-500">This block runs on its built-in colors.</p>
+                  )}
+                  {swatches.map((sw) => {
+                    const cur = ov[sw.key] || sw.hex;
+                    const pickable = /^#[0-9a-fA-F]{6}$/.test(cur) ? cur : sw.hex;
+                    return (
+                      <div key={sw.key} className="flex items-center justify-between gap-2">
+                        <label className="flex items-center gap-2 cursor-pointer">
+                          <input
+                            type="color"
+                            value={pickable}
+                            onChange={(e) => setSw(sw.key, e.target.value)}
+                            className="w-8 h-8 rounded-lg border border-slate-200 dark:border-white/15 bg-transparent cursor-pointer p-0"
+                          />
+                          <span className="text-[11px] font-semibold text-slate-500 dark:text-zinc-400">{sw.label}</span>
+                        </label>
+                        <div className="flex items-center gap-2">
+                          <span className="text-[10px] font-mono-tabular text-slate-400 dark:text-zinc-500">{cur.toUpperCase()}</span>
+                          {ov[sw.key] ? (
+                            <button
+                              type="button"
+                              onClick={() => setSw(sw.key, null)}
+                              className="text-[10px] font-semibold text-[var(--wheel-accent)]"
+                            >
+                              Reset
+                            </button>
+                          ) : null}
+                        </div>
+                      </div>
+                    );
+                  })}
+                  {colorProps.map((p) => (
+                    <BenchoPropRow key={p.name} p={p} bp={bp} setProp={setProp} />
+                  ))}
+                  {paletteProps.map((p) => {
+                    const raw = String(bp[p.name] ?? '');
+                    const hexes = raw.match(/#[0-9a-fA-F]{6}/g) || [];
+                    const setHexes = (list: string[]) => setProp(p.name, list.length ? list.join(', ') : undefined);
+                    return (
+                      <div key={p.name} className="space-y-1.5 pt-1 border-t border-slate-200 dark:border-white/10">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-semibold text-slate-500 dark:text-zinc-400">{p.label}</span>
+                          <label className="text-[10px] font-semibold text-[var(--wheel-accent)] cursor-pointer">
+                            Add
+                            <input
+                              type="color"
+                              value="#7c6cff"
+                              onChange={(e) => setHexes([...hexes, e.target.value])}
+                              className="sr-only"
+                            />
+                          </label>
+                        </div>
+                        {hexes.length === 0 && (
+                          <p className="text-[11px] text-slate-400 dark:text-zinc-500">Built-in palette. Add colors to override.</p>
+                        )}
+                        {hexes.map((hx, i) => (
+                          <div key={`${hx}-${i}`} className="flex items-center justify-between gap-2">
+                            <label className="flex items-center gap-2 cursor-pointer">
+                              <input
+                                type="color"
+                                value={hx}
+                                onChange={(e) => setHexes(hexes.map((h, k) => (k === i ? e.target.value : h)))}
+                                className="w-8 h-8 rounded-lg border border-slate-200 dark:border-white/15 bg-transparent cursor-pointer p-0"
+                              />
+                              <span className="text-[10px] font-mono-tabular text-slate-400 dark:text-zinc-500">{hx.toUpperCase()}</span>
+                            </label>
+                            <button
+                              type="button"
+                              onClick={() => setHexes(hexes.filter((_, k) => k !== i))}
+                              className="text-[10px] font-semibold text-slate-400 dark:text-zinc-500"
+                            >
+                              Remove
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })}
+                </section>
+              );
+            })() : null}
+          </div>
+        )}
         {activeTab === 'motion' && (
           <div className="space-y-4">
+            {isBencho && benchoSpec ? (() => {
+              const bp = ((selectedNode as { blockProps?: Record<string, unknown> }).blockProps || {}) as Record<string, unknown>;
+              const setProp = (name: string, value: unknown) =>
+                onUpdateNode(selectedNode.id, { blockProps: { ...bp, [name]: value } }, true);
+              const motionProps = benchoSpec.props.filter((p) => p.group === 'motion');
+              if (motionProps.length === 0) return null;
+              return (
+                <section className="p-3 rounded-2xl bg-[#13151A] text-white space-y-2">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-xs font-semibold text-slate-300">{benchoSpec.name} motion</h3>
+                    <span className="text-[10px] font-mono-tabular uppercase tracking-wider text-slate-500">{benchoSpec.cat}</span>
+                  </div>
+                  {motionProps.map((p) => (
+                    <BenchoPropRow key={p.name} p={p} bp={bp} setProp={setProp} />
+                  ))}
+                </section>
+              );
+            })() : null}
             {/* Transport & Scrubbable Playhead with Beat Grid */}
             <section className="p-3 rounded-2xl bg-[#13151A] text-white space-y-3">
               <div className="flex items-center justify-between">

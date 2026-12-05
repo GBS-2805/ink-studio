@@ -9,6 +9,7 @@
  */
 import React, { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { getBenchoComponent } from '../services/benchoRegistry';
+import { BENCHO_SETTINGS } from '../services/benchoSettings';
 import { BlockIconCtx } from '../services/blockIcons';
 import type { Artboard, SceneNode } from '../types';
 import '../bencho/tokens-scope.css';
@@ -193,6 +194,21 @@ const BenchoMount: React.FC<{
   const sx = nat ? node.width / nat.w : 1;
   const sy = nat ? node.height / nat.h : 1;
 
+  // Per-block swatch overrides (blockProps.colors) re-declare the block's own
+  // CSS custom properties and any hardcoded color rules, scoped to this node.
+  const colorOv = ((node as { blockProps?: Record<string, unknown> }).blockProps?.colors || {}) as Record<string, string>;
+  const swSpec = node.benchoBlock ? (BENCHO_SETTINGS[node.benchoBlock]?.swatches || []) : [];
+  const scopeSel = `[data-bencho-node="${node.id}"] .bencho-scope`;
+  const swatchCss = swSpec
+    .filter((sw) => colorOv[sw.key])
+    .map((sw) => {
+      const c = colorOv[sw.key];
+      if (sw.cssVar) return sw.cssVar.split(/\s+/).filter(Boolean).map((v) => `${scopeSel} { ${v}: ${c}; }`).join('\n');
+      if (sw.cssRule) return `${scopeSel} ${sw.cssRule} { ${sw.cssProp || 'color'}: ${c} !important; }`;
+      return '';
+    })
+    .join('\n');
+
   return (
     <div
       onPointerDown={handleDown}
@@ -213,6 +229,7 @@ const BenchoMount: React.FC<{
         overflow: node.cornerRadius ? 'hidden' : undefined,
       }}
     >
+      {swatchCss ? <style>{swatchCss}</style> : null}
       <div
         ref={contentRef}
         className="bencho-scope"

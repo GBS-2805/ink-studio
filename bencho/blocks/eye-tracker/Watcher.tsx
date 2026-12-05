@@ -97,7 +97,6 @@ const LINES = [
   "Again? Okay.",
   "You found me.",
 ];
-const TINTS = ["#3b5bff", "#179c52", "#e0307f"];
 const KEY_MS = 38;
 const HOLD_MS = 1500;
 
@@ -196,6 +195,10 @@ export function Watcher({
   /* the box it watches inside, as a selector; left unset it is the
      card, stage or board it sits in */
   within,
+  /* the poke colors, one per swatch; unset slots keep the built-ins */
+  tint1,
+  tint2,
+  tint3,
 }: {
   follow?: number;
   bounce?: number;
@@ -208,7 +211,11 @@ export function Watcher({
   eyeHeight?: number;
   idle?: boolean;
   within?: string;
+  tint1?: string;
+  tint2?: string;
+  tint3?: string;
 } = {}) {
+  const TINTS = [tint1 || "#3b5bff", tint2 || "#179c52", tint3 || "#e0307f"];
   const still = stillness();
   const box = useRef<HTMLDivElement>(null);
   const [typed, setTyped] = useState("");
