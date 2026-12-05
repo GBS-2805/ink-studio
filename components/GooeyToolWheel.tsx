@@ -476,6 +476,32 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
     const crestX = pivotX + Math.cos((magneticCrestDeg * Math.PI) / 180) * dockOrbit;
     const crestY = pivotY + Math.sin((magneticCrestDeg * Math.PI) / 180) * dockOrbit;
 
+    // Rest-state trio layout (approved Dec 5 screenshot): the two secondary
+    // orbs park at fixed spots relative to the dock notch - one a bit above
+    // and outboard of the active orb, one directly below it - instead of
+    // riding the +/-30 deg arc slots. Mid-flick (both neighbors on one side)
+    // they fall back to the arc slots so incoming orbs still glide the rim.
+    const trioUpSep = side === 'left' ? -37.6 : 37.6;
+    const trioDownSep = side === 'left' ? 46.1 : -46.1;
+    const trioUpR = 79.3 * s;
+    const trioDownR = 45.1 * s;
+    let trioHasUp = false;
+    let trioHasDown = false;
+    show3.forEach((idx2) => {
+      if (idx2 === nearestIdx) return;
+      const sepT = wrapAngleDeg((idx2 / list.length) * 360 + curAngleDeg - magneticCrestDeg);
+      if (sepT > 0) trioHasUp = true; else trioHasDown = true;
+    });
+    const trioParked = trioHasUp && trioHasDown;
+    const trioSpotFor = (idx2: number) => {
+      const sepT = wrapAngleDeg((idx2 / list.length) * 360 + curAngleDeg - magneticCrestDeg);
+      const up = side === 'left' ? sepT < 0 : sepT > 0;
+      const aDeg = magneticCrestDeg + (up ? trioUpSep : trioDownSep);
+      const a = (aDeg * Math.PI) / 180;
+      const rr = up ? trioUpR : trioDownR;
+      return { x: pivotX + Math.cos(a) * rr, y: pivotY + Math.sin(a) * rr };
+    };
+
     let hotX = crestX;
     let hotY = crestY;
     let nearestX = crestX;
@@ -490,8 +516,13 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
       const wx = reducedMotion ? 0 : Math.sin(t * 1.25 + idx * 1.7) * 1.0;
       const wy = reducedMotion ? 0 : Math.cos(t * 1.05 + idx * 2.1) * 1.0;
 
-      const bx = pivotX + Math.cos(theta) * rSlot + wx;
-      const by = pivotY + Math.sin(theta) * rSlot + wy;
+      let bx = pivotX + Math.cos(theta) * rSlot + wx;
+      let by = pivotY + Math.sin(theta) * rSlot + wy;
+      if (trioParked && show3.has(idx) && idx !== nearestIdx) {
+        const spot = trioSpotFor(idx);
+        bx = spot.x + wx;
+        by = spot.y + wy;
+      }
 
       const inWindow = bx >= -14 && bx <= width + 14 && by >= 4 && by <= height + 16;
       // Icons ride their orbs, capped to show3, and cull on the loose window
