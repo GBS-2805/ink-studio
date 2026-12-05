@@ -221,6 +221,7 @@ interface StudioSheetProps {
 }
 
 import { BENCHO_SETTINGS } from '../services/benchoSettings';
+import { BENCHO_COLOR_DEFAULTS } from '../services/benchoDefaults';
 import type { BenchoPropSpec } from '../services/benchoSettings';
 import { LK_STYLES } from '../services/lkStyles';
 import { getBlockIcons } from '../services/blockIcons';
@@ -2370,6 +2371,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
           <div className="space-y-4">
             {isBencho && benchoSpec ? (() => {
               const bp = ((selectedNode as { blockProps?: Record<string, unknown> }).blockProps || {}) as Record<string, unknown>;
+              const dir = (selectedNode as { benchoBlock?: string }).benchoBlock || '';
               const setProp = (name: string, value: unknown) =>
                 onUpdateNode(selectedNode.id, { blockProps: { ...bp, [name]: value } }, true);
               const swatches = benchoSpec.swatches || [];
@@ -2419,9 +2421,43 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                       </div>
                     );
                   })}
-                  {colorProps.map((p) => (
-                    <BenchoPropRow key={p.name} p={p} bp={bp} setProp={setProp} />
-                  ))}
+                  {colorProps.map((p) => {
+                    const def = (BENCHO_COLOR_DEFAULTS[dir] || {})[p.name];
+                    const raw = bp[p.name];
+                    const overridden = typeof raw === 'string' && /^#[0-9a-fA-F]{6}$/.test(raw);
+                    const cur = overridden ? (raw as string) : (def || null);
+                    return (
+                      <div key={p.name} className="flex items-center justify-between gap-2">
+                        <label className="flex items-center gap-2 cursor-pointer">
+                          <input
+                            type="color"
+                            value={cur || '#7c6cff'}
+                            onChange={(e) => setProp(p.name, e.target.value)}
+                            className="w-8 h-8 rounded-lg border border-slate-200 dark:border-white/15 bg-transparent cursor-pointer p-0"
+                          />
+                          <span className="text-[11px] font-semibold text-slate-500 dark:text-zinc-400">{p.label}</span>
+                        </label>
+                        <div className="flex items-center gap-2">
+                          {cur ? (
+                            <span className="text-[10px] font-mono-tabular text-slate-400 dark:text-zinc-500">{cur.toUpperCase()}</span>
+                          ) : null}
+                          {overridden ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const next = { ...bp };
+                                delete next[p.name];
+                                onUpdateNode(selectedNode.id, { blockProps: next }, true);
+                              }}
+                              className="text-[10px] font-semibold text-[var(--wheel-accent)]"
+                            >
+                              Reset
+                            </button>
+                          ) : null}
+                        </div>
+                      </div>
+                    );
+                  })}
                   {paletteProps.map((p) => {
                     const raw = String(bp[p.name] ?? '');
                     const hexes = raw.match(/#[0-9a-fA-F]{6}/g) || [];
