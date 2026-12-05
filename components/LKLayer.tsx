@@ -278,15 +278,17 @@ export const LKLayer: React.FC<LKLayerProps> = ({
                 >
                   {rects.map((q, i) => {
                     const on = atomSel === `${node.id}:${i}`;
+                    const sx = node.width / NAT_W;
+                    const sy = node.height / NAT_H;
                     return (
                       <div
                         key={i}
                         style={{
                           position: 'absolute',
-                          left: q.x,
-                          top: q.y,
-                          width: q.w,
-                          height: q.h,
+                          left: q.x * sx,
+                          top: q.y * sy,
+                          width: q.w * sx,
+                          height: q.h * sy,
                           borderRadius: 4,
                           border: on ? '2px solid var(--wheel-accent, #E3B4F5)' : '1.5px dashed var(--wheel-accent, #E3B4F5)',
                           opacity: on ? 1 : 0.65,
