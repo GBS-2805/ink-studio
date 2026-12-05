@@ -2422,19 +2422,32 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                     );
                   })}
                   {colorProps.map((p) => {
-                    const def = (BENCHO_COLOR_DEFAULTS[dir] || {})[p.name];
+                    const swatchVal = (key: string) => {
+                      const row = swatches.find((w) => w.key === key);
+                      const o = (bp.colors as Record<string, unknown> | undefined)?.[key];
+                      const h = typeof o === 'string' && /^#[0-9a-fA-F]{6}$/.test(o) ? o : row?.hex;
+                      return h || null;
+                    };
+                    const rawDef = (BENCHO_COLOR_DEFAULTS[dir] || {})[p.name];
+                    const def = typeof rawDef === 'string'
+                      ? rawDef
+                      : (rawDef && typeof rawDef === 'object' && 'swatch' in rawDef ? swatchVal(rawDef.swatch) : null);
                     const raw = bp[p.name];
                     const overridden = typeof raw === 'string' && /^#[0-9a-fA-F]{6}$/.test(raw);
                     const cur = overridden ? (raw as string) : (def || null);
                     return (
                       <div key={p.name} className="flex items-center justify-between gap-2">
                         <label className="flex items-center gap-2 cursor-pointer">
-                          <input
-                            type="color"
-                            value={cur || '#7c6cff'}
-                            onChange={(e) => setProp(p.name, e.target.value)}
-                            className="w-8 h-8 rounded-lg border border-slate-200 dark:border-white/15 bg-transparent cursor-pointer p-0"
-                          />
+                          {cur ? (
+                            <input
+                              type="color"
+                              value={cur}
+                              onChange={(e) => setProp(p.name, e.target.value)}
+                              className="w-8 h-8 rounded-lg border border-slate-200 dark:border-white/15 bg-transparent cursor-pointer p-0"
+                            />
+                          ) : (
+                            <span className="w-8 h-8 rounded-lg border border-dashed border-slate-300 dark:border-white/20 bg-slate-100 dark:bg-white/5" aria-hidden="true" />
+                          )}
                           <span className="text-[11px] font-semibold text-slate-500 dark:text-zinc-400">{p.label}</span>
                         </label>
                         <div className="flex items-center gap-2">
