@@ -501,10 +501,28 @@ export function buildCatalogueNodes(
   c: { x: number; y: number },
   kitId: CatalogueKitId,
   item: CatalogueItem,
-  maxW = 420,
 ): SceneNode[] {
-  /* REAL KIT BLOCKS: the item drops as its actual editable node composition
-     (rects, text, icon paths) in the kit's style, never a preview-card
-     stand-in. Select any part to retype, recolor or swap the icon. */
-  return buildKitBlock(tokens, kitId, item.slug, c, maxW);
+  /* PROPER KIT: the item drops as its real rendered component (bundled live
+     block at the window's own 16/10 ratio), never a text-card stand-in.
+     lkSlug is what mounts the actual LandingKit block; the card behind is the
+     loading placeholder. Accent + style variants edit via the token bridge. */
+  const base = buildCardNodes(tokens, c, {
+    kitId: 'landingkit-' + kitId,
+    eyebrow: KIT_META[kitId].label.toUpperCase() + ' \u00b7 ' + item.type.toUpperCase(),
+    title: item.name,
+    subtitle: 'LandingKit \u00b7 designprompts.dev',
+    action: 'DESIGNPROMPTS.DEV \u2192',
+  });
+  const W = 420;
+  const H = 262;
+  return base.map((n) => ({
+    ...n,
+    width: W,
+    height: H,
+    x: Math.round(c.x - W / 2),
+    y: Math.round(c.y - H / 2),
+    lkKit: kitId,
+    lkSlug: item.slug,
+    cornerRadius: 10,
+  }));
 }

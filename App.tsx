@@ -1016,7 +1016,9 @@ export const App: React.FC = () => {
         zoom={viewport.zoom}
         gridMode={gridMode}
         onSelectArtboard={(ab) => {
-          setArtboard((prev) => ({ ...ab, x: prev.x, y: prev.y }));
+          /* Keep the artboard's own id: replacing it with the preset id
+             desyncs activeArtboardId and every later pick/update no-ops. */
+          setArtboard((prev) => ({ ...prev, name: ab.name, width: ab.width, height: ab.height }));
           announce(`Switched board to ${ab.name}`);
         }}
         onToggleTheme={() => {

@@ -430,7 +430,7 @@ const hero = (S: KitStyle, c: C, m: number, mode: 'center' | 'split' | 'proof' |
   const w = W(mode === 'split' ? 340 : 300, m);
   const ox = c.x - w / 2, oy = c.y - (mode === 'statement' ? 70 : 110);
   const fh = mode === 'statement' ? 190 : 260;
-  const fr: SceneNode = frame(S, ox, oy - 24, w, fh, S.surface, { name: 'Hero section' });
+  const fr: SceneNode = frame(S, ox - 16, oy - 34, w + 32, fh + 20, S.surface, { name: 'Hero section' });
   if (mode === 'statement') return [fr,
     txt(ox, oy, w, 'DESIGN IS THE DELIVERY', 34, { color: S.ink, weight: 700, font: S.head, caps: true, name: 'Statement headline' }),
     txt(ox, oy + 96, w, 'Blocks, not templates. Type, color and icons stay yours.', 11, { color: S.mut, font: S.body, name: 'Statement body' }),
