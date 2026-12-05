@@ -925,7 +925,7 @@ export const App: React.FC = () => {
   // LEFT Corner Thermal Wheel: ASSETS (Shapes, Kits, Images, Plug-ins)
   const isDrawingShape = ['rect', 'ellipse', 'polygon', 'star', 'line', 'blob', 'card'].includes(activeTool);
   const effectiveAsset =
-    activeSheet === 'shapes' || activeSheet === 'kits' || activeSheet === 'landkit' || activeSheet === 'images' || activeSheet === 'icons' || activeSheet === 'figma'
+    activeSheet === 'shapes' || activeSheet === 'kits' || activeSheet === 'images' || activeSheet === 'icons' || activeSheet === 'figma'
       ? activeSheet
       : isDrawingShape
       ? 'shapes'
