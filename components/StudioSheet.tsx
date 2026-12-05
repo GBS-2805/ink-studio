@@ -296,13 +296,23 @@ function BenchoPropRow({ p, bp, setProp }: {
           </span>
         </div>
       ) : (
-        <input
-          type="text"
-          value={bp[p.name] === undefined ? '' : String(bp[p.name])}
-          placeholder="built-in"
-          onChange={(e) => setProp(p.name, e.target.value === '' ? undefined : e.target.value)}
-          className="w-32 min-h-[34px] rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] px-2 text-xs text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[var(--wheel-accent)]"
-        />
+        <>
+          <input
+            type="text"
+            value={bp[p.name] === undefined ? '' : String(bp[p.name])}
+            placeholder={p.placeholder || 'built-in'}
+            list={p.options ? `bencho-opts-${p.name}` : undefined}
+            onChange={(e) => setProp(p.name, e.target.value === '' ? undefined : e.target.value)}
+            className="w-32 min-h-[34px] rounded-lg border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] px-2 text-xs text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[var(--wheel-accent)]"
+          />
+          {p.options && (
+            <datalist id={`bencho-opts-${p.name}`}>
+              {p.options.map((o) => (
+                <option key={o} value={o} />
+              ))}
+            </datalist>
+          )}
+        </>
       )}
     </div>
   );
