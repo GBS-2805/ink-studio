@@ -40,7 +40,6 @@ export const BENCHO_TEXT: Record<string, string> = {
   'rb-circular-text': 'INK STUDIO',
   'rb-decrypted-text': 'Access granted',
 };
-};
 
 const BENCHO_EXPORT: Record<string, string> = {"action-node": "ActionNode", "ascii-wake": "AsciiWake", "aspect": "Aspect", "asset-swap": "Swap", "card-swap": "CardSwap", "carousel": "Carousel", "checklist": "Checklist", "context-meter": "ContextMeter", "dock": "GlassDock", "drag-ball": "Ball", "emoji-reactions": "Reactions", "eye-tracker": "Watcher", "folding-bill": "FoldingBill", "generate": "Generate", "glass-bubble": "LiquidGlass", "heat-word": "HeatWord", "huddle": "Huddle", "image-accordion": "Accordion", "image-compare": "Compare", "label-input": "LabelInput", "like": "Like", "liq-create": "Create", "liq-toggle": "Toggle", "magnet-select": "MagneticSelect", "one-time-code": "Otp", "palette": "Palette", "particles": "Particles", "picker": "Picker", "pull": "Balance", "rolling-counter": "Counter", "seek": "Seek", "signature": "Signature", "slide-confirm": "SlideConfirm", "slingshot": "Slingshot", "sound": "Sound", "stacked-bars": "StackedBars", "step-player": "StepPlayer", "tilt": "Tilt", "time-scrubber": "Scrub", "toast-stack": "ToastStack", "todo-tower": "Tower", "voice-note": "VoiceNote", "wake-slider": "WakeSlider"};
 
