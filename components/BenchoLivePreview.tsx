@@ -9,7 +9,7 @@
  * card tap stays a "drop" tap; blocks render their resting state.
  */
 import React, { Suspense, useEffect, useRef, useState } from 'react';
-import { BENCHO_DIRS, getBenchoComponent } from '../services/benchoRegistry';
+import { BENCHO_DIRS, getKitComponent } from '../services/benchoRegistry';
 
 export const BenchoLivePreview: React.FC<{ id: string; name: string }> = ({ id, name }) => {
   const Comp = getKitComponent(BENCHO_DIRS[id] || id);
