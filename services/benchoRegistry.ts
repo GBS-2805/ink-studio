@@ -28,6 +28,7 @@ export const BENCHO_TEXT: Record<string, string> = {
   'stacked-bars': 'Traffic',
   'now-playing': 'Cabra Field',
   'voice-note': 'Hold to record',
+  sound: 'Cabra Field',
   'label-input': 'Email',
 };
 
