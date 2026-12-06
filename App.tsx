@@ -1057,6 +1057,13 @@ export const App: React.FC = () => {
           onOpenBoard={(id) => switchBoard(id, 'canvas')}
           onNewBoard={handleCreateBoard}
         />
+        {announcement && (
+          <div role="status" aria-live="polite" className="pointer-events-none fixed bottom-8 left-1/2 -translate-x-1/2 z-50 px-3 w-full max-w-[380px]">
+            <div className="px-3 py-1 rounded-full bg-[#8A8A8A]/85 dark:bg-[#222228]/90 text-[10px] font-medium tracking-wider uppercase text-white backdrop-blur-md text-center shadow-sm">
+              {announcement}
+            </div>
+          </div>
+        )}
       </div>
     );
   }
