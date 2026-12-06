@@ -234,6 +234,42 @@ export const App: React.FC = () => {
     }, 2600);
   }, []);
 
+  /* Deploy freshness: when the tab regains visibility, fetch the deployed shell
+     network-first and compare its bundle name with the running one; a newer
+     deploy reloads once so updates always reach the phone. */
+  const lastUpdateCheckRef = useRef(0);
+  useEffect(() => {
+    let dead = false;
+    const check = async () => {
+      if (dead || document.visibilityState !== 'visible') return;
+      const now = Date.now();
+      if (now - lastUpdateCheckRef.current < 15000) return;
+      lastUpdateCheckRef.current = now;
+      try {
+        const res = await fetch(import.meta.env.BASE_URL, { cache: 'reload' });
+        if (!res.ok) return;
+        const html = await res.text();
+        const m = html.match(/assets\/(main-[A-Za-z0-9_-]+\.js)/);
+        const running = Array.from(document.querySelectorAll('script[src]'))
+          .map((el) => (el as HTMLScriptElement).src)
+          .join(' ');
+        if (m && running.indexOf(m[1]) === -1) {
+          announce('New version available: updating');
+          window.location.reload();
+        }
+      } catch {
+        /* offline: skip */
+      }
+    };
+    document.addEventListener('visibilitychange', check);
+    const t = window.setTimeout(check, 5000);
+    return () => {
+      dead = true;
+      document.removeEventListener('visibilitychange', check);
+      window.clearTimeout(t);
+    };
+  }, [announce]);
+
   const handleExportPoster = useCallback(async () => {
     try {
       await exportPoster({ artboard });

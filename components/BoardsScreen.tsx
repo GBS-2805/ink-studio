@@ -21,6 +21,9 @@ interface BoardsScreenProps {
   theme: 'dark' | 'light';
 }
 
+/* Visible deploy tag: tells at a glance which build the phone is running. */
+const BUILD_TAG = 'DEC 6 - 2:49P';
+
 function relTime(ts: number): string {
   const now = Date.now();
   const d = new Date(ts);
@@ -160,6 +163,11 @@ export const BoardsScreen: React.FC<BoardsScreenProps> = ({ boards, activeId, on
           <div style={{ fontSize: 12.5, color: dark ? '#5A5A66' : '#8A8A93', marginTop: 3 }}>starts a blank 1080 × 1080</div>
         </div>
       </button>
+      <div
+        style={{ margin: '18px 24px 0', fontFamily: "'JetBrains Mono', monospace", fontSize: 9, letterSpacing: '0.14em', color: dark ? '#4A4A55' : '#B0B0B8', textTransform: 'uppercase' }}
+      >
+        Build {BUILD_TAG}
+      </div>
       <div style={{ height: 'calc(env(safe-area-inset-bottom, 0px) + 28px)' }} />
       {menuBoard && (
         <div
