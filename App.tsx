@@ -42,8 +42,9 @@ import {
   createInitialScene,
   STARTER_TOKENS,
 } from './services/kitsData';
+import type { AtomInfo } from './types';
 import { BENCHO_BLOCKS, buildBenchoNodes } from './services/benchoKit';
-import { buildCardNodes, buildCatalogueNodes, type CatalogueItem, type CatalogueKitId } from './services/kitsCatalogue';
+import { buildCardNodes, buildCatalogueNodes, materializeLkAtoms, type CatalogueItem, type CatalogueKitId } from './services/kitsCatalogue';
 import { KIT_CATALOG } from './services/kitsData';
 import { clamp, performBooleanOp, uid } from './services/vectorMath';
 import { VectorCanvas } from './components/VectorCanvas';
@@ -321,6 +322,9 @@ export const App: React.FC = () => {
     if (selectedIds.length === 0) return;
     const clones: SceneNode[] = [];
     const newIds: string[] = [];
+    const cloneGid = nodes.some((n) => selectedIds.includes(n.id) && n.groupId)
+      ? 'grp_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)
+      : null;
     nodes.forEach((n) => {
       if (selectedIds.includes(n.id)) {
         const cloneId = uid(n.type);
@@ -330,6 +334,7 @@ export const App: React.FC = () => {
           name: `${n.name} Copy`,
           x: n.x + 16,
           y: n.y + 16,
+          ...(n.groupId && cloneGid ? { groupId: cloneGid } : {}),
         });
         newIds.push(cloneId);
       }
@@ -552,6 +557,46 @@ export const App: React.FC = () => {
     },
     [artboard, tokens, nodes, commitNodes]
   );
+
+  /* Live mirror of the nodes array: the mounted LandingKit page reports its
+     atoms asynchronously, so handlers below must always read fresh state. */
+  const nodesRef = useRef(nodes);
+  nodesRef.current = nodes;
+
+  /* Landkit Blocks and Interfaces land as EDITABLE GROUPS: the item page
+     reports its atoms once, and the board swaps the live page for real nodes
+     sharing one groupId. No embedded page, no demo backdrop, and every piece
+     is a normal node the inspector can edit. */
+  const handleMaterializeLk = useCallback(
+    (nodeId: string, atoms: AtomInfo[]) => {
+      const src = nodesRef.current.find((n) => n.id === nodeId && n.lkExplode);
+      if (!src || !atoms.length) return;
+      const pieces = materializeLkAtoms(src, atoms);
+      if (!pieces.length) return;
+      commitNodes(
+        [...nodesRef.current.filter((n) => n.id !== nodeId), ...pieces],
+        `Fetched ${src.name} as editable group`
+      );
+      setSelectedIds(pieces.map((p) => p.id));
+      announce(`${src.name} landed as an editable group`);
+    },
+    [commitNodes, announce]
+  );
+
+  const handleGroupSel = useCallback(() => {
+    if (selectedIds.length < 2) return;
+    const gid = 'grp_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    commitNodes(nodesRef.current.map((n) => (selectedIds.includes(n.id) ? { ...n, groupId: gid } : n)), 'Grouped selection');
+    announce('Grouped selection');
+  }, [selectedIds, commitNodes, announce]);
+
+  const handleUngroupSel = useCallback(() => {
+    if (!selectedIds.length) return;
+    const has = nodesRef.current.some((n) => selectedIds.includes(n.id) && n.groupId);
+    if (!has) return;
+    commitNodes(nodesRef.current.map((n) => (selectedIds.includes(n.id) ? { ...n, groupId: undefined } : n)), 'Ungrouped selection');
+    announce('Ungrouped selection');
+  }, [selectedIds, commitNodes, announce]);
 
   const handleDropKit = useCallback(
     (kitId: string) => {
@@ -1170,6 +1215,7 @@ export const App: React.FC = () => {
           onSelectIds={setSelectedIds}
           onCommitNodes={commitNodes}
           onLiveUpdateNodes={setNodes}
+          onAtomInfo={handleMaterializeLk}
           onToolReturnSelect={() => setActiveTool('select')}
           onSampleColor={(hex) => {
             setActiveColor(hex);
@@ -1271,7 +1317,7 @@ export const App: React.FC = () => {
         }
         return (
           <div
-            className="fixed z-30"
+            className="fixed z-50"
             style={{ left: bubbleLeft, top: bubbleTop, transform: 'translateX(-50%)' }}
           >
             <div className="sel-bubble-pop flex flex-col items-center gap-1.5">
@@ -1303,17 +1349,6 @@ export const App: React.FC = () => {
                 </button>
                 <button
                   type="button"
-                  onClick={handleMakeVariant}
-                  aria-label="Create variant"
-                  title="Variant"
-                  className="min-h-[40px] px-3 rounded-full bg-[#EE6B7F] text-[#13151A] text-xs font-bold flex items-center gap-1.5 shadow-lg focus-ring active:scale-[0.97] transition-transform"
-                >
-                  <GitBranch size={13} strokeWidth={2.4} />
-                  <span>VARIANT</span>
-                  <span className="text-[8px] font-black bg-[#13151A] text-[#F4EFE6] rounded px-1 py-px tracking-wider">NEW</span>
-                </button>
-                <button
-                  type="button"
                   onClick={handleDelete}
                   aria-label="Delete selection"
                   title="Delete"
@@ -1329,7 +1364,7 @@ export const App: React.FC = () => {
 
       {/* Phone thumb pocket: undo/redo nestled between the wheels (user's placement, restored) */}
       {isPhone && (
-        <div className="fixed bottom-[4px] left-1/2 -translate-x-1/2 pb-safe z-30 flex items-center gap-4">
+        <div className="fixed bottom-[4px] left-1/2 -translate-x-1/2 pb-safe z-40 flex items-center gap-4">
           <button type="button" onClick={handleUndo} disabled={!canUndo} aria-label="Undo" className={`w-10 h-10 flex items-center justify-center ${theme === 'dark' ? 'text-[#C9C9CF]' : 'text-[#3A3A42]'} disabled:opacity-35 focus-ring`}>
             <Undo2 size={22} />
           </button>
@@ -1344,7 +1379,7 @@ export const App: React.FC = () => {
         const hasSelRow = selectedIds.length > 0 && activeSheet === null;
         const pillInk = theme === 'dark' ? '#A8A8B2' : '#FFFFFF';
         return (
-          <div className="fixed bottom-[87px] left-1/2 -translate-x-1/2 pb-safe z-30 flex items-center gap-2">
+          <div className="fixed bottom-[87px] left-1/2 -translate-x-1/2 pb-safe z-40 flex items-center gap-2">
             <div style={{ display: 'flex', gap: 20, alignItems: 'center', background: theme === 'dark' ? 'rgba(38,38,44,0.94)' : 'rgba(155,155,161,0.94)', borderRadius: 999, padding: '10px 16px', boxShadow: theme === 'dark' ? '0 8px 20px rgba(0,0,0,0.35)' : '0 8px 20px rgba(0,0,0,0.18)' }}>
               <button type="button" onClick={handleZoomOut} aria-label="Zoom out" className="focus-ring"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={pillInk} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 12h12" /></svg></button>
               <button type="button" onClick={handleZoomToFit} aria-label="Zoom to fit" className="focus-ring"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={pillInk} strokeWidth="2" strokeLinecap="round"><circle cx="12" cy="12" r="3.4" /><path d="M12 3v3M12 18v3M3 12h3M18 12h3" /></svg></button>
@@ -1358,7 +1393,12 @@ export const App: React.FC = () => {
       {isPhone && (() => {
         const hasSelB = selectedIds.length > 0 && activeSheet === null;
         if (!hasSelB) return null;
-        const bh = 40 + (variantChip ? 46 : 0), bw = variantChip ? 252 : 140;
+        const selNodes = nodes.filter((n) => selectedIds.includes(n.id));
+        const selOneGroup = selNodes.length > 0 && selNodes.every((n) => n.groupId) && new Set(selNodes.map((n) => n.groupId)).size === 1;
+        const canGroup = selNodes.length >= 2 && !selOneGroup;
+        const canUngroup = selOneGroup;
+        const extraB = canGroup || canUngroup ? 1 : 0;
+        const bh = 40 + (variantChip ? 46 : 0), bw = (variantChip ? 252 : 140) + extraB * 48;
         const vw = window.innerWidth, vh = window.innerHeight;
         let bubbleTop = vh - 87 - bh, bubbleLeft = vw / 2;
         if (selScreenBox) {
@@ -1367,7 +1407,7 @@ export const App: React.FC = () => {
           bubbleTop = Math.max(Math.min(selScreenBox.y + selScreenBox.h + 8, vh - 87 - bh - 8), 118);
         }
         return (
-          <div className="fixed z-30" style={{ left: bubbleLeft, top: bubbleTop, transform: 'translateX(-50%)' }}>
+          <div className="fixed z-50" style={{ left: bubbleLeft, top: bubbleTop, transform: 'translateX(-50%)' }}>
             <div className="sel-bubble-pop flex flex-col items-center gap-1.5">
               {variantChip && (
                 <div className="flex items-center gap-0.5 rounded-full bg-[#222228]/90 shadow-lg" style={{ padding: '0 2px' }}>
@@ -1384,11 +1424,16 @@ export const App: React.FC = () => {
               <button type="button" onClick={handleDuplicate} aria-label="Duplicate selection" className="min-w-[40px] min-h-[40px] rounded-full bg-[#222228]/90 text-white flex items-center justify-center shadow-lg focus-ring">
                 <Copy size={14} />
               </button>
-              <button type="button" onClick={handleMakeVariant} aria-label="Create variant" className="min-h-[40px] px-3 rounded-full bg-[#EE6B7F] text-[#13151A] flex items-center gap-1.5 shadow-lg focus-ring active:scale-[0.97] transition-transform">
-                <GitBranch size={13} strokeWidth={2.4} />
-                <span className="text-[10px] font-bold tracking-wide">VARIANT</span>
-                <span className="text-[7px] font-black bg-[#13151A] text-[#F4EFE6] rounded px-1 py-px tracking-wider">NEW</span>
-              </button>
+              {canGroup && (
+                <button type="button" onClick={handleGroupSel} aria-label="Group selection" className="min-w-[40px] min-h-[40px] rounded-full bg-[#222228]/90 text-white flex items-center justify-center shadow-lg focus-ring">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="11" height="11" rx="1.5" /><rect x="10" y="10" width="11" height="11" rx="1.5" /></svg>
+                </button>
+              )}
+              {canUngroup && (
+                <button type="button" onClick={handleUngroupSel} aria-label="Ungroup selection" className="min-w-[40px] min-h-[40px] rounded-full bg-[#222228]/90 text-white flex items-center justify-center shadow-lg focus-ring">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="10" width="11" height="11" rx="1.5" /><path d="M14 3h7v7" /><path d="M21 3l-7 7" /></svg>
+                </button>
+              )}
               <button type="button" onClick={handleDelete} aria-label="Delete selection" className="min-w-[40px] min-h-[40px] rounded-full bg-[#222228]/90 text-rose-400 flex items-center justify-center shadow-lg focus-ring">
                 <Trash2 size={14} />
               </button>
@@ -1515,6 +1560,8 @@ export const App: React.FC = () => {
         onCommitNodes={commitNodes}
         onSelectIds={setSelectedIds}
         onBooleanOp={handleBooleanOp}
+        onGroupSelection={handleGroupSel}
+        onUngroupSelection={handleUngroupSel}
         onSetGridMode={(m) => {
           setGridMode(m);
           announce(`Grid: ${m}`);

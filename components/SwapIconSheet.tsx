@@ -106,7 +106,7 @@ export const SwapIconSheet: React.FC<Props> = ({ target, nodes, onClose, onPick 
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder={list ? `Search ${list.length} icons` : 'Loading icons…'}
-              className="bg-transparent outline-none text-[12px] text-white placeholder:text-white/40 flex-1 min-w-0"
+              className="bg-transparent outline-none focus-visible:outline-2 focus-visible:outline-offset-2 text-[12px] text-white placeholder:text-white/40 flex-1 min-w-0"
             />
           </div>
         </div>

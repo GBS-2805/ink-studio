@@ -201,7 +201,7 @@ interface StudioSheetProps {
   onChangeTab: (tab: SheetTab) => void;
   onSelectTool: (tool: ToolId) => void;
   onUpdateNode: (id: string, patch: Partial<SceneNode>, commit?: boolean) => void;
-  onCommitNodes: (nodes: SceneNode[], label?: string) => void;
+  onCommitNodes: (nodes: SceneNode[], label?: string, baselineNodes?: SceneNode[]) => void;
   onSelectIds: (ids: string[]) => void;
   onBooleanOp: (op: BooleanOp) => void;
   onSetGridMode: (mode: GridMode) => void;
@@ -216,6 +216,8 @@ interface StudioSheetProps {
   onMotionChange: (patch: Partial<MotionState>) => void;
   onDuplicate?: () => void;
   onDelete?: () => void;
+  onGroupSelection?: () => void;
+  onUngroupSelection?: () => void;
   onAnnounce: (msg: string) => void;
   onSwapBlockIcon?: (nodeId: string, iconName: string) => void;
 }
@@ -349,6 +351,8 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
   onSwapBlockIcon,
   onMotionChange,
   onDuplicate,
+  onGroupSelection,
+  onUngroupSelection,
   onDelete,
   onAnnounce,
 }) => {
@@ -525,6 +529,8 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
   if (!activeTab) return null;
 
   const selectedNode = nodes.find((n) => n.id === selectedIds[0]) || null;
+  const selNodes = nodes.filter((n) => selectedIds.includes(n.id));
+  const selOneGroup = selNodes.length > 0 && selNodes.every((n) => n.groupId) && new Set(selNodes.map((n) => n.groupId)).size === 1;
   const isBencho = !!selectedNode && selectedNode.type === 'card' && (selectedNode as { kitId?: string }).kitId === 'bencho-block';
   const isLk = !!selectedNode && !!(selectedNode as { lkSlug?: string }).lkSlug;
 
@@ -793,6 +799,24 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                         className="min-h-[40px] px-3 rounded-xl border border-rose-500/30 text-rose-500 text-xs font-semibold focus-ring"
                       >
                         Delete
+                      </button>
+                    )}
+                    {onGroupSelection && !selOneGroup && (
+                      <button
+                        type="button"
+                        onClick={onGroupSelection}
+                        className="min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-white/10 text-xs font-semibold focus-ring"
+                      >
+                        Group
+                      </button>
+                    )}
+                    {onUngroupSelection && selOneGroup && (
+                      <button
+                        type="button"
+                        onClick={onUngroupSelection}
+                        className="min-h-[40px] px-3 rounded-xl border border-slate-200 dark:border-white/10 text-xs font-semibold focus-ring"
+                      >
+                        Ungroup
                       </button>
                     )}
                   </div>
@@ -1998,7 +2022,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                         key={icon.id}
                         type="button"
                         onClick={() => dropIconAtCenter(icon)}
-                        className="p-2 pt-2.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white/60 dark:bg-white/5 flex flex-col items-center gap-1.5 hover:border-[var(--wheel-accent)] hover:bg-slate-100 dark:hover:bg-white/10 active:scale-95 transition-all"
+                        className="p-2 pt-2.5 rounded-xl border border-slate-200 dark:border-white/10 bg-white/60 dark:bg-white/5 flex flex-col items-center gap-1.5 hover:border-[var(--wheel-accent)] hover:bg-slate-100 dark:hover:bg-white/10 active:scale-95 transition-colors"
                       >
                         <svg viewBox="0 0 96 96" className="w-8 h-8 text-slate-700 dark:text-slate-200" aria-hidden="true">
                           <path

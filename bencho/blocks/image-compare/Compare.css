@@ -87,4 +87,4 @@
    wall gives it, with its name and who made it underneath */
 /* prefix sxs-, NOT cmp-: .cmp is the Image compare block, and a bare
    .cmp here gave that block min-height 100vh on the live wall */
-.sxs { min-height: 100vh; box-sizing: border-box; padding: 40px 24px; display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: center; gap: 24px; background: var(--bg); font-family: var(--font-ui); }
+.sxs { min-min-height: 100dvh; box-sizing: border-box; padding: 40px 24px; display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: center; gap: 24px; background: var(--bg); font-family: var(--font-ui); }

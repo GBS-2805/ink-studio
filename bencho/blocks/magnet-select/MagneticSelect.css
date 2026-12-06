@@ -9,7 +9,7 @@
    average out, they fight every frame. So nothing in this file
    may set or transition a transform on .mag-chip, and the
    transitions below name their properties one at a time —
-   a `transition: all` would sweep the transform up with the
+   a `transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, opacity 150ms ease` would sweep the transform up with the
    colours. */
 .mag {
   position: relative;

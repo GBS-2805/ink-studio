@@ -7,6 +7,7 @@ import { WHEEL_ACCENTS } from '../services/wheelSettings';
 import { Check, Plus, Scissors, X } from 'lucide-react';
 import {
   Artboard,
+  AtomInfo,
   CanvasViewport,
   GridMode,
   PathAnchor,
@@ -122,8 +123,9 @@ interface VectorCanvasProps {
   palette?: 'goo' | 'heat';
   onViewportChange: (vp: CanvasViewport) => void;
   onSelectIds: (ids: string[]) => void;
-  onCommitNodes: (nodes: SceneNode[], historyLabel?: string) => void;
+  onCommitNodes: (nodes: SceneNode[], historyLabel?: string, baselineNodes?: SceneNode[]) => void;
   onLiveUpdateNodes: (nodes: SceneNode[]) => void;
+  onAtomInfo?: (id: string, atoms: AtomInfo[]) => void;
   onToolReturnSelect: () => void;
   onSampleColor: (hex: string) => void;
   onAnnounce: (msg: string) => void;
@@ -178,6 +180,7 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
   onSelectIds,
   onCommitNodes,
   onLiveUpdateNodes,
+  onAtomInfo,
   onToolReturnSelect,
   onSampleColor,
   onAnnounce,
@@ -660,9 +663,19 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
             ? selectedIds.filter((id) => id !== hit.id)
             : [...selectedIds, hit.id];
           onSelectIds(nextSelected);
-        } else if (!selectedIds.includes(hit.id)) {
-          nextSelected = [hit.id];
-          onSelectIds(nextSelected);
+        } else if (!e.shiftKey) {
+          /* A fetched block lands grouped: tapping one piece selects the whole group.
+             Direct Select taps through the group to the single atom, for per-atom edit. */
+          const gid = (hit as { groupId?: string }).groupId;
+          const members = gid && activeTool !== 'direct_select'
+            ? nodes.filter((n) => (n as { groupId?: string }).groupId === gid).map((n) => n.id)
+            : [];
+          const want = members.length > 1 ? members : [hit.id];
+          const already = selectedIds.length === want.length && want.every((id) => selectedIds.includes(id));
+          if (!already) {
+            nextSelected = want;
+            onSelectIds(nextSelected);
+          }
         }
 
         // Convert primitive shape to anchors on direct_select if needed
@@ -1167,7 +1180,7 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
       }
 
       if (mode === 'polygon_sides' && st.moved) {
-        onCommitNodes(nodes, 'Updated polygon sides');
+        onCommitNodes(nodes, 'Updated polygon sides', st.initialNodes);
         return;
       }
 
@@ -1175,12 +1188,12 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
         const normalized = nodes.map((n) =>
           n.id === st.anchorNodeId ? normalizeNodeFromAnchors(n) : n
         );
-        onCommitNodes(normalized, 'Edited path vertices');
+        onCommitNodes(normalized, 'Edited path vertices', st.initialNodes);
         return;
       }
 
       if ((mode === 'move' || mode === 'resize' || mode === 'rotate') && st.moved) {
-        onCommitNodes(nodes, `Updated ${mode}`);
+        onCommitNodes(nodes, `Updated ${mode}`, st.initialNodes);
       }
     },
     [
@@ -2309,6 +2322,7 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
         onSelectIds={onSelectIds}
         onLiveUpdateNodes={onLiveUpdateNodes}
         onCommitNodes={onCommitNodes}
+        onAtomInfo={onAtomInfo}
       />
 
       {/* Live Snap / Transform Readout */}

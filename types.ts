@@ -139,6 +139,8 @@ export interface SceneNode {
   lkKit?: string;
   lkStyle?: string;
   lkAccent?: string;
+  lkExplode?: boolean;
+  groupId?: string;
   blockProps?: Record<string, unknown>;
   variantGroupId?: string;
   tokenBound?: boolean;
@@ -216,4 +218,16 @@ export interface MotionState {
   beatSnap: boolean;
   cutOnMotion: boolean;
   loop: boolean;
+}
+/* One selectable piece of a mounted LandingKit item page, captured with
+   enough style to rebuild it as a real studio node. Coordinates are the
+   page's natural 520x325 frame. */
+export interface AtomInfo {
+  x: number; y: number; w: number; h: number;
+  kind: 'box' | 'text' | 'img' | 'svg';
+  bg: string; bgAlpha: number; color: string;
+  radius: number; stroke: string; strokeW: number;
+  text: string; fontSize: number; fontWeight: string; fontFamily: string;
+  src?: string;
+  trx?: number; tryy?: number; trw?: number; trh?: number;
 }

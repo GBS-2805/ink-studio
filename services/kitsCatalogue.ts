@@ -6,7 +6,7 @@
  * 98 items each (37 primitives, 58 blocks, 3 interfaces). Generated from
  * the live catalogue pages Dec 3, 2026.
  */
-import type { DesignTokens, SceneNode } from '../types';
+import type { AtomInfo, DesignTokens, SceneNode } from '../types';
 import { uid } from './vectorMath';
 import { buildKitBlock } from './kitBlocks';
 
@@ -523,6 +523,91 @@ export function buildCatalogueNodes(
     y: Math.round(c.y - H / 2),
     lkKit: kitId,
     lkSlug: item.slug,
+    /* Blocks and Interfaces land as editable groups: the mounted page's atoms
+       are captured once and swapped for real nodes sharing a groupId. */
+    lkExplode: item.type === 'Block' || item.type === 'Interface' ? true : undefined,
     cornerRadius: 10,
   }));
+}
+
+/* Turn a Landkit item's captured atoms into real studio nodes sharing one
+   groupId, so a fetched block lands as an editable, groupable set of pieces
+   instead of a live embedded page. Coordinates map from the item page's
+   natural 520x325 frame onto the dropped node's box. */
+export function materializeLkAtoms(node: SceneNode, atoms: AtomInfo[]): SceneNode[] {
+  const sx = node.width / 520;
+  const sy = node.height / 325;
+  const gid = 'grp_' + node.id;
+  const out: SceneNode[] = [];
+  const push = (over: Record<string, unknown>, name: string) => {
+    out.push({
+      id: uid('atom'),
+      name,
+      type: 'rect',
+      x: 0,
+      y: 0,
+      width: 10,
+      height: 10,
+      rotation: 0,
+      scaleX: 1,
+      scaleY: 1,
+      fill: 'transparent',
+      stroke: 'transparent',
+      strokeWidth: 0,
+      opacity: 1,
+      blendMode: 'normal',
+      visible: true,
+      locked: false,
+      groupId: gid,
+      effects: [],
+      keyframes: {},
+      staggerMs: 0,
+      ...over,
+    } as unknown as SceneNode);
+  };
+  for (const a of atoms) {
+    const x = Math.round(node.x + a.x * sx);
+    const y = Math.round(node.y + a.y * sy);
+    const w = Math.max(6, Math.round(a.w * sx));
+    const h = Math.max(6, Math.round(a.h * sy));
+    if (a.kind === 'img' || a.kind === 'svg') {
+      push({ type: 'image', imageUrl: a.src, x, y, width: w, height: h }, 'Icon');
+      continue;
+    }
+    const short = a.text.length > 24 ? a.text.slice(0, 24) + '\u2026' : a.text;
+    if (a.bgAlpha >= 0.06 || a.strokeW > 0.5) {
+      push(
+        {
+          fill: a.bgAlpha >= 0.06 ? a.bg : 'transparent',
+          stroke: a.strokeW > 0.5 ? a.stroke : 'transparent',
+          strokeWidth: a.strokeW > 0.5 ? Math.max(1, Math.round(a.strokeW * Math.min(sx, sy))) : 0,
+          cornerRadius: Math.round((a.radius || 0) * sy),
+          x,
+          y,
+          width: w,
+          height: h,
+        },
+        short || 'Shape'
+      );
+    }
+    if (a.text && a.trw && a.trh) {
+      const fs = Math.max(8, Math.round((a.fontSize || 12) * sy));
+      push(
+        {
+          type: 'text',
+          text: a.text,
+          fontSize: fs,
+          fontWeight: /^\d+$/.test(a.fontWeight) ? Number(a.fontWeight) : 600,
+          fontFamily: a.fontFamily,
+          textColor: a.color,
+          x: Math.round(node.x + (a.trx || 0) * sx),
+          y: Math.round(node.y + (a.tryy || 0) * sy - fs * 0.28),
+          width: Math.max(8, Math.round(a.trw * sx)),
+          height: Math.max(10, Math.round(a.trh * sy)),
+        },
+        a.text.length > 18 ? a.text.slice(0, 18) + '\u2026' : a.text
+      );
+    }
+  }
+  return out;
 }

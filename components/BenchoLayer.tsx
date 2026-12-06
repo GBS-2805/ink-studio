@@ -22,7 +22,7 @@ interface BenchoLayerProps {
   canvasSize: { w: number; h: number };
   onSelectIds: (ids: string[]) => void;
   onLiveUpdateNodes: (nodes: SceneNode[]) => void;
-  onCommitNodes: (nodes: SceneNode[], historyLabel?: string) => void;
+  onCommitNodes: (nodes: SceneNode[], historyLabel?: string, baselineNodes?: SceneNode[]) => void;
   onSwapBlockIcon?: (nodeId: string, iconName: string) => void;
 }
 
@@ -178,7 +178,8 @@ const BenchoMount: React.FC<{
       const ny = Math.round(d.oy + (d.ly - d.sy) / zoomRef.current);
       onCommitNodes(
         nodesRef.current.map((n) => (n.id === d.id ? { ...n, x: nx, y: ny } : n)),
-        'Moved bencho block'
+        'Moved bencho block',
+        nodesRef.current.map((n) => (n.id === d.id ? { ...n, x: d.ox, y: d.oy } : n))
       );
     }
   }, [handleMove, onCommitNodes]);

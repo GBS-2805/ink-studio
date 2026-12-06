@@ -11,11 +11,93 @@
  * up dashed and a tap selects one.
  */
 import React from 'react';
-import type { Artboard, SceneNode } from '../types';
+import type { Artboard, AtomInfo, SceneNode } from '../types';
 
 const NAT_W = 520;
 const NAT_H = 325;
 const GRAB = 18; // outer grab band width in node px, used for drag when selected
+
+// Scan a mounted item page for its selectable atoms and capture enough style
+// to rebuild each one as a real studio node (fill, radius, border, text, icon).
+const collectAtomInfos = (win: Window, root: Element, baseHref: string): AtomInfo[] => {
+  const inlineish = (el: Element) => { const cs = win.getComputedStyle(el); return cs.display.startsWith('inline'); };
+  const cands: { el: Element; r: DOMRect }[] = [];
+  root.querySelectorAll('*').forEach((el) => {
+    const tag = el.tagName.toLowerCase();
+    const kids = el.childElementCount;
+    let keep = false;
+    if (kids === 0) keep = true;
+    else if (tag === 'svg' || tag === 'button' || tag === 'a' || tag === 'input' || tag === 'select' || tag === 'textarea' || tag === 'label' || tag === 'img') {
+      keep = Array.prototype.every.call(el.children, (c: Element) => inlineish(c) || c.tagName.toLowerCase() === 'svg');
+    }
+    if (!keep) return;
+    const cs = win.getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden') return;
+    const r = el.getBoundingClientRect();
+    if (r.width < 10 || r.height < 8) return;
+    if (r.width > NAT_W * 0.96 && r.height > NAT_H * 0.8) return;
+    cands.push({ el, r });
+  });
+  const infos: AtomInfo[] = [];
+  for (const c of cands) {
+    const inside = cands.some((o) => o !== c && o.r.left <= c.r.left + 1 && o.r.top <= c.r.top + 1 && o.r.right >= c.r.right - 1 && o.r.bottom >= c.r.bottom - 1);
+    if (inside) continue;
+    if (infos.some((q) => Math.abs(q.x - c.r.left) < 2 && Math.abs(q.y - c.r.top) < 2 && Math.abs(q.w - c.r.width) < 2 && Math.abs(q.h - c.r.height) < 2)) continue;
+    const tag = c.el.tagName.toLowerCase();
+    const cs = win.getComputedStyle(c.el);
+    const bgRaw = cs.backgroundColor;
+    const bgm = bgRaw.match(/rgba?\(([^)]+)\)/);
+    let bg = 'transparent';
+    let bgAlpha = 0;
+    if (bgm) {
+      const parts = bgm[1].split(',').map((s) => parseFloat(s.trim()));
+      bgAlpha = parts.length > 3 ? parts[3] : 1;
+      bg = 'rgb(' + Math.round(parts[0]) + ',' + Math.round(parts[1]) + ',' + Math.round(parts[2]) + ')';
+    }
+    const strokeW = parseFloat(cs.borderTopWidth) || 0;
+    const radius = Math.min(...[cs.borderTopLeftRadius, cs.borderTopRightRadius, cs.borderBottomRightRadius, cs.borderBottomLeftRadius].map((v) => parseFloat(v) || 0));
+    const text = (c.el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 120);
+    let kind: AtomInfo['kind'] = 'box';
+    let src: string | undefined;
+    if (tag === 'img') {
+      kind = 'img';
+      const raw = c.el.getAttribute('src') || c.el.getAttribute('data-src') || '';
+      try { src = raw ? new URL(raw, baseHref).href : undefined; } catch { src = raw || undefined; }
+    } else if (!text) {
+      const svgEl = tag === 'svg' ? c.el : c.el.querySelector('svg');
+      if (svgEl) {
+        kind = 'svg';
+        try { src = 'data:image/svg+xml;utf8,' + encodeURIComponent(svgEl.outerHTML); } catch { /* ignore */ }
+      }
+    }
+    if (kind === 'box' && bgAlpha < 0.06 && strokeW <= 0.5 && !text) continue;
+    let tr: DOMRect | null = null;
+    c.el.querySelectorAll('*').forEach((d) => {
+      if (d.childElementCount === 0 && (d.textContent || '').trim()) {
+        const dr = d.getBoundingClientRect();
+        tr = tr
+          ? new DOMRect(Math.min((tr as DOMRect).left, dr.left), Math.min((tr as DOMRect).top, dr.top), Math.max((tr as DOMRect).right, dr.right) - Math.min((tr as DOMRect).left, dr.left), Math.max((tr as DOMRect).bottom, dr.bottom) - Math.min((tr as DOMRect).top, dr.top))
+          : dr;
+      }
+    });
+    infos.push({
+      x: Math.round(c.r.left), y: Math.round(c.r.top), w: Math.round(c.r.width), h: Math.round(c.r.height),
+      kind, bg, bgAlpha,
+      color: cs.color,
+      radius, stroke: strokeW > 0.5 ? cs.borderTopColor : 'transparent', strokeW,
+      text, fontSize: parseFloat(cs.fontSize) || 12, fontWeight: cs.fontWeight,
+      fontFamily: (cs.fontFamily.split(',')[0] || 'sans-serif').replace(/["']/g, ''),
+      src,
+      trx: tr ? Math.round((tr as DOMRect).left) : undefined,
+      tryy: tr ? Math.round((tr as DOMRect).top) : undefined,
+      trw: tr ? Math.round((tr as DOMRect).width) : undefined,
+      trh: tr ? Math.round((tr as DOMRect).height) : undefined,
+    });
+  }
+  return infos;
+};
+
+
 
 interface AtomRect { x: number; y: number; w: number; h: number }
 
@@ -27,7 +109,8 @@ interface LKLayerProps {
   canvasSize: { w: number; h: number };
   onSelectIds: (ids: string[]) => void;
   onLiveUpdateNodes: (nodes: SceneNode[]) => void;
-  onCommitNodes: (nodes: SceneNode[], label: string) => void;
+  onCommitNodes: (nodes: SceneNode[], label: string, baselineNodes?: SceneNode[]) => void;
+  onAtomInfo?: (id: string, atoms: AtomInfo[]) => void;
 }
 
 // Strips the fake browser window (title bar + rim) inside the item pages so
@@ -37,8 +120,8 @@ const STRIP_CSS = [
   '[data-hook="pane.window"] .rim{aspect-ratio:auto!important;border-radius:0!important;border-width:0!important;box-shadow:none!important}',
 ].join('');
 
-// Cyberpunk only: clears the item's own dark demo backdrop so the component
-// sits straight on the artboard paper. Other styles keep their backdrops.
+// Clears the item's own dark demo backdrop so the component sits straight on
+// the artboard paper (all kits).
 const BG_STRIP_CSS = [
   'html{color-scheme:light!important}',
   'html,body{background:transparent!important}',
@@ -49,7 +132,7 @@ const BG_STRIP_CSS = [
   '[data-hook="pane.window"] .rim [data-ready]{background:transparent!important}',
 ].join('');
 
-const LkFrame: React.FC<{ node: SceneNode; atomMode?: boolean; onAtoms?: (id: string, rects: AtomRect[]) => void }> = ({ node, atomMode, onAtoms }) => {
+const LkFrame: React.FC<{ node: SceneNode; atomMode?: boolean; onAtoms?: (id: string, rects: AtomRect[]) => void; onAtomInfo?: (id: string, atoms: AtomInfo[]) => void }> = ({ node, atomMode, onAtoms, onAtomInfo }) => {
   const ref = React.useRef<HTMLIFrameElement>(null);
   const loaded = React.useRef(false);
   const lkAccent = (node as { lkAccent?: string }).lkAccent;
@@ -78,7 +161,7 @@ const LkFrame: React.FC<{ node: SceneNode; atomMode?: boolean; onAtoms?: (id: st
         st.id = 'lk-strip';
         st.textContent = STRIP_CSS;
         (doc.head || doc.documentElement).appendChild(st);
-        if (kit === 'cyberpunk' && !doc.getElementById('lk-strip-bg')) {
+        if (!doc.getElementById('lk-strip-bg')) {
           const st2 = doc.createElement('style');
           st2.id = 'lk-strip-bg';
           st2.textContent = BG_STRIP_CSS;
@@ -90,12 +173,18 @@ const LkFrame: React.FC<{ node: SceneNode; atomMode?: boolean; onAtoms?: (id: st
     f.addEventListener('load', strip);
     return () => f.removeEventListener('load', strip);
   }, [kit, slug]);
-  // Collect the item's selectable atoms while direct select is open.
+  // Collect the item's selectable atoms while direct select is open, and, for
+  // items flagged to land as an editable group, capture their styled specs
+  // once so the board can swap the live page for real nodes.
   React.useEffect(() => {
-    if (!atomMode || !onAtoms) return;
+    const wantRects = !!atomMode && !!onAtoms;
+    const wantInfo = !!(node as { lkExplode?: boolean }).lkExplode && !!onAtomInfo;
+    if (!wantRects && !wantInfo) return;
     const f = ref.current;
     if (!f) return;
-    const t = window.setTimeout(() => {
+    let infoSent = false;
+    const attempt = () => {
+      if (infoSent) return;
       try {
         const doc = f.contentDocument;
         if (!doc) return;
@@ -105,36 +194,31 @@ const LkFrame: React.FC<{ node: SceneNode; atomMode?: boolean; onAtoms?: (id: st
         if (!root) return;
         const win = doc.defaultView;
         if (!win) return;
-        const inlineish = (el: Element) => { const cs = win.getComputedStyle(el); return cs.display.startsWith('inline'); };
-        const cands: { el: Element; r: DOMRect }[] = [];
-        root.querySelectorAll('*').forEach((el) => {
-          const tag = el.tagName.toLowerCase();
-          const kids = el.childElementCount;
-          let keep = false;
-          if (kids === 0) keep = true;
-          else if (tag === 'svg' || tag === 'button' || tag === 'a' || tag === 'input' || tag === 'select' || tag === 'textarea' || tag === 'label' || tag === 'img') {
-            keep = Array.prototype.every.call(el.children, (c: Element) => inlineish(c) || c.tagName.toLowerCase() === 'svg');
-          }
-          if (!keep) return;
-          const cs = win.getComputedStyle(el);
-          if (cs.display === 'none' || cs.visibility === 'hidden') return;
-          const r = el.getBoundingClientRect();
-          if (r.width < 10 || r.height < 8) return;
-          if (r.width > NAT_W * 0.96 && r.height > NAT_H * 0.8) return;
-          cands.push({ el, r });
-        });
-        const rects: AtomRect[] = [];
-        for (const c of cands) {
-          const inside = cands.some((o) => o !== c && o.r.left <= c.r.left + 1 && o.r.top <= c.r.top + 1 && o.r.right >= c.r.right - 1 && o.r.bottom >= c.r.bottom - 1);
-          if (inside) continue;
-          if (rects.some((q) => Math.abs(q.x - c.r.left) < 2 && Math.abs(q.y - c.r.top) < 2 && Math.abs(q.w - c.r.width) < 2 && Math.abs(q.h - c.r.height) < 2)) continue;
-          rects.push({ x: Math.round(c.r.left), y: Math.round(c.r.top), w: Math.round(c.r.width), h: Math.round(c.r.height) });
+        const baseHref = f.contentWindow && f.contentWindow.location ? f.contentWindow.location.href : '';
+        const infos = collectAtomInfos(win, root, baseHref);
+        if (wantRects && onAtoms) {
+          onAtoms(node.id, infos.map((a) => ({ x: a.x, y: a.y, w: a.w, h: a.h })));
         }
-        onAtoms(node.id, rects);
+        if (wantInfo && onAtomInfo && infos.length) {
+          infoSent = true;
+          onAtomInfo(node.id, infos);
+        }
       } catch { /* ignore */ }
-    }, 80);
-    return () => window.clearTimeout(t);
-  }, [atomMode, node.id, onAtoms]);
+    };
+    const t1 = window.setTimeout(attempt, wantInfo ? 450 : 80);
+    let t2: number | undefined;
+    let t3: number | undefined;
+    if (wantInfo) {
+      t2 = window.setTimeout(attempt, 1150);
+      t3 = window.setTimeout(attempt, 1900);
+    }
+    return () => {
+      infoSent = true;
+      window.clearTimeout(t1);
+      if (t2) window.clearTimeout(t2);
+      if (t3) window.clearTimeout(t3);
+    };
+  }, [atomMode, node.id, onAtoms, onAtomInfo]);
   return (
     <iframe
       ref={ref}
@@ -157,7 +241,7 @@ const LkFrame: React.FC<{ node: SceneNode; atomMode?: boolean; onAtoms?: (id: st
 
 export const LKLayer: React.FC<LKLayerProps> = ({
   nodes, selectedIds, viewport, artboard, canvasSize,
-  onSelectIds, onLiveUpdateNodes, onCommitNodes,
+  onSelectIds, onLiveUpdateNodes, onCommitNodes, onAtomInfo,
 }) => {
   const lkNodes = nodes.filter((n) => (n as { lkSlug?: string }).lkSlug);
   const zoomRef = React.useRef(viewport.zoom);
@@ -198,7 +282,8 @@ export const LKLayer: React.FC<LKLayerProps> = ({
       const ny = Math.round(d.oy + (d.ly - d.sy) / zoomRef.current);
       onCommitNodes(
         nodesRef.current.map((n) => (n.id === d.id ? { ...n, x: nx, y: ny } : n)),
-        'Moved kit block'
+        'Moved kit block',
+        nodesRef.current.map((n) => (n.id === d.id ? { ...n, x: d.ox, y: d.oy } : n))
       );
     }
   }, [handleMove, onCommitNodes]);
@@ -287,7 +372,7 @@ export const LKLayer: React.FC<LKLayerProps> = ({
                   background: ((node as { lkKit?: string }).lkKit || 'industrial') === 'cyberpunk' ? 'transparent' : '#141414',
                 }}
               >
-                <LkFrame node={node} atomMode={atomsOpen} onAtoms={onAtoms} />
+                <LkFrame node={node} atomMode={atomsOpen} onAtoms={onAtoms} onAtomInfo={onAtomInfo} />
               </div>
               {atomsOpen && (
                 <div

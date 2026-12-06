@@ -13,12 +13,12 @@ const RB_CSS = `
 
 const POOL: Array<[string, string, string]> = [
   ['Shipped the goo wheel', 'heat ramp verified', '🫧'],
-  ['Tuned the riso grain', 'overlay + ink bleed', '🌾'],
-  ['New pack landed', 'ds-assets hub', '📦'],
-  ['Cover screen proofed', 'Flip 7, looks right', '📱'],
+  ['Tuned the riso grain', 'overlay + ink bleed', '�'],
+  ['New pack landed', 'ds-assets hub', '�'],
+  ['Cover screen proofed', 'Flip 7, looks right', '�'],
   ['Shader lesson 3 draft', 'frosted + grain', '🧊'],
-  ['Palette locked', 'periwinkle / olive', '🎨'],
-  ['Pocket CAD sync', 'web install passes', '📐'],
+  ['Palette locked', 'periwinkle / olive', '�'],
+  ['Pocket CAD sync', 'web install passes', '�'],
 ];
 
 const AnimatedList: React.FC<{ every?: number; corner?: number }> = ({ every = 1.9, corner = 12 }) => {

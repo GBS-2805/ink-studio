@@ -69,16 +69,16 @@ const stillness = () =>
 
 const SETS: Record<string, { e: string; label: string }[]> = {
   Work: [
-    { e: "👍", label: "Nice" }, { e: "🎉", label: "Celebrate" }, { e: "👀", label: "Looking" },
-    { e: "✅", label: "Done" }, { e: "🚀", label: "Ship it" }, { e: "🔥", label: "Fire" },
+    { e: "�", label: "Nice" }, { e: "", label: "Celebrate" }, { e: "�", label: "Looking" },
+    { e: "✅", label: "Done" }, { e: "", label: "Ship it" }, { e: "", label: "Fire" },
   ],
   Classic: [
-    { e: "👍", label: "Like" }, { e: "❤️", label: "Love" }, { e: "😂", label: "Haha" },
-    { e: "😮", label: "Wow" }, { e: "😢", label: "Sad" }, { e: "🙏", label: "Thanks" },
+    { e: "�", label: "Like" }, { e: "❤️", label: "Love" }, { e: "�", label: "Haha" },
+    { e: "�", label: "Wow" }, { e: "�", label: "Sad" }, { e: "�", label: "Thanks" },
   ],
   Hearts: [
-    { e: "❤️", label: "Red" }, { e: "🧡", label: "Orange" }, { e: "💛", label: "Yellow" },
-    { e: "💚", label: "Green" }, { e: "💙", label: "Blue" }, { e: "💜", label: "Purple" },
+    { e: "❤️", label: "Red" }, { e: "🧡", label: "Orange" }, { e: "�", label: "Yellow" },
+    { e: "�", label: "Green" }, { e: "�", label: "Blue" }, { e: "�", label: "Purple" },
   ],
 };
 
@@ -90,9 +90,9 @@ type Chip = { e: string; n: number; mine: boolean; landing: boolean };
    It plays when a reaction lands on its chip, when you join a
    chip, and when you rest on it in the pill. */
 const KIND: Record<string, string> = {
-  "🚀": "launch", "🔥": "flicker", "🎉": "confetti", "👀": "glance", "✅": "tick",
-  "👍": "nod", "😂": "laugh", "😮": "wow", "😢": "droop", "🙏": "bow",
-  "❤️": "beat", "🧡": "beat", "💛": "beat", "💚": "beat", "💙": "beat", "💜": "beat",
+  "": "launch", "": "flicker", "": "confetti", "�": "glance", "✅": "tick",
+  "�": "nod", "�": "laugh", "�": "wow", "�": "droop", "�": "bow",
+  "❤️": "beat", "🧡": "beat", "�": "beat", "�": "beat", "�": "beat", "�": "beat",
 };
 
 /* the emoji, wearing its own motion when `play` is on. The party
@@ -115,8 +115,8 @@ function Emo({ e, play }: { e: string; play: boolean }) {
 type Flight = { e: string; fx: number; fy: number; tx: number; ty: number };
 
 const START: Chip[] = [
-  { e: "🚀", n: 3, mine: false, landing: false },
-  { e: "🔥", n: 2, mine: false, landing: false },
+  { e: "", n: 3, mine: false, landing: false },
+  { e: "", n: 2, mine: false, landing: false },
 ];
 
 const EMO = 34;
