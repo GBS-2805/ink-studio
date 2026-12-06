@@ -1,6 +1,6 @@
 /* Ink Studio offline shell. Navigations are network-first so every deploy
    reaches the phone on the next reload; hashed assets are cache-first. */
-const CACHE = 'ink-studio-v3';
+const CACHE = 'ink-studio-v4';
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', './index.html'])).then(() => self.skipWaiting()));
 });
