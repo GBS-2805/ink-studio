@@ -425,6 +425,61 @@ export function extractSvgFromAiPostscript(text: string): ExtractedVector {
 /* SVG path d -> editor anchors                                        */
 /* ------------------------------------------------------------------ */
 
+/** Approximate one SVG arc as cubic beziers (endpoint-to-center form, spec F.6). */
+function arcToCubicSegments(
+  x1: number, y1: number, rxIn: number, ryIn: number, phiDeg: number, largeArc: number, sweep: number, x2: number, y2: number,
+): { c1x: number; c1y: number; c2x: number; c2y: number; x: number; y: number }[] {
+  const segs: { c1x: number; c1y: number; c2x: number; c2y: number; x: number; y: number }[] = [];
+  let rx = Math.abs(rxIn);
+  let ry = Math.abs(ryIn);
+  if (rx === 0 || ry === 0 || (x1 === x2 && y1 === y2)) {
+    segs.push({ c1x: x1, c1y: y1, c2x: x2, c2y: y2, x: x2, y: y2 });
+    return segs;
+  }
+  const phi = (phiDeg * Math.PI) / 180;
+  const cosPhi = Math.cos(phi);
+  const sinPhi = Math.sin(phi);
+  const dx2 = (x1 - x2) / 2;
+  const dy2 = (y1 - y2) / 2;
+  const x1p = cosPhi * dx2 + sinPhi * dy2;
+  const y1p = -sinPhi * dx2 + cosPhi * dy2;
+  const lambda = (x1p * x1p) / (rx * rx) + (y1p * y1p) / (ry * ry);
+  if (lambda > 1) {
+    const s = Math.sqrt(lambda);
+    rx *= s;
+    ry *= s;
+  }
+  const sign = largeArc !== sweep ? 1 : -1;
+  const den = rx * rx * y1p * y1p + ry * ry * x1p * x1p;
+  const co = den > 0 ? sign * Math.sqrt(Math.max(0, (rx * rx * ry * ry - den) / den)) : 0;
+  const cxp = (co * rx * y1p) / ry;
+  const cyp = (-co * ry * x1p) / rx;
+  const ccx = cosPhi * cxp - sinPhi * cyp + (x1 + x2) / 2;
+  const ccy = sinPhi * cxp + cosPhi * cyp + (y1 + y2) / 2;
+  const theta1 = Math.atan2((y1p - cyp) / ry, (x1p - cxp) / rx);
+  const theta2 = Math.atan2((-y1p - cyp) / ry, (-x1p - cxp) / rx);
+  let dTheta = theta2 - theta1;
+  if (!sweep && dTheta > 0) dTheta -= 2 * Math.PI;
+  else if (sweep && dTheta < 0) dTheta += 2 * Math.PI;
+  const nSegs = Math.max(1, Math.ceil(Math.abs(dTheta) / (Math.PI / 2)));
+  const delta = dTheta / nSegs;
+  const t = (4 / 3) * Math.tan(delta / 4);
+  for (let k = 0; k < nSegs; k++) {
+    const th1 = theta1 + k * delta;
+    const th2 = th1 + delta;
+    const px1 = ccx + rx * Math.cos(th1) * cosPhi - ry * Math.sin(th1) * sinPhi;
+    const py1 = ccy + rx * Math.cos(th1) * sinPhi + ry * Math.sin(th1) * cosPhi;
+    const px2 = ccx + rx * Math.cos(th2) * cosPhi - ry * Math.sin(th2) * sinPhi;
+    const py2 = ccy + rx * Math.cos(th2) * sinPhi + ry * Math.sin(th2) * cosPhi;
+    const d1x = (-rx * Math.sin(th1) * cosPhi - ry * Math.cos(th1) * sinPhi) * t;
+    const d1y = (-rx * Math.sin(th1) * sinPhi + ry * Math.cos(th1) * cosPhi) * t;
+    const d2x = (-rx * Math.sin(th2) * cosPhi - ry * Math.cos(th2) * sinPhi) * t;
+    const d2y = (-rx * Math.sin(th2) * sinPhi + ry * Math.cos(th2) * cosPhi) * t;
+    segs.push({ c1x: px1 + d1x, c1y: py1 + d1y, c2x: px2 - d2x, c2y: py2 - d2y, x: px2, y: py2 });
+  }
+  return segs;
+}
+
 export function svgPathDToAnchors(d: string): { anchors: PathAnchor[]; closed: boolean; skippedArcs: number } {
   const anchors: PathAnchor[] = [];
   let closed = false;
@@ -448,6 +503,7 @@ export function svgPathDToAnchors(d: string): { anchors: PathAnchor[]; closed: b
   };
   const relPt = (v: number, isX: boolean) => (rel ? (isX ? cx + v : cy + v) : v);
   let rel = false;
+  let lastQCtrl: { x: number; y: number } | null = null;
 
   while (i < tokens.length) {
     const t = tokens[i];
@@ -460,6 +516,7 @@ export function svgPathDToAnchors(d: string): { anchors: PathAnchor[]; closed: b
       const px = relPt(n[0], true), py = relPt(n[1], false);
       addAnchor(px, py, anchors.length > 0);
       sx = px; sy = py; cx = px; cy = py;
+      lastQCtrl = null;
       cmd = rel ? 'l' : 'L';
     } else if (C === 'L') {
       const n = nextNums(2);
@@ -467,18 +524,21 @@ export function svgPathDToAnchors(d: string): { anchors: PathAnchor[]; closed: b
       const px = relPt(n[0], true), py = relPt(n[1], false);
       addAnchor(px, py, false);
       cx = px; cy = py;
+      lastQCtrl = null;
     } else if (C === 'H') {
       const n = nextNums(1);
       if (n.length < 1) break;
       const px = relPt(n[0], true);
       addAnchor(px, cy, false);
       cx = px;
+      lastQCtrl = null;
     } else if (C === 'V') {
       const n = nextNums(1);
       if (n.length < 1) break;
       const py = relPt(n[0], false);
       addAnchor(cx, py, false);
       cy = py;
+      lastQCtrl = null;
     } else if (C === 'C') {
       const n = nextNums(6);
       if (n.length < 6) break;
@@ -490,6 +550,7 @@ export function svgPathDToAnchors(d: string): { anchors: PathAnchor[]; closed: b
       const a = addAnchor(px, py, false);
       a.inX = x2; a.inY = y2; a.mode = 'smooth';
       cx = px; cy = py;
+      lastQCtrl = null;
     } else if (C === 'S') {
       const n = nextNums(4);
       if (n.length < 4) break;
@@ -502,6 +563,7 @@ export function svgPathDToAnchors(d: string): { anchors: PathAnchor[]; closed: b
       const a = addAnchor(px, py, false);
       a.inX = x2; a.inY = y2; a.mode = 'smooth';
       cx = px; cy = py;
+      lastQCtrl = null;
     } else if (C === 'Q') {
       const n = nextNums(4);
       if (n.length < 4) break;
@@ -509,19 +571,46 @@ export function svgPathDToAnchors(d: string): { anchors: PathAnchor[]; closed: b
       const px = relPt(n[2], true), py = relPt(n[3], false);
       const c1x = cx + (qx - cx) * 2 / 3, c1y = cy + (qy - cy) * 2 / 3;
       const c2x = px + (qx - px) * 2 / 3, c2y = py + (qy - py) * 2 / 3;
+      lastQCtrl = { x: qx, y: qy };
       const prev = anchors[anchors.length - 1];
       if (prev) { prev.outX = c1x; prev.outY = c1y; prev.mode = 'smooth'; }
       const a = addAnchor(px, py, false);
       a.inX = c2x; a.inY = c2y; a.mode = 'smooth';
       cx = px; cy = py;
+    } else if (C === 'T') {
+      const n = nextNums(2);
+      if (n.length < 2) break;
+      const px = relPt(n[0], true), py = relPt(n[1], false);
+      const qx = lastQCtrl ? 2 * cx - lastQCtrl.x : cx;
+      const qy = lastQCtrl ? 2 * cy - lastQCtrl.y : cy;
+      const c1x = cx + (qx - cx) * 2 / 3, c1y = cy + (qy - cy) * 2 / 3;
+      const c2x = px + (qx - px) * 2 / 3, c2y = py + (qy - py) * 2 / 3;
+      const prev = anchors[anchors.length - 1];
+      if (prev) { prev.outX = c1x; prev.outY = c1y; prev.mode = 'smooth'; }
+      const a = addAnchor(px, py, false);
+      a.inX = c2x; a.inY = c2y; a.mode = 'smooth';
+      lastQCtrl = { x: qx, y: qy };
+      cx = px; cy = py;
     } else if (C === 'A') {
-      nextNums(7);
-      skippedArcs++;
+      const n = nextNums(7);
+      if (n.length < 7) break;
+      const ex = rel ? cx + n[5] : n[5];
+      const ey = rel ? cy + n[6] : n[6];
+      const segs = arcToCubicSegments(cx, cy, n[0], n[1], n[2], n[3], n[4], ex, ey);
+      for (const s of segs) {
+        const prev = anchors[anchors.length - 1];
+        if (prev) { prev.outX = s.c1x; prev.outY = s.c1y; prev.mode = 'smooth'; }
+        const a = addAnchor(s.x, s.y, false);
+        a.inX = s.c2x; a.inY = s.c2y; a.mode = 'smooth';
+      }
+      cx = ex; cy = ey;
+      lastQCtrl = null;
     } else if (C === 'Z') {
       const last = anchors[anchors.length - 1];
       if (last) last.close = true;
       closed = true;
       cx = sx; cy = sy;
+      lastQCtrl = null;
     } else {
       i++;
     }
