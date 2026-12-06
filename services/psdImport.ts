@@ -331,9 +331,28 @@ export async function tryPsdLayerImport(file: File, maxWidth?: number, opts?: { 
   const docWidth = psd.width || 0;
   const docHeight = psd.height || 0;
   const scale = maxWidth && docWidth > maxWidth ? maxWidth / docWidth : 1;
-  scaleNodes(nodes, scale);
-  // Ink on dark: flip near-black inks (text color included) when the board is dark.
+  // Ink on dark: flip near-black inks (text color included) when the board is
+  // dark -- but only when the board is the paper. A file that carries its own
+  // opaque near-full-canvas background (a pixel Background layer, a filled
+  // rect) brings its paper along, so its inks already have contrast there and
+  // flipping them would just hide them on it. Read from the raw layer records
+  // (bounds exist even where rasters cannot be built, e.g. off-DOM tests).
   const dark = opts?.dark ?? isDarkTheme();
-  for (const n of nodes) flipNodeInk(n, dark);
+  const rawCoversDoc = (layers: WalkLayer[] | undefined): boolean =>
+    (layers || []).some((l) => {
+      if (!l || l.hidden || (typeof l.opacity === 'number' && l.opacity < 0.9)) return false;
+      const left = typeof l.left === 'number' ? l.left : 0;
+      const top = typeof l.top === 'number' ? l.top : 0;
+      const right = typeof l.right === 'number' ? l.right : left;
+      const bottom = typeof l.bottom === 'number' ? l.bottom : top;
+      const covers = left <= docWidth * 0.02 && top <= docHeight * 0.02
+        && right >= docWidth * 0.98 && bottom >= docHeight * 0.98;
+      if (!covers) return false;
+      if (l.children) return rawCoversDoc(l.children);
+      return !l.text; // a full-cover leaf that is not a text layer is paper
+    });
+  const flip = dark && !rawCoversDoc(psd.children as WalkLayer[]);
+  scaleNodes(nodes, scale);
+  for (const n of nodes) flipNodeInk(n, flip);
   return { nodes, skipped, docWidth, docHeight, scale };
 }

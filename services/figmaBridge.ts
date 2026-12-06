@@ -460,8 +460,20 @@ export function importSvgString(rawSvg: string, opts?: { dark?: boolean }): Scen
   walk(svg, IDENT, 1);
   // Ink on dark: imported art is authored for paper; flip near-black inks
   // when the board is dark so it reads. Light theme keeps original colors.
+  // Art that brings its own opaque near-full-canvas background carries its
+  // paper with it, so leave its inks alone -- flipping would hide them on it.
   const dark = opts?.dark ?? isDarkTheme();
-  for (const n of created) flipNodeInk(n, dark);
+  const vb = (svg.getAttribute('viewBox') || '').trim().split(/\s+/).map(Number);
+  const vw = Number.isFinite(vb[2]) ? vb[2] : parseFloat(svg.getAttribute('width') || '') || 0;
+  const vh = Number.isFinite(vb[3]) ? vb[3] : parseFloat(svg.getAttribute('height') || '') || 0;
+  const bringsPaper = dark && vw > 0 && vh > 0 && created.some((n) => {
+    if (n.visible === false || (typeof n.opacity === 'number' && n.opacity < 0.9)) return false;
+    if (!(n.x <= vw * 0.02 && n.y <= vh * 0.02
+      && n.x + n.width >= vw * 0.98 && n.y + n.height >= vh * 0.98)) return false;
+    return n.type === 'image' || (typeof n.fill === 'string' && n.fill !== 'transparent');
+  });
+  const flip = dark && !bringsPaper;
+  for (const n of created) flipNodeInk(n, flip);
   return created;
 }
 
