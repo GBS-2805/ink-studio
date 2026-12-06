@@ -274,15 +274,18 @@ function boot(): Promise<void> {
         }
       })();
       let redirectSettled = false;
+      console.log('[auth] boot hadRedirect=', hadRedirect);
       getRedirectResult(auth)
         .then((res) => {
           redirectSettled = true;
+          console.log('[auth] redirect result settled, user=', !!res?.user);
           // The handler can bounce back silently (clean URL, no user); the
           // flag tells us a redirect WAS expected, so a null user is a failure.
           if (hadRedirect && !res?.user) emitAuthError('auth/redirect-failed');
         })
         .catch((e) => {
           redirectSettled = true;
+          console.log('[auth] redirect rejected:', (e as { code?: string })?.code || String(e).slice(0, 80));
           const code = (e as { code?: string })?.code || 'auth/unknown';
           emitAuthError(code);
         });
@@ -291,7 +294,7 @@ function boot(): Promise<void> {
         // reject the round trip outright). Fail loudly after a grace period
         // instead of staying silent.
         setTimeout(() => {
-          if (!redirectSettled) emitAuthError('auth/redirect-failed');
+          if (!redirectSettled) { console.log('[auth] redirect timeout fired'); emitAuthError('auth/redirect-failed'); }
         }, 8000);
       }
       onAuthStateChanged(auth, async (user) => {
@@ -551,7 +554,8 @@ export async function signIn(): Promise<boolean> {
   try {
     await boot();
     if (!auth) {
-      emitAuthError('auth/offline');
+      console.log('[auth] signIn: no auth');
+    emitAuthError('auth/offline');
       return false;
     }
     if (isTouchDevice) {
@@ -559,6 +563,7 @@ export async function signIn(): Promise<boolean> {
       // the reliable one. getRedirectResult() completes it when we come back.
       const pre = await preflightGoogle();
       if (pre) {
+        console.log('[auth] signIn preflight:', pre);
         emitAuthError(pre);
         return false;
       }
@@ -603,6 +608,7 @@ export function onAuthError(cb: (code: string) => void): () => void {
 }
 
 function emitAuthError(code: string): void {
+  console.log('[auth] emit', code, 'hasCb=', !!authErrorCb);
   pendingAuthError = code;
   authErrorCb?.(code);
 }
