@@ -8,6 +8,7 @@
  */
 import type { DesignTokens, SceneNode } from '../types';
 import { uid } from './vectorMath';
+import { buildCardNodes } from './kitsCatalogue';
 import { BENCHO_DIRS, BENCHO_TEXT } from './benchoRegistry';
 
 export type BenchoCat = 'all' | 'press' | 'hover' | 'drag' | 'swipe' | 'slide' | 'type' | 'select' | 'sounds' | 'run' | 'text' | 'bg';
@@ -17,16 +18,17 @@ export type BenchoKind =
   | 'stack' | 'wave' | 'glass' | 'steps' | 'palette' | 'field' | 'code' | 'pill'
   | 'dock' | 'menu' | 'coins' | 'toast' | 'eyes' | 'particles' | 'accordion'
   | 'node' | 'bars' | 'scrub' | 'bill' | 'compare' | 'sign' | 'pull' | 'ball'
-  | 'select' | 'ratio' | 'rb';
+  | 'select' | 'ratio' | 'rb' | 'bs';
 
 export interface BenchoBlock {
   id: string;
   name: string;
-  cat: Exclude<BenchoCat, 'all' | 'sounds'>;
+  cat: Exclude<BenchoCat, 'all' | 'sounds'> | 'ai' | 'chat' | 'command-menu' | 'dashboard' | 'dialog' | 'file-upload' | 'form-layout' | 'grid-list' | 'login' | 'onboarding' | 'sidebar' | 'stats' | 'table';
   desc: string;
   kind: BenchoKind;
   accent?: string;
-  source?: 'bencho' | 'reactbits';
+  source?: 'bencho' | 'reactbits' | 'blocksso';
+  cats?: string[];
   screens?: KitScreen[];
 }
 
@@ -111,7 +113,91 @@ export const BENCHO_BLOCKS: BenchoBlock[] = [
   { id: 'rb-decrypted-text', name: 'Decrypted text', cat: 'run', kind: 'rb', desc: 'Resolves out of noise, tap to redo', source: 'reactbits', screens: ['touch', 'self'] },
   { id: 'rb-animated-list', name: 'Animated list', cat: 'run', kind: 'rb', desc: 'Notices slide in, older ease out', source: 'reactbits', screens: ['touch', 'self'] },
 
+
+  /* blocks.so sections: full UI blocks (github.com/ephraimduncan/blocks, MIT), mounted live via the same iframe frame as LandingKit. */
+  { id: 'bs-ai-01', name: "AI Chat with Voice Input", cat: 'ai', kind: 'bs', desc: "A ai chat with voice input block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["ai"] },
+  { id: 'bs-ai-02', name: "AI Chat with Model Selection", cat: 'ai', kind: 'bs', desc: "A ai chat with model selection block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["ai"] },
+  { id: 'bs-ai-03', name: "AI Chat Compact Interface", cat: 'ai', kind: 'bs', desc: "A ai chat compact interface block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["ai"] },
+  { id: 'bs-ai-04', name: "AI Chat with File Attachments", cat: 'ai', kind: 'bs', desc: "A ai chat with file attachments block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["ai"] },
+  { id: 'bs-ai-05', name: "AI Elements Chat", cat: 'ai', kind: 'bs', desc: "A ai elements chat block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["ai"] },
+  { id: 'bs-chat-01', name: "Chat Basic", cat: 'chat', kind: 'bs', desc: "A chat basic block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["chat"] },
+  { id: 'bs-chat-02', name: "Chat with Model Menu", cat: 'chat', kind: 'bs', desc: "A chat with model menu block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["chat"] },
+  { id: 'bs-chat-03', name: "Chat Application", cat: 'chat', kind: 'bs', desc: "A chat application block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["chat"] },
+  { id: 'bs-command-menu-01', name: "Command Menu with Groups", cat: 'command-menu', kind: 'bs', desc: "A command menu with groups block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["command-menu"] },
+  { id: 'bs-command-menu-02', name: "Command Menu with Keyboard Shortcuts", cat: 'command-menu', kind: 'bs', desc: "A command menu with keyboard shortcuts block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["command-menu"] },
+  { id: 'bs-command-menu-03', name: "Command Menu with Documentation Search", cat: 'command-menu', kind: 'bs', desc: "A command menu with documentation search block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["command-menu"] },
+  { id: 'bs-command-menu-04', name: "Command Menu with Global Search", cat: 'command-menu', kind: 'bs', desc: "A command menu with global search block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["command-menu"] },
+  { id: 'bs-dashboard-01', name: "Dashboard with Revenue and Customers", cat: 'dashboard', kind: 'bs', desc: "A dashboard with revenue and customers block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["dashboard"] },
+  { id: 'bs-dialog-01', name: "Dialog Confirmation", cat: 'dialog', kind: 'bs', desc: "A dialog confirmation block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["dialogs"] },
+  { id: 'bs-dialog-02', name: "Dialog with Warning Icon", cat: 'dialog', kind: 'bs', desc: "A dialog with warning icon block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["dialogs"] },
+  { id: 'bs-dialog-03', name: "Dialog with Input Field", cat: 'dialog', kind: 'bs', desc: "A dialog with input field block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["dialogs"] },
+  { id: 'bs-dialog-04', name: "Dialog with Two Buttons", cat: 'dialog', kind: 'bs', desc: "A dialog with two buttons block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["dialogs"] },
+  { id: 'bs-dialog-05', name: "Dialog with Password Confirmation", cat: 'dialog', kind: 'bs', desc: "A dialog with password confirmation block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["dialogs"] },
+  { id: 'bs-dialog-06', name: "Dialog with Privacy Toggle", cat: 'dialog', kind: 'bs', desc: "A dialog with privacy toggle block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["dialogs"] },
+  { id: 'bs-dialog-07', name: "Dialog with Member List", cat: 'dialog', kind: 'bs', desc: "A dialog with member list block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["dialogs"] },
+  { id: 'bs-dialog-08', name: "Dialog with Email and Password Fields", cat: 'dialog', kind: 'bs', desc: "A dialog with email and password fields block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["dialogs"] },
+  { id: 'bs-dialog-09', name: "Dialog with Link Share and Toggles", cat: 'dialog', kind: 'bs', desc: "A dialog with link share and toggles block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["dialogs"] },
+  { id: 'bs-dialog-10', name: "Dialog with Calendar and Time Picker", cat: 'dialog', kind: 'bs', desc: "A dialog with calendar and time picker block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["dialogs"] },
+  { id: 'bs-dialog-11', name: "Dialog Multi-Step Wizard", cat: 'dialog', kind: 'bs', desc: "A dialog multi-step wizard block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["dialogs"] },
+  { id: 'bs-dialog-12', name: "Dialog with Avatar Upload", cat: 'dialog', kind: 'bs', desc: "A dialog with avatar upload block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["dialogs"] },
+  { id: 'bs-file-upload-01', name: "File Upload with Preview", cat: 'file-upload', kind: 'bs', desc: "A file upload with preview block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["file-upload"] },
+  { id: 'bs-file-upload-02', name: "File Upload Simple", cat: 'file-upload', kind: 'bs', desc: "A file upload simple block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["file-upload"] },
+  { id: 'bs-file-upload-03', name: "File Upload Multi-File Dropzone", cat: 'file-upload', kind: 'bs', desc: "A file upload multi-file dropzone block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["file-upload"] },
+  { id: 'bs-file-upload-04', name: "File Upload Drag & Drop", cat: 'file-upload', kind: 'bs', desc: "A file upload drag & drop block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["file-upload"] },
+  { id: 'bs-file-upload-05', name: "File Upload with Progress", cat: 'file-upload', kind: 'bs', desc: "A file upload with progress block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["file-upload"] },
+  { id: 'bs-file-upload-06', name: "File Upload with Status Sections", cat: 'file-upload', kind: 'bs', desc: "A file upload with status sections block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["file-upload"] },
+  { id: 'bs-form-layout-01', name: "Form with Workspace Fields", cat: 'form-layout', kind: 'bs', desc: "A form with workspace fields block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["form-layout"] },
+  { id: 'bs-form-layout-02', name: "Form with Side Labels", cat: 'form-layout', kind: 'bs', desc: "A form with side labels block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["form-layout"] },
+  { id: 'bs-form-layout-03', name: "Form with Checkbox Settings", cat: 'form-layout', kind: 'bs', desc: "A form with checkbox settings block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["form-layout"] },
+  { id: 'bs-form-layout-04', name: "Form with Package Selection", cat: 'form-layout', kind: 'bs', desc: "A form with package selection block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["form-layout"] },
+  { id: 'bs-form-layout-05', name: "Form with Plan Selection", cat: 'form-layout', kind: 'bs', desc: "A form with plan selection block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["form-layout"] },
+  { id: 'bs-grid-list-01', name: "Grid List with Dropdown", cat: 'grid-list', kind: 'bs', desc: "A grid list with dropdown block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["grid-list"] },
+  { id: 'bs-grid-list-02', name: "Grid List with Links", cat: 'grid-list', kind: 'bs', desc: "A grid list with links block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["grid-list"] },
+  { id: 'bs-grid-list-03', name: "Grid List with Icons", cat: 'grid-list', kind: 'bs', desc: "A grid list with icons block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["grid-list"] },
+  { id: 'bs-login-01', name: "Login with Email and Google", cat: 'login', kind: 'bs', desc: "A login with email and google block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["login"] },
+  { id: 'bs-login-02', name: "Login with Email, Password and Google", cat: 'login', kind: 'bs', desc: "A login with email, password and google block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["login"] },
+  { id: 'bs-login-03', name: "Login with Email and Password", cat: 'login', kind: 'bs', desc: "A login with email and password block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["login"] },
+  { id: 'bs-login-04', name: "Login with Social Buttons", cat: 'login', kind: 'bs', desc: "A login with social buttons block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["login"] },
+  { id: 'bs-login-05', name: "Login Card Signup Form", cat: 'login', kind: 'bs', desc: "A login card signup form block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["login"] },
+  { id: 'bs-login-06', name: "Login with Magic Link and SSO", cat: 'login', kind: 'bs', desc: "A login with magic link and sso block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["login"] },
+  { id: 'bs-login-07', name: "Login Full Page with Icons", cat: 'login', kind: 'bs', desc: "A login full page with icons block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["login"] },
+  { id: 'bs-login-08', name: "Login with SSO", cat: 'login', kind: 'bs', desc: "A login with sso block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["login"] },
+  { id: 'bs-login-09', name: "Login Signup with Role Selection", cat: 'login', kind: 'bs', desc: "A login signup with role selection block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["login"] },
+  { id: 'bs-onboarding-01', name: "Onboarding", cat: 'onboarding', kind: 'bs', desc: "A onboarding block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["onboarding"] },
+  { id: 'bs-onboarding-02', name: "Onboarding Workspace Setup", cat: 'onboarding', kind: 'bs', desc: "A onboarding workspace setup block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["onboarding"] },
+  { id: 'bs-onboarding-03', name: "Onboarding Steps with Progress", cat: 'onboarding', kind: 'bs', desc: "A onboarding steps with progress block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["onboarding"] },
+  { id: 'bs-onboarding-04', name: "Onboarding Accordion", cat: 'onboarding', kind: 'bs', desc: "A onboarding accordion block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["onboarding"] },
+  { id: 'bs-onboarding-05', name: "Onboarding Activity Feed", cat: 'onboarding', kind: 'bs', desc: "A onboarding activity feed block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["onboarding"] },
+  { id: 'bs-onboarding-06', name: "Onboarding Timeline", cat: 'onboarding', kind: 'bs', desc: "A onboarding timeline block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["onboarding"] },
+  { id: 'bs-onboarding-07', name: "Onboarding Deploy Pipeline", cat: 'onboarding', kind: 'bs', desc: "A onboarding deploy pipeline block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["onboarding"] },
+  { id: 'bs-sidebar-01', name: "Sidebar Collapsible Sections", cat: 'sidebar', kind: 'bs', desc: "A sidebar collapsible sections block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["sidebar"] },
+  { id: 'bs-sidebar-02', name: "Sidebar Dashboard Inset", cat: 'sidebar', kind: 'bs', desc: "A sidebar dashboard inset block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["sidebar"] },
+  { id: 'bs-sidebar-03', name: "Sidebar Dashboard Floating", cat: 'sidebar', kind: 'bs', desc: "A sidebar dashboard floating block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["sidebar"] },
+  { id: 'bs-sidebar-04', name: "Sidebar Double-Sided Mail", cat: 'sidebar', kind: 'bs', desc: "A sidebar double-sided mail block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["sidebar"] },
+  { id: 'bs-sidebar-05', name: "Sidebar Double-Sided", cat: 'sidebar', kind: 'bs', desc: "A sidebar double-sided block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["sidebar"] },
+  { id: 'bs-sidebar-06', name: "Sidebar Replacement", cat: 'sidebar', kind: 'bs', desc: "A sidebar replacement block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["sidebar"] },
+  { id: 'bs-stats-01', name: "Stats with Trending", cat: 'stats', kind: 'bs', desc: "A stats with trending block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["stats"] },
+  { id: 'bs-stats-02', name: "Stats with Borders", cat: 'stats', kind: 'bs', desc: "A stats with borders block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["stats"] },
+  { id: 'bs-stats-03', name: "Stats with Card Layout", cat: 'stats', kind: 'bs', desc: "A stats with card layout block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["stats"] },
+  { id: 'bs-stats-04', name: "Stats with Badges", cat: 'stats', kind: 'bs', desc: "A stats with badges block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["stats"] },
+  { id: 'bs-stats-05', name: "Stats with Links", cat: 'stats', kind: 'bs', desc: "A stats with links block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["stats"] },
+  { id: 'bs-stats-06', name: "Stats with Status", cat: 'stats', kind: 'bs', desc: "A stats with status block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["stats"] },
+  { id: 'bs-stats-07', name: "Stats with Circular Progress", cat: 'stats', kind: 'bs', desc: "A stats with circular progress block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["stats"] },
+  { id: 'bs-stats-08', name: "Stats with Circular Progress and Links", cat: 'stats', kind: 'bs', desc: "A stats with circular progress and links block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["stats"] },
+  { id: 'bs-stats-09', name: "Stats with Progress", cat: 'stats', kind: 'bs', desc: "A stats with progress block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["stats"] },
+  { id: 'bs-stats-10', name: "Stats with Area Chart", cat: 'stats', kind: 'bs', desc: "A stats with area chart block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["stats"] },
+  { id: 'bs-stats-11', name: "Stats Dashboard with Progress Bars", cat: 'stats', kind: 'bs', desc: "A stats dashboard with progress bars block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["stats"] },
+  { id: 'bs-stats-12', name: "Stats Usage Dashboard", cat: 'stats', kind: 'bs', desc: "A stats usage dashboard block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["stats"] },
+  { id: 'bs-stats-13', name: "Stats with Segmented Progress", cat: 'stats', kind: 'bs', desc: "A stats with segmented progress block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["stats"] },
+  { id: 'bs-stats-14', name: "Stats with Usage Breakdown", cat: 'stats', kind: 'bs', desc: "A stats with usage breakdown block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["stats"] },
+  { id: 'bs-stats-15', name: "Stats with Value Breakdown", cat: 'stats', kind: 'bs', desc: "A stats with value breakdown block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["stats"] },
+  { id: 'bs-table-01', name: "Table with Accordion", cat: 'table', kind: 'bs', desc: "A table with accordion block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["tables"] },
+  { id: 'bs-table-02', name: "Table with Actions", cat: 'table', kind: 'bs', desc: "A table with actions block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["tables"] },
+  { id: 'bs-table-03', name: "Table with Filters", cat: 'table', kind: 'bs', desc: "A table with filters block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["tables"] },
+  { id: 'bs-table-04', name: "Table with Grouped Rows", cat: 'table', kind: 'bs', desc: "A table with grouped rows block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["tables"] },
+  { id: 'bs-table-05', name: "Data Table", cat: 'table', kind: 'bs', desc: "A data table block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["tables"] },
 ];
+
 
 const isDarkSurface = (hex: string): boolean => {
   try {
@@ -205,3 +291,29 @@ export const kitScreensOf = (b: BenchoBlock): KitScreen[] =>
   (b.cat === 'hover'
     ? (SELF_RUNNING.has(b.id) ? ['hover', 'self'] : ['hover'])
     : (SELF_RUNNING.has(b.id) ? ['touch', 'self'] : ['touch']));
+
+/* blocks.so sections drop as live iframe blocks (same frame path as LandingKit),
+   with a card behind as the loading placeholder. */
+export function buildBlockssoNodes(
+  tokens: DesignTokens, c: { x: number; y: number }, block: BenchoBlock,
+): SceneNode[] {
+  const fam = block.cat;
+  const base = buildCardNodes(tokens, c, {
+    kitId: 'blocksso-section',
+    eyebrow: 'BLOCKS.SO \u00b7 ' + fam.toUpperCase(),
+    title: block.name,
+    subtitle: 'blocks.so \u00b7 MIT',
+    action: 'BLOCKS.SO \u2192',
+  });
+  const W = 420;
+  const H = 262;
+  return base.map((n) => ({
+    ...n,
+    width: W,
+    height: H,
+    x: Math.round(c.x - W / 2),
+    y: Math.round(c.y - H / 2),
+    bsId: block.id.replace(/^bs-/, ''),
+    cornerRadius: 10,
+  }));
+}

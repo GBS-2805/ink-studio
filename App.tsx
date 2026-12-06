@@ -43,7 +43,7 @@ import {
   STARTER_TOKENS,
 } from './services/kitsData';
 import type { AtomInfo } from './types';
-import { BENCHO_BLOCKS, buildBenchoNodes } from './services/benchoKit';
+import { BENCHO_BLOCKS, buildBenchoNodes, buildBlockssoNodes } from './services/benchoKit';
 import { buildCardNodes, buildCatalogueNodes, materializeLkAtoms, type CatalogueItem, type CatalogueKitId } from './services/kitsCatalogue';
 import { KIT_CATALOG } from './services/kitsData';
 import { clamp, performBooleanOp, uid, anchorsToPathD } from './services/vectorMath';
@@ -558,6 +558,13 @@ export const App: React.FC = () => {
       const block = BENCHO_BLOCKS.find((b) => b.id === blockId);
       if (!block) return;
       const center = { x: artboard.x + artboard.width / 2, y: artboard.y + artboard.height / 2 };
+      if (block.kind === 'bs') {
+        const createdBs = placeClearOf(nodes, buildBlockssoNodes(tokens, center, block));
+        commitNodes([...nodes, ...createdBs], `Added ${block.name} to board`);
+        setSelectedIds(createdBs.map((c) => c.id));
+        if (window.innerWidth < 768) setActiveSheet(null);
+        return;
+      }
       const created = placeClearOf(nodes, buildBenchoNodes(tokens, center, block));
       commitNodes([...nodes, ...created], `Added ${block.name} to board`);
       setSelectedIds(created.map((c) => c.id));
@@ -644,7 +651,7 @@ export const App: React.FC = () => {
   const handleNaturalSize = useCallback((nodeId: string, natH: number) => {
     setNodes((prev) => {
       const n = prev.find((q) => q.id === nodeId);
-      if (!n || !n.lkSlug) return prev;
+      if (!n || !(n.lkSlug || (n as { bsId?: string }).bsId)) return prev;
       const h = Math.round(natH * (n.width / 520));
       if (Math.abs(h - n.height) <= 4) return prev;
       const next = prev.map((q) => (q.id === nodeId ? { ...q, height: h } : q));

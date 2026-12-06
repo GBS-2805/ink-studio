@@ -151,6 +151,7 @@ const LkFrame: React.FC<{
   const lkStyle = (node as { lkStyle?: string }).lkStyle;
   const kit = (node as { lkKit?: string }).lkKit || 'industrial';
   const slug = (node as { lkSlug?: string }).lkSlug;
+  const bsId = (node as { bsId?: string }).bsId;
   React.useEffect(() => {
     const f = ref.current;
     if (!f) return;
@@ -293,7 +294,7 @@ const LkFrame: React.FC<{
       ref={ref}
       onLoad={() => { loaded.current = true; }}
       title={node.name}
-      src={`${import.meta.env.BASE_URL}lk/${kit}/${slug}.html`}
+      src={bsId ? `${import.meta.env.BASE_URL}blocksso/${bsId}.html` : `${import.meta.env.BASE_URL}lk/${kit}/${slug}.html`}
       loading="lazy"
       style={{
         width: NAT_W,
@@ -312,7 +313,7 @@ export const LKLayer: React.FC<LKLayerProps> = ({
   nodes, selectedIds, viewport, artboard, canvasSize,
   onSelectIds, onLiveUpdateNodes, onCommitNodes, onAtomInfo, onNaturalSize, onAtomPick, iconPaths,
 }) => {
-  const lkNodes = nodes.filter((n) => (n as { lkSlug?: string }).lkSlug);
+  const lkNodes = nodes.filter((n) => (n as { lkSlug?: string }).lkSlug || (n as { bsId?: string }).bsId);
   const zoomRef = React.useRef(viewport.zoom);
   zoomRef.current = viewport.zoom;
   const nodesRef = React.useRef(nodes);
@@ -454,7 +455,7 @@ export const LKLayer: React.FC<LKLayerProps> = ({
                   inset: 0,
                   overflow: 'hidden',
                   borderRadius: node.cornerRadius ? `${node.cornerRadius}px` : undefined,
-                  background: ((node as { lkKit?: string }).lkKit || 'industrial') === 'cyberpunk' ? 'transparent' : '#141414',
+                  background: (node as { bsId?: string }).bsId ? '#ffffff' : ((node as { lkKit?: string }).lkKit || 'industrial') === 'cyberpunk' ? 'transparent' : '#141414',
                 }}
               >
                 <LkFrame node={node} atomMode={atomsOpen} onAtoms={onAtoms} onAtomInfo={onAtomInfo} onNaturalSize={onNaturalSize} iconPaths={iconPaths} />

@@ -435,8 +435,16 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
   const [selectedEasing, setSelectedEasing] = useState<EasingType>('spring');
   const [kitFilter, setKitFilter] = useState<BenchoCat>('all');
   const [kitShelf, setKitShelf] = useState<KitPurpose>('inputs');
+  const [bsFam, setBsFam] = useState<string>('all');
   const [kitScreen, setKitScreen] = useState<'all' | KitScreen>('all');
-  const RB_COUNT = BENCHO_BLOCKS.filter((b) => b.source === 'reactbits').length;
+  const BS_FAMS: [string, string][] = [
+  ['all', 'All'],
+  ['ai', 'AI'], ['chat', 'Chat'], ['command-menu', 'Command'], ['dashboard', 'Dashboard'],
+  ['dialog', 'Dialog'], ['file-upload', 'File upload'], ['form-layout', 'Forms'], ['grid-list', 'Grid lists'],
+  ['login', 'Login'], ['onboarding', 'Onboarding'], ['sidebar', 'Sidebar'], ['stats', 'Stats'], ['table', 'Tables'],
+];
+
+const RB_COUNT = BENCHO_BLOCKS.filter((b) => b.source === 'reactbits').length;
   const benchoVisible = BENCHO_BLOCKS.filter(
     (b) => b.source !== 'reactbits' && kitPurposeOf(b.id) === kitShelf && (kitScreen === 'all' || kitScreensOf(b).includes(kitScreen)),
   );
@@ -444,7 +452,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
     (b) => b.source === 'reactbits' && kitPurposeOf(b.id) === kitShelf && (kitScreen === 'all' || kitScreensOf(b).includes(kitScreen)),
   );
   const [industrialFilter, setIndustrialFilter] = useState<'all' | KitCategory>('all');
-  const [catKit, setCatKit] = useState<'bencho' | 'reactbits' | 'landingkit'>('bencho');
+  const [catKit, setCatKit] = useState<'bencho' | 'reactbits' | 'landingkit' | 'blocksso'>('bencho');
   const [lkStyle, setLkStyle] = useState<CatalogueKitId>('industrial');
   const lkKit: CatalogueKitId = lkStyle;
   const [catFilter, setCatFilter] = useState<'all' | 'Primitive' | 'Block' | 'Interface'>('all');
@@ -2835,11 +2843,11 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
           <div className="space-y-4">
             <section className="space-y-2.5">
               <div className="flex items-center gap-1.5 overflow-x-auto pb-1 studio-scroll">
-                {([['bencho', 'Bencho'], ['reactbits', 'Reactbits'], ['landingkit', 'Landkit']] as const).map(([bid, blabel]) => (
+                {([['bencho', 'Bencho'], ['reactbits', 'Reactbits'], ['landingkit', 'Landkit'], ['blocksso', 'Blocks.so']] as const).map(([bid, blabel]) => (
                   <button
                     key={bid}
                     type="button"
-                    onClick={() => { setCatKit(bid); setCatFilter('all'); setKitScreen('all'); setKitShelf(bid === 'bencho' ? 'inputs' : bid === 'reactbits' ? 'textfx' : 'inputs'); }}
+                    onClick={() => { setCatKit(bid); setCatFilter('all'); setKitScreen('all'); setKitShelf(bid === 'bencho' ? 'inputs' : bid === 'reactbits' ? 'textfx' : 'inputs'); setBsFam('all'); }}
                     className={`min-h-[36px] px-3.5 rounded-full text-[12px] font-semibold whitespace-nowrap border transition-colors focus-ring ${
                       catKit === bid
                         ? 'bg-[var(--wheel-accent)] text-[#18181B] border-[var(--wheel-accent)]'
@@ -3019,6 +3027,66 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
                   ))}
                 </div>
               )}
+            </section>
+            )}
+        {catKit === 'blocksso' && (
+            <section className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-semibold font-mono-tabular uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                  Block Kit // blocks.so
+                </h3>
+                <span className="text-[10px] font-mono-tabular text-slate-500 dark:text-zinc-500">blocks.so</span>
+              </div>
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 studio-scroll">
+                {BS_FAMS.map(([fid, flabel]) => {
+                  const n = BENCHO_BLOCKS.filter((b) => b.source === 'blocksso' && b.cat === fid).length;
+                  if (n === 0) return null;
+                  return (
+                    <button
+                      key={fid}
+                      type="button"
+                      onClick={() => setBsFam(fid)}
+                      className={`min-h-[36px] px-2.5 rounded-full text-[11px] font-mono-tabular font-semibold whitespace-nowrap border transition-colors focus-ring ${
+                        bsFam === fid
+                          ? 'bg-[var(--wheel-accent)] text-[#18181B] border-[var(--wheel-accent)]'
+                          : 'border-slate-200 dark:border-white/10 bg-white/60 dark:bg-[#111214] text-slate-600 dark:text-zinc-300'
+                      }`}
+                    >
+                      {flabel} {n}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[11px] font-mono-tabular text-slate-500 dark:text-zinc-500">
+                81 blocks · MIT · full sections, live on the board, atoms editable
+              </p>
+              {(() => {
+                const bsVisible = BENCHO_BLOCKS.filter((b) => b.source === 'blocksso' && (bsFam === 'all' || b.cat === bsFam));
+                return (
+                <div className="grid grid-cols-2 gap-2">
+                  {bsVisible.map((b) => (
+                    <button
+                      key={b.id}
+                      type="button"
+                      onClick={() => onDropBencho(b.id)}
+                      className="rounded-xl border border-slate-200 dark:border-white/10 bg-white/60 dark:bg-[#111214] hover:border-[var(--wheel-accent)] overflow-hidden text-left transition-colors focus-ring"
+                    >
+                      <div className="relative m-1.5 mb-0 h-[86px] rounded-lg bg-white border border-black/5 overflow-hidden flex items-center justify-center">
+                        <span className="text-[10px] font-mono-tabular text-slate-400">{b.cats?.[0] || b.cat}</span>
+                        <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-full text-[8px] font-mono-tabular bg-[#18181B]/90 text-[#F4EFE6] border border-white/40">blocks.so</span>
+                      </div>
+                      <div className="px-2 pt-1.5 pb-2">
+                        <div className="flex items-baseline justify-between gap-1">
+                          <span className="text-xs font-bold text-[#13151A] dark:text-[#F4EFE6] truncate">{b.name}</span>
+                          <span className="text-[9px] font-mono-tabular uppercase text-amber-500 shrink-0">{b.cat}</span>
+                        </div>
+                        <div className="text-[10px] text-slate-500 dark:text-zinc-400 truncate">{b.desc}</div>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+                );
+              })()}
             </section>
             )}
         {catKit === 'landingkit' && (
