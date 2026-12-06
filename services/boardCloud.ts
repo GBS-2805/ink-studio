@@ -264,10 +264,25 @@ function boot(): Promise<void> {
       initializeApp(firebaseConfig);
       auth = getAuth();
       // Complete a redirect-based Google sign-in when the page returns.
-      getRedirectResult(auth).catch((e) => {
-        const code = (e as { code?: string })?.code || 'auth/unknown';
-        emitAuthError(code);
-      });
+      const hadRedirect = (() => {
+        try {
+          const v = sessionStorage.getItem(REDIRECT_FLAG) === '1';
+          sessionStorage.removeItem(REDIRECT_FLAG);
+          return v;
+        } catch {
+          return false;
+        }
+      })();
+      getRedirectResult(auth)
+        .then((res) => {
+          // The handler can bounce back silently (clean URL, no user); the
+          // flag tells us a redirect WAS expected, so a null user is a failure.
+          if (hadRedirect && !res?.user) emitAuthError('auth/redirect-failed');
+        })
+        .catch((e) => {
+          const code = (e as { code?: string })?.code || 'auth/unknown';
+          emitAuthError(code);
+        });
       onAuthStateChanged(auth, async (user) => {
         const isGoogle = !!user && user.providerData.some((p) => p?.providerId === 'google.com');
         if (user) {
@@ -484,6 +499,38 @@ const isTouchDevice =
   typeof window !== 'undefined' &&
   ('ontouchstart' in window || (navigator.maxTouchPoints || 0) > 0);
 
+const REDIRECT_FLAG = 'ink-studio-auth-redirect';
+
+/**
+ * Ask Identity Toolkit whether the Google provider is actually configured
+ * BEFORE burning a full redirect round-trip. Returns an error code to emit,
+ * or null when Google is reachable (or the preflight itself was blocked, in
+ * which case the normal flow proceeds).
+ */
+async function preflightGoogle(): Promise<string | null> {
+  try {
+    const res = await fetch(
+      `https://www.googleapis.com/identitytoolkit/v3/relyingparty/createAuthUri?key=${firebaseConfig.apiKey}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          continueUri: window.location.origin + window.location.pathname,
+        }),
+      },
+    );
+    if (res.ok) return null;
+    const j = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+    const msg = (j?.error?.message || '').toUpperCase();
+    if (msg.includes('OPERATION_NOT_ALLOWED') || msg.includes('CONFIGURATION_NOT_FOUND')) {
+      return 'auth/operation-not-allowed';
+    }
+    return 'auth/configuration-not-found';
+  } catch {
+    return null; // offline or CORS-blocked: fall through to the normal flow
+  }
+}
+
 export async function signIn(): Promise<boolean> {
   try {
     await boot();
@@ -491,6 +538,16 @@ export async function signIn(): Promise<boolean> {
     if (isTouchDevice) {
       // Phones and installed PWAs block OAuth popups; the redirect route is
       // the reliable one. getRedirectResult() completes it when we come back.
+      const pre = await preflightGoogle();
+      if (pre) {
+        emitAuthError(pre);
+        return false;
+      }
+      try {
+        sessionStorage.setItem(REDIRECT_FLAG, '1');
+      } catch {
+        /* private mode: the flag is best effort */
+      }
       await signInWithRedirect(auth, new GoogleAuthProvider());
       return true;
     }

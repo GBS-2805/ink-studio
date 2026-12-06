@@ -805,7 +805,9 @@ export const App: React.FC = () => {
                   ? 'Sign-in was cancelled.'
                   : code === 'auth/network-request-failed'
                     ? 'Network hiccup during sign-in. Try again.'
-                    : `Google sign-in failed (${code}).`;
+                    : code === 'auth/redirect-failed'
+                      ? "Google sign-in didn't complete. The project's Google provider may not be enabled yet."
+                      : `Google sign-in failed (${code}).`;
         announce(msg);
       }),
     [announce],
