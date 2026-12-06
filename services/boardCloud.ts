@@ -522,10 +522,15 @@ async function preflightGoogle(): Promise<string | null> {
     if (res.ok) return null;
     const j = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
     const msg = (j?.error?.message || '').toUpperCase();
-    if (msg.includes('OPERATION_NOT_ALLOWED') || msg.includes('CONFIGURATION_NOT_FOUND')) {
+    if (msg.includes('OPERATION_NOT_ALLOWED') || msg.includes('OPERATION_NOT_FOUND')) {
       return 'auth/operation-not-allowed';
     }
-    return 'auth/configuration-not-found';
+    if (msg.includes('CONFIGURATION_NOT_FOUND')) {
+      return 'auth/configuration-not-found';
+    }
+    // Any other 400 (e.g. MISSING_IDENTIFIER from an authorized-domain origin)
+    // is inconclusive: fall through and let the real flow run.
+    return null;
   } catch {
     return null; // offline or CORS-blocked: fall through to the normal flow
   }
