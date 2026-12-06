@@ -449,6 +449,28 @@ export function upsertBoard(meta: BoardMeta): void {
   writeIndex(list);
 }
 
+/** Renames a board in the index and in its local snapshot's artboard name,
+ * without touching savedAt (a rename is not an edit to the board contents).
+ * The cloud doc picks the new name up on the board's next natural save. */
+export function renameBoard(id: string, name: string): void {
+  const list = readIndex();
+  const i = list.findIndex((b) => b.id === id);
+  if (i >= 0) list[i] = { ...list[i], name };
+  writeIndex(list);
+  try {
+    const snap = readLocal(id);
+    if (snap && snap.artboard) {
+      const ab = snap.artboard as { name?: unknown };
+      const abs = Array.isArray(snap.artboards) ? (snap.artboards as Array<{ name?: unknown }>) : null;
+      if (typeof ab.name === 'string') ab.name = name;
+      if (abs && abs[0] && typeof abs[0].name === 'string') abs[0].name = name;
+      writeLocal(snap, id);
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
 /** Seeds the index from the pre-multi-board default board on first run. */
 export function ensureIndex(): BoardMeta[] {
   let list = readIndex();
@@ -661,6 +683,7 @@ export const boardCloud = {
   localSnapshot,
   listBoards,
   upsertBoard,
+  renameBoard,
   ensureIndex,
   lastOpenId,
   setLastOpenId,

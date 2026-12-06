@@ -653,6 +653,54 @@ export const App: React.FC = () => {
 
   // ---- Multi-board handlers (phone mobile-first shell) ---------------------
 
+  /** Loads a board snapshot into studio state and makes it active. Never
+   * saves the outgoing board: switchBoard saves first, so deleting the
+   * active board can't resurrect its snapshot through a re-save. */
+  const hydrateBoard = useCallback((id: string) => {
+    const snap = boardCloud.localSnapshot(id);
+    if (snap) {
+      if (snap.nodes) setNodes(snap.nodes as unknown as SceneNode[]);
+      const mergedBase: Artboard = snap.artboard
+        ? ({ ...ARTBOARD_PRESETS[0], ...(snap.artboard as object) } as Artboard)
+        : { ...ARTBOARD_PRESETS[0] };
+      const list = sanitizeArtboards((snap as { artboards?: unknown }).artboards, mergedBase);
+      setArtboards(list);
+      setActiveArtboardId(list[0].id);
+      if (snap.tokens) setTokens((prev) => ({ ...prev, ...(snap.tokens as object) }));
+      if (snap.motion) setMotion((prev) => ({ ...prev, ...(snap.motion as object), isPlaying: false }));
+    } else {
+      setNodes([]);
+      const fresh: Artboard = { ...ARTBOARD_PRESETS[0] };
+      setArtboards([fresh]);
+      setActiveArtboardId(fresh.id);
+    }
+    setSelectedIds([]);
+    undoStackRef.current = [];
+    redoStackRef.current = [];
+    activeBoardIdRef.current = id;
+    setActiveBoardId(id);
+    boardCloud.setLastOpenId(id);
+    // Cloud upgrade-if-newer, same rule as boot hydration. preSaved guards
+    // against clobbering edits made while the cloud round trip was in air.
+    const preSaved = boardCloud.localSnapshot(id)?.savedAt ?? 0;
+    boardCloud.load(id).then((cloud) => {
+      if (!cloud || activeBoardIdRef.current !== id) return;
+      if ((cloud.savedAt ?? 0) <= preSaved) return;
+      if (cloud.nodes) setNodes(cloud.nodes as unknown as SceneNode[]);
+      const cloudAbs = (cloud as { artboards?: unknown }).artboards;
+      if (cloud.artboard || Array.isArray(cloudAbs)) {
+        const mergedBase: Artboard = cloud.artboard
+          ? ({ ...ARTBOARD_PRESETS[0], ...(cloud.artboard as object) } as Artboard)
+          : { ...ARTBOARD_PRESETS[0] };
+        const list = sanitizeArtboards(cloudAbs, mergedBase);
+        setArtboards(list);
+        setActiveArtboardId((curId) => (list.some((a) => a.id === curId) ? curId : list[0].id));
+      }
+      if (cloud.tokens) setTokens((prev) => ({ ...prev, ...(cloud.tokens as object) }));
+      if (cloud.motion) setMotion((prev) => ({ ...prev, ...(cloud.motion as object), isPlaying: false }));
+    }).catch(() => {});
+  }, []);
+
   const switchBoard = useCallback((id: string, nav: 'boards' | 'canvas') => {
     const from = activeBoardIdRef.current;
     if (id !== from) {
@@ -664,51 +712,10 @@ export const App: React.FC = () => {
         tokens: { ...cur.tokens },
         motion: { durationMs: cur.motion.durationMs, loop: cur.motion.loop, cutOnMotion: cur.motion.cutOnMotion },
       });
-      const snap = boardCloud.localSnapshot(id);
-      if (snap) {
-        if (snap.nodes) setNodes(snap.nodes as unknown as SceneNode[]);
-        const mergedBase: Artboard = snap.artboard
-          ? ({ ...ARTBOARD_PRESETS[0], ...(snap.artboard as object) } as Artboard)
-          : { ...ARTBOARD_PRESETS[0] };
-        const list = sanitizeArtboards((snap as { artboards?: unknown }).artboards, mergedBase);
-        setArtboards(list);
-        setActiveArtboardId(list[0].id);
-        if (snap.tokens) setTokens((prev) => ({ ...prev, ...(snap.tokens as object) }));
-        if (snap.motion) setMotion((prev) => ({ ...prev, ...(snap.motion as object), isPlaying: false }));
-      } else {
-        setNodes([]);
-        const fresh: Artboard = { ...ARTBOARD_PRESETS[0] };
-        setArtboards([fresh]);
-        setActiveArtboardId(fresh.id);
-      }
-      setSelectedIds([]);
-      undoStackRef.current = [];
-      redoStackRef.current = [];
-      activeBoardIdRef.current = id;
-      setActiveBoardId(id);
-      boardCloud.setLastOpenId(id);
-      // Cloud upgrade-if-newer, same rule as boot hydration. preSaved guards
-      // against clobbering edits made while the cloud round trip was in air.
-      const preSaved = boardCloud.localSnapshot(id)?.savedAt ?? 0;
-      boardCloud.load(id).then((cloud) => {
-        if (!cloud || activeBoardIdRef.current !== id) return;
-        if ((cloud.savedAt ?? 0) <= preSaved) return;
-        if (cloud.nodes) setNodes(cloud.nodes as unknown as SceneNode[]);
-        const cloudAbs = (cloud as { artboards?: unknown }).artboards;
-        if (cloud.artboard || Array.isArray(cloudAbs)) {
-          const mergedBase: Artboard = cloud.artboard
-            ? ({ ...ARTBOARD_PRESETS[0], ...(cloud.artboard as object) } as Artboard)
-            : { ...ARTBOARD_PRESETS[0] };
-          const list = sanitizeArtboards(cloudAbs, mergedBase);
-          setArtboards(list);
-          setActiveArtboardId((curId) => (list.some((a) => a.id === curId) ? curId : list[0].id));
-        }
-        if (cloud.tokens) setTokens((prev) => ({ ...prev, ...(cloud.tokens as object) }));
-        if (cloud.motion) setMotion((prev) => ({ ...prev, ...(cloud.motion as object), isPlaying: false }));
-      }).catch(() => {});
+      hydrateBoard(id);
     }
     setPhoneNav(nav);
-  }, []);
+  }, [hydrateBoard]);
 
   const handleCreateBoard = useCallback(() => {
     const id = `b${Date.now().toString(36)}${Math.floor(Math.random() * 46656).toString(36)}`;
@@ -741,6 +748,75 @@ export const App: React.FC = () => {
     setPhoneNav('canvas');
     announce('New board started');
   }, [announce]);
+
+  const handleRenameBoard = useCallback((id: string, name: string) => {
+    const trimmed = name.trim().slice(0, 60);
+    if (!trimmed) return;
+    boardCloud.renameBoard(id, trimmed);
+    setBoards(boardCloud.listBoards());
+    announce('Board renamed');
+  }, [announce]);
+
+  const handleShareBoard = useCallback(async (id: string) => {
+    const meta = boardCloud.listBoards().find((b) => b.id === id);
+    const name = (meta?.name || 'Ink Studio board').trim();
+    const safeName = name.replace(/[^\w\- ]+/g, '').trim() || 'board';
+    const thumb = meta?.thumb;
+    const nav = navigator as Navigator & { canShare?: (data?: ShareData) => boolean };
+    try {
+      if (thumb && typeof nav.share === 'function') {
+        const blob = await (await fetch(thumb)).blob();
+        const file = new File([blob], `${safeName}.png`, { type: 'image/png' });
+        if (!nav.canShare || nav.canShare({ files: [file] })) {
+          await nav.share({ files: [file], title: name });
+          announce('Board preview shared');
+          return;
+        }
+      }
+      if (thumb) {
+        const a = document.createElement('a');
+        a.href = thumb;
+        a.download = `${safeName}.png`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        announce('Board preview saved');
+        return;
+      }
+      announce('Open the board once to build a preview');
+    } catch {
+      announce('Share closed');
+    }
+  }, [announce]);
+
+  const handleDeleteBoard = useCallback(async (id: string) => {
+    const meta = boardCloud.listBoards().find((b) => b.id === id);
+    await boardCloud.deleteBoard(id);
+    const remaining = boardCloud.listBoards();
+    setBoards(remaining);
+    if (activeBoardIdRef.current === id) {
+      if (remaining.length > 0) {
+        hydrateBoard(remaining[0].id);
+      } else {
+        // Last board deleted: recreate one blank board so the list never
+        // opens empty, and make it active without leaving the boards screen.
+        const nid = `b${Date.now().toString(36)}${Math.floor(Math.random() * 46656).toString(36)}`;
+        const ab = { id: 'ab-poster', name: 'My first board', x: 0, y: 0, width: 1080, height: 1080, background: 'transparent', radius: 16 } as Artboard;
+        const cur = latestRef.current;
+        boardCloud.save(nid, {
+          nodes: [],
+          artboard: { ...ab },
+          artboards: [{ ...ab }],
+          tokens: { ...cur.tokens },
+          motion: { durationMs: cur.motion.durationMs, loop: cur.motion.loop, cutOnMotion: cur.motion.cutOnMotion },
+        });
+        boardCloud.upsertBoard({ id: nid, name: 'My first board', createdAt: Date.now(), savedAt: Date.now(), w: 1080, h: 1080, boards: 1 });
+        setBoards(boardCloud.listBoards());
+        hydrateBoard(nid);
+      }
+    }
+    announce(meta ? `Deleted ${meta.name}` : 'Board deleted');
+  }, [announce, hydrateBoard]);
 
   const handleAddArtboard = useCallback(() => {
     const prev = artboardsRef.current;
@@ -1101,6 +1177,9 @@ export const App: React.FC = () => {
           activeId={activeBoardId}
           onOpenBoard={(id) => switchBoard(id, 'canvas')}
           onNewBoard={handleCreateBoard}
+          onRenameBoard={handleRenameBoard}
+          onShareBoard={handleShareBoard}
+          onDeleteBoard={handleDeleteBoard}
         />
         {announcement && (
           <div role="status" aria-live="polite" className="pointer-events-none fixed bottom-8 left-1/2 -translate-x-1/2 z-50 px-3 w-full max-w-[380px]">
@@ -1156,7 +1235,7 @@ export const App: React.FC = () => {
         onExportPoster={handleExportPoster}
         onExportSvg={() => { void exportSvg(artboard); }}
         variant={isPhone ? 'phone' : 'desktop'}
-        onBack={() => setPhoneNav('boards')}
+        onBack={() => { setAnnouncement(null); setPhoneNav('boards'); }}
         onImportImage={() => importImageRef.current?.click()}
         onShare={handleSharePoster}
       />
