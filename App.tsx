@@ -258,8 +258,16 @@ export const App: React.FC = () => {
   }), [nodes, selectedIds, artboard, artboards, activeArtboardId, tokens]);
 
   const commitNodes = useCallback(
-    (nextNodes: SceneNode[], label?: string) => {
-      undoStackRef.current.push(snapshotCurrent());
+    (nextNodes: SceneNode[], label?: string, baselineNodes?: SceneNode[]) => {
+      const snap = snapshotCurrent();
+      /* Gesture commits (drag/resize/rotate) arrive AFTER live updates already
+         changed `nodes`, so snapshotCurrent() alone would snapshot the moved
+         state and undo would restore it unchanged. A baseline passed by the
+         gesture site is the true pre-gesture state to undo into. */
+      if (baselineNodes) {
+        snap.nodes = JSON.parse(JSON.stringify(baselineNodes));
+      }
+      undoStackRef.current.push(snap);
       if (undoStackRef.current.length > MAX_HISTORY) {
         undoStackRef.current.shift();
       }
@@ -783,6 +791,25 @@ export const App: React.FC = () => {
   // Google sign-in state (studio settings menu row)
   const [authUser, setAuthUser] = useState<{ name: string; isGoogle: boolean } | null>(null);
   useEffect(() => boardCloud.onUser(setAuthUser), []);
+  useEffect(
+    () =>
+      boardCloud.onAuthError((code) => {
+        const msg =
+          code === 'auth/operation-not-allowed'
+            ? "Google sign-in isn't enabled in the Firebase project yet (Console > Authentication > Sign-in method)."
+            : code === 'auth/unauthorized-domain'
+              ? 'This site needs to be added to the Firebase authorized domains list.'
+              : code === 'auth/popup-blocked'
+                ? 'The sign-in window was blocked. Allow popups and try again.'
+                : code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request'
+                  ? 'Sign-in was cancelled.'
+                  : code === 'auth/network-request-failed'
+                    ? 'Network hiccup during sign-in. Try again.'
+                    : `Google sign-in failed (${code}).`;
+        announce(msg);
+      }),
+    [announce],
+  );
   const handleStudioSignIn = useCallback(() => {
     boardCloud.signIn().then((ok) => {
       if (!ok) announce('Google sign-in did not open. Try again.');

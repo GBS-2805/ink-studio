@@ -264,7 +264,10 @@ function boot(): Promise<void> {
       initializeApp(firebaseConfig);
       auth = getAuth();
       // Complete a redirect-based Google sign-in when the page returns.
-      getRedirectResult(auth).catch(() => {});
+      getRedirectResult(auth).catch((e) => {
+        const code = (e as { code?: string })?.code || 'auth/unknown';
+        authErrorCb?.(code);
+      });
       onAuthStateChanged(auth, async (user) => {
         const isGoogle = !!user && user.providerData.some((p) => p?.providerId === 'google.com');
         if (user) {
@@ -496,8 +499,23 @@ export async function signIn(): Promise<boolean> {
   } catch (e) {
     const code = (e as { code?: string })?.code || 'unknown';
     console.warn('[ink-studio] Google sign-in failed:', code);
+    authErrorCb?.(code);
     return false;
   }
+}
+
+/**
+ * Sign-in failures used to be swallowed (getRedirectResult caught-and-dropped,
+ * signIn warned to console only), leaving the user a misleading "try again"
+ * toast. Subscribers get the raw firebase code so the UI can say WHY.
+ */
+let authErrorCb: ((code: string) => void) | null = null;
+
+export function onAuthError(cb: (code: string) => void): () => void {
+  authErrorCb = cb;
+  return () => {
+    if (authErrorCb === cb) authErrorCb = null;
+  };
 }
 
 export async function signOut(): Promise<void> {
@@ -561,5 +579,6 @@ export const boardCloud = {
   signIn,
   signOut,
   onUser,
+  onAuthError,
   uploadPoster,
 };
