@@ -501,7 +501,7 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
       return {
         x: crestX + (spot.x - crestX) * t,
         y: crestY + (spot.y - crestY) * t,
-        scale: 0.82 + 0.48 * Math.exp(-(sepT * sepT) / 484),
+        scale: 0.95 + 0.35 * Math.exp(-(sepT * sepT) / 484),
       };
     };
 
@@ -1155,7 +1155,7 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
                 className="inline-block will-change-transform"
                 style={{ transform: 'scale(var(--orb-s, 1))' }}
               >
-                <Icon size={item.active ? 19 : 13.5} strokeWidth={item.active ? 2.5 : 2.0} />
+                <Icon size={item.active ? 19 : 16} strokeWidth={item.active ? 2.5 : 2.1} />
               </span>
             )}
           </button>
