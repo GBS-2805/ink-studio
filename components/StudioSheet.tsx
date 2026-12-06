@@ -436,6 +436,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
   const [kitFilter, setKitFilter] = useState<BenchoCat>('all');
   const [kitShelf, setKitShelf] = useState<KitPurpose>('inputs');
   const [bsFam, setBsFam] = useState<string>('all');
+  const [buFam, setBuFam] = useState<string>('all');
   const [kitScreen, setKitScreen] = useState<'all' | KitScreen>('all');
   const BS_FAMS: [string, string][] = [
   ['all', 'All'],
@@ -443,6 +444,12 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
   ['dialog', 'Dialog'], ['file-upload', 'File upload'], ['form-layout', 'Forms'], ['grid-list', 'Grid lists'],
   ['login', 'Login'], ['onboarding', 'Onboarding'], ['sidebar', 'Sidebar'], ['stats', 'Stats'], ['table', 'Tables'],
 ];
+
+  const BU_FAMS: [string, string][] = [
+    ['all', 'All'],
+    ['components', 'Components'], ['blocks', 'Blocks'], ['charts', 'Charts'],
+    ['agents', 'Agents'], ['micro', 'Micro'],
+  ];
 
 const RB_COUNT = BENCHO_BLOCKS.filter((b) => b.source === 'reactbits').length;
   const benchoVisible = BENCHO_BLOCKS.filter(
@@ -452,7 +459,7 @@ const RB_COUNT = BENCHO_BLOCKS.filter((b) => b.source === 'reactbits').length;
     (b) => b.source === 'reactbits' && kitPurposeOf(b.id) === kitShelf && (kitScreen === 'all' || kitScreensOf(b).includes(kitScreen)),
   );
   const [industrialFilter, setIndustrialFilter] = useState<'all' | KitCategory>('all');
-  const [catKit, setCatKit] = useState<'bencho' | 'reactbits' | 'landingkit' | 'blocksso'>('bencho');
+  const [catKit, setCatKit] = useState<'bencho' | 'reactbits' | 'landingkit' | 'blocksso' | 'beui'>('bencho');
   const [lkStyle, setLkStyle] = useState<CatalogueKitId>('industrial');
   const lkKit: CatalogueKitId = lkStyle;
   const [catFilter, setCatFilter] = useState<'all' | 'Primitive' | 'Block' | 'Interface'>('all');
@@ -712,13 +719,16 @@ const RB_COUNT = BENCHO_BLOCKS.filter((b) => b.source === 'reactbits').length;
               <input defaultValue={/^#[0-9a-fA-F]{6}$/.test(cur) ? cur : ''} placeholder="hex" onBlur={(e) => { const v = e.target.value.trim(); if (/^#[0-9a-fA-F]{6}$/.test(v) && v !== cur) onHex(v); }} className="min-w-0 flex-1 rounded-md border border-black/10 bg-white/70 px-2 py-1 text-xs text-slate-800 dark:border-white/10 dark:bg-zinc-800/70 dark:text-zinc-100" />
             </div>
           );
-          const rangeRow = (label: string, value: number, min: number, max: number, onV: (v: number) => void, suffix = '') => (
+          const rangeRow = (label: string, value: number, min: number, max: number, onV: (v: number) => void, suffix = '') => {
+            const clamped = Math.max(min, Math.min(max, Number.isFinite(value) ? value : min));
+            return (
             <div className="flex items-center gap-2">
               <span className="w-16 text-[10px] font-mono-tabular uppercase tracking-wider text-slate-400 dark:text-zinc-500">{label}</span>
-              <input type="range" min={min} max={max} step={1} value={value} onChange={(e) => onV(parseFloat(e.target.value))} className="min-w-0 flex-1 accent-[#E3B4F5]" />
-              <span className="w-12 text-right text-[10px] font-mono-tabular text-slate-500 dark:text-zinc-400">{Math.round(value * (suffix === '%' ? 100 : 1))}{suffix}</span>
+              <input type="range" min={min} max={max} step={1} value={clamped} onChange={(e) => onV(parseFloat(e.target.value))} className="min-w-0 flex-1 accent-[#E3B4F5]" />
+              <span className="w-12 text-right text-[10px] font-mono-tabular text-slate-500 dark:text-zinc-400">{Math.round(clamped * (suffix === '%' ? 100 : 1))}{suffix}</span>
             </div>
           );
+          };
           const popularIcons = ['Arrow Right', 'Check', 'Plus', 'X', 'Star', 'Heart', 'Search', 'Bell', 'Mail', 'Trash 2', 'Download', 'Play', 'Settings', 'Calendar', 'User', 'Lock'];
           return (
             <section className="space-y-3 rounded-xl border border-[#E3B4F5]/40 bg-[#E3B4F5]/5 p-3">
@@ -736,8 +746,8 @@ const RB_COUNT = BENCHO_BLOCKS.filter((b) => b.source === 'reactbits').length;
               {atom.kind === 'text' || atom.text ? (
                 <div className="flex items-center gap-2">
                   <span className="w-16 text-[10px] font-mono-tabular uppercase tracking-wider text-slate-400 dark:text-zinc-500">font size</span>
-                  <input type="range" min={8} max={72} step={1} value={parseFloat(String(css['font-size'] ?? atom.fontSize)) || atom.fontSize} onChange={(e) => setCss('font-size', e.target.value + 'px')} className="min-w-0 flex-1 accent-[#E3B4F5]" />
-                  <span className="w-10 text-right text-[10px] font-mono-tabular text-slate-500 dark:text-zinc-400">{Math.round(parseFloat(String(css['font-size'] ?? atom.fontSize)) || atom.fontSize)}px</span>
+                  <input type="range" min={8} max={72} step={1} value={Math.max(8, Math.min(72, parseFloat(String(css['font-size'] ?? atom.fontSize)) || atom.fontSize))} onChange={(e) => setCss('font-size', e.target.value + 'px')} className="min-w-0 flex-1 accent-[#E3B4F5]" />
+                  <span className="w-10 text-right text-[10px] font-mono-tabular text-slate-500 dark:text-zinc-400">{Math.round(Math.max(8, Math.min(72, parseFloat(String(css['font-size'] ?? atom.fontSize)) || atom.fontSize)))}px</span>
                 </div>
               ) : null}
               {atom.kind === 'text' || atom.text ? (
@@ -753,7 +763,7 @@ const RB_COUNT = BENCHO_BLOCKS.filter((b) => b.source === 'reactbits').length;
               {rangeRow('radius', parseFloat(String(css['border-radius'] ?? atom.radius)) || 0, 0, 48, (v) => setCss('border-radius', v ? v + 'px' : undefined), 'px')}
               {rangeRow('border', parseFloat(String(css['border-width'] ?? atom.strokeW)) || 0, 0, 8, (v) => setCss('border-width', v ? v + 'px' : undefined), 'px')}
               {parseFloat(String(css['border-width'] ?? atom.strokeW)) > 0 && hexRow('border color', css['border-color'] || (atom.stroke === 'transparent' ? '#888888' : atom.stroke), (v) => setCss('border-color', v))}
-              {rangeRow('opacity', parseFloat(String(css.opacity ?? atom.opacity)) || 1, 10, 100, (v) => setCss('opacity', v >= 100 ? undefined : String(v / 100)), '%')}
+              {rangeRow('opacity', (() => { const o = parseFloat(String(css.opacity ?? atom.opacity)) || 1; return o <= 1 ? o * 100 : o; })(), 10, 100, (v) => setCss('opacity', v >= 100 ? undefined : String(v / 100)), '%')}
               {atom.kind === 'icon' && (
                 <div className="space-y-1.5">
                   <span className="text-[10px] font-mono-tabular uppercase tracking-wider text-slate-400 dark:text-zinc-500">swap icon</span>
@@ -2843,11 +2853,11 @@ const RB_COUNT = BENCHO_BLOCKS.filter((b) => b.source === 'reactbits').length;
           <div className="space-y-4">
             <section className="space-y-2.5">
               <div className="flex items-center gap-1.5 overflow-x-auto pb-1 studio-scroll">
-                {([['bencho', 'Bencho'], ['reactbits', 'Reactbits'], ['landingkit', 'Landkit'], ['blocksso', 'Blocks.so']] as const).map(([bid, blabel]) => (
+                {([['bencho', 'Bencho'], ['reactbits', 'Reactbits'], ['landingkit', 'Landkit'], ['blocksso', 'Blocks.so'], ['beui', 'beUI']] as const).map(([bid, blabel]) => (
                   <button
                     key={bid}
                     type="button"
-                    onClick={() => { setCatKit(bid); setCatFilter('all'); setKitScreen('all'); setKitShelf(bid === 'bencho' ? 'inputs' : bid === 'reactbits' ? 'textfx' : 'inputs'); setBsFam('all'); }}
+                    onClick={() => { setCatKit(bid); setCatFilter('all'); setKitScreen('all'); setKitShelf(bid === 'bencho' ? 'inputs' : bid === 'reactbits' ? 'textfx' : 'inputs'); setBsFam('all'); setBuFam('all'); }}
                     className={`min-h-[36px] px-3.5 rounded-full text-[12px] font-semibold whitespace-nowrap border transition-colors focus-ring ${
                       catKit === bid
                         ? 'bg-[var(--wheel-accent)] text-[#18181B] border-[var(--wheel-accent)]'
@@ -3074,6 +3084,71 @@ const RB_COUNT = BENCHO_BLOCKS.filter((b) => b.source === 'reactbits').length;
                       <div className="relative m-1.5 mb-0 h-[86px] rounded-lg bg-white border border-black/5 overflow-hidden flex items-center justify-center">
                         <span className="text-[10px] font-mono-tabular text-slate-400">{b.cats?.[0] || b.cat}</span>
                         <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-full text-[8px] font-mono-tabular bg-[#18181B]/90 text-[#F4EFE6] border border-white/40">blocks.so</span>
+                      </div>
+                      <div className="px-2 pt-1.5 pb-2">
+                        <div className="flex items-baseline justify-between gap-1">
+                          <span className="text-xs font-bold text-[#13151A] dark:text-[#F4EFE6] truncate">{b.name}</span>
+                          <span className="text-[9px] font-mono-tabular uppercase text-amber-500 shrink-0">{b.cat}</span>
+                        </div>
+                        <div className="text-[10px] text-slate-500 dark:text-zinc-400 truncate">{b.desc}</div>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+                );
+              })()}
+            </section>
+            )}
+        {catKit === 'beui' && (
+            <section className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-semibold font-mono-tabular uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                  Block Kit // beUI
+                </h3>
+                <span className="text-[10px] font-mono-tabular text-slate-500 dark:text-zinc-500">beui.dev</span>
+              </div>
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 studio-scroll">
+                {BU_FAMS.map(([fid, flabel]) => {
+                  const n = BENCHO_BLOCKS.filter((b) => b.source === 'beui' && b.cat === fid).length;
+                  if (n === 0) return null;
+                  return (
+                    <button
+                      key={fid}
+                      type="button"
+                      onClick={() => setBuFam(fid)}
+                      className={`min-h-[36px] px-2.5 rounded-full text-[11px] font-mono-tabular font-semibold whitespace-nowrap border transition-colors focus-ring ${
+                        buFam === fid
+                          ? 'bg-[var(--wheel-accent)] text-[#18181B] border-[var(--wheel-accent)]'
+                          : 'border-slate-200 dark:border-white/10 bg-white/60 dark:bg-[#111214] text-slate-600 dark:text-zinc-300'
+                      }`}
+                    >
+                      {flabel} {n}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[11px] font-mono-tabular text-slate-500 dark:text-zinc-500">
+                136 components · MIT · animated React, live on the board, atoms editable
+              </p>
+              {(() => {
+                const buVisible = BENCHO_BLOCKS.filter((b) => b.source === 'beui' && (buFam === 'all' || b.cat === buFam));
+                return (
+                <div className="grid grid-cols-2 gap-2">
+                  {buVisible.map((b) => (
+                    <button
+                      key={b.id}
+                      type="button"
+                      onClick={() => onDropBencho(b.id)}
+                      className="rounded-xl border border-slate-200 dark:border-white/10 bg-white/60 dark:bg-[#111214] hover:border-[var(--wheel-accent)] overflow-hidden text-left transition-colors focus-ring"
+                    >
+                      <div className="relative m-1.5 mb-0 h-[86px] rounded-lg overflow-hidden border border-black/5 bg-white">
+                        <img
+                          src={`${import.meta.env.BASE_URL}beui/t/${b.id.replace(/^be-/, '')}.jpg`}
+                          alt={b.name}
+                          loading="lazy"
+                          className="absolute inset-0 h-full w-full object-cover object-top"
+                        />
+                        <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-full text-[8px] font-mono-tabular bg-[#18181B]/90 text-[#F4EFE6] border border-white/40">beUI</span>
                       </div>
                       <div className="px-2 pt-1.5 pb-2">
                         <div className="flex items-baseline justify-between gap-1">

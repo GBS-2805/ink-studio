@@ -347,7 +347,7 @@ const BenchoMount: React.FC<{
           style={{
             position: 'absolute',
             top: -30,
-            left: 0,
+            left: 30,
             minHeight: 24,
             padding: '2px 9px',
             borderRadius: 999,

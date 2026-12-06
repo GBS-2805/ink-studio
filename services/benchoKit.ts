@@ -18,16 +18,16 @@ export type BenchoKind =
   | 'stack' | 'wave' | 'glass' | 'steps' | 'palette' | 'field' | 'code' | 'pill'
   | 'dock' | 'menu' | 'coins' | 'toast' | 'eyes' | 'particles' | 'accordion'
   | 'node' | 'bars' | 'scrub' | 'bill' | 'compare' | 'sign' | 'pull' | 'ball'
-  | 'select' | 'ratio' | 'rb' | 'bs';
+  | 'select' | 'ratio' | 'rb' | 'bs' | 'be';
 
 export interface BenchoBlock {
   id: string;
   name: string;
-  cat: Exclude<BenchoCat, 'all' | 'sounds'> | 'ai' | 'chat' | 'command-menu' | 'dashboard' | 'dialog' | 'file-upload' | 'form-layout' | 'grid-list' | 'login' | 'onboarding' | 'sidebar' | 'stats' | 'table';
+  cat: Exclude<BenchoCat, 'all' | 'sounds'> | 'ai' | 'chat' | 'command-menu' | 'dashboard' | 'dialog' | 'file-upload' | 'form-layout' | 'grid-list' | 'login' | 'onboarding' | 'sidebar' | 'stats' | 'table' | 'components' | 'blocks' | 'charts' | 'agents' | 'micro';
   desc: string;
   kind: BenchoKind;
   accent?: string;
-  source?: 'bencho' | 'reactbits' | 'blocksso';
+  source?: 'bencho' | 'reactbits' | 'blocksso' | 'beui';
   cats?: string[];
   screens?: KitScreen[];
 }
@@ -196,6 +196,142 @@ export const BENCHO_BLOCKS: BenchoBlock[] = [
   { id: 'bs-table-03', name: "Table with Filters", cat: 'table', kind: 'bs', desc: "A table with filters block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["tables"] },
   { id: 'bs-table-04', name: "Table with Grouped Rows", cat: 'table', kind: 'bs', desc: "A table with grouped rows block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["tables"] },
   { id: 'bs-table-05', name: "Data Table", cat: 'table', kind: 'bs', desc: "A data table block.", source: 'blocksso', screens: ['touch', 'self'], cats: ["tables"] },
+  { id: 'be-agent-activity', name: "Agent Activity", cat: 'agents', kind: 'be', desc: "One adaptive activity stream for reasoning, searches, tool calls, structured execution...", source: 'beui', screens: ['touch', 'self'], cats: ["agents"] },
+  { id: 'be-ai-sidebar', name: "AI Sidebar", cat: 'agents', kind: 'be', desc: "A collapsible AI workspace sidebar for folders, projects, files, and bookmarks with...", source: 'beui', screens: ['touch', 'self'], cats: ["agents"] },
+  { id: 'be-citations', name: "Citations", cat: 'agents', kind: 'be', desc: "Inline citation markers paired with a collapsible, progressively rendered reference...", source: 'beui', screens: ['touch', 'self'], cats: ["agents"] },
+  { id: 'be-context-meter', name: "Context Meter", cat: 'agents', kind: 'be', desc: "A pill with a ring that shows how much of a model\'s context window a chat uses. The...", source: 'beui', screens: ['touch', 'self'], cats: ["agents"] },
+  { id: 'be-file-diff', name: "File Diff", cat: 'agents', kind: 'be', desc: "A syntax-highlighted file change disclosure with progressive rows, line numbers, live...", source: 'beui', screens: ['touch', 'self'], cats: ["agents"] },
+  { id: 'be-image-generation', name: "Image Generation", cat: 'agents', kind: 'be', desc: "A stable generated-image surface that moves from queued work through progressive...", source: 'beui', screens: ['touch', 'self'], cats: ["agents"] },
+  { id: 'be-message', name: "Message", cat: 'agents', kind: 'be', desc: "Composable conversation primitives for message rows, grouped bubbles, avatars,...", source: 'beui', screens: ['touch', 'self'], cats: ["agents"] },
+  { id: 'be-message-bubble', name: "Message Bubble", cat: 'agents', kind: 'be', desc: "A focused conversational surface with visual tones, independent alignment, grouped...", source: 'beui', screens: ['touch', 'self'], cats: ["agents"] },
+  { id: 'be-message-scroller', name: "Message Scroller", cat: 'agents', kind: 'be', desc: "A reader-aware conversation viewport that follows streamed output at the live edge and...", source: 'beui', screens: ['touch', 'self'], cats: ["agents"] },
+  { id: 'be-prompt-input', name: "Prompt Input", cat: 'agents', kind: 'be', desc: "An auto-growing agent composer with prompt actions, model selection, keyboard...", source: 'beui', screens: ['touch', 'self'], cats: ["agents"] },
+  { id: 'be-streaming-response', name: "Streaming Response", cat: 'agents', kind: 'be', desc: "A stable response surface with completion actions, rendered content, and an expandable...", source: 'beui', screens: ['touch', 'self'], cats: ["agents"] },
+  { id: 'be-todo-list', name: "Todo List", cat: 'agents', kind: 'be', desc: "A collapsible agent task plan with morphing status marks, a completion count, compact...", source: 'beui', screens: ['touch', 'self'], cats: ["agents"] },
+  { id: 'be-voice-note', name: "Voice Note", cat: 'agents', kind: 'be', desc: "A mic button that opens into a recording bar with a timer, a live waveform, discard and...", source: 'beui', screens: ['touch', 'self'], cats: ["agents"] },
+  { id: 'be-voice-orb', name: "Voice Orb", cat: 'agents', kind: 'be', desc: "Breathing liquid voice visualization with flowing highlights, custom pigments and a...", source: 'beui', screens: ['touch', 'self'], cats: ["agents"] },
+  { id: 'be-availability-scheduler', name: "Availability Scheduler", cat: 'blocks', kind: 'be', desc: "Weekly availability editor where each day springs between available and unavailable,...", source: 'beui', screens: ['touch', 'self'], cats: ["blocks"] },
+  { id: 'be-bloom-menu', name: "Bloom Menu", cat: 'blocks', kind: 'be', desc: "A button that morphs open into a menu and blooms iris-out from the center, the grid...", source: 'beui', screens: ['touch', 'self'], cats: ["blocks"] },
+  { id: 'be-card-dealer', name: "Card Dealer", cat: 'blocks', kind: 'be', desc: "A card table with a face-down deck, a fanned hand and a discard pile. Cards arc across...", source: 'beui', screens: ['touch', 'self'], cats: ["blocks"] },
+  { id: 'be-card-folder', name: "Card Folder", cat: 'blocks', kind: 'be', desc: "A landscape card tucked into a stitched purse pocket that lifts forward as the purse...", source: 'beui', screens: ['touch', 'self'], cats: ["blocks"] },
+  { id: 'be-command-palette', name: "Command Palette", cat: 'blocks', kind: 'be', desc: "⌘K palette with fuzzy filter, a gliding active row, key hints and a height that holds...", source: 'beui', screens: ['touch', 'self'], cats: ["blocks"] },
+  { id: 'be-dynamic-island', name: "Dynamic Island", cat: 'blocks', kind: 'be', desc: "iOS-style island pill that morphs between live activity views with bouncy shell resize...", source: 'beui', screens: ['touch', 'self'], cats: ["blocks"] },
+  { id: 'be-expandable-action-bar', name: "Expandable Action Bar", cat: 'blocks', kind: 'be', desc: "Compact icon actions that expand into labeled controls on hover or focus with shared...", source: 'beui', screens: ['touch', 'self'], cats: ["blocks"] },
+  { id: 'be-expandable-tabs', name: "Expandable Tabs", cat: 'blocks', kind: 'be', desc: "Icon tab bar where the active tab expands to a labelled pill, with a panel above that...", source: 'beui', screens: ['touch', 'self'], cats: ["blocks"] },
+  { id: 'be-feedback-widget', name: "Feedback Widget", cat: 'blocks', kind: 'be', desc: "Corner trigger that morphs open into a feedback popup with message entry and animated...", source: 'beui', screens: ['touch', 'self'], cats: ["blocks"] },
+  { id: 'be-file-upload', name: "File Upload", cat: 'blocks', kind: 'be', desc: "Two file upload patterns: an attachment workspace for mixed files, links, audio and...", source: 'beui', screens: ['touch', 'self'], cats: ["blocks"] },
+  { id: 'be-flight-seat-map', name: "Flight Seat Map", cat: 'blocks', kind: 'be', desc: "3D aircraft cabin for picking seats on a booking: the floor tips away like a view down...", source: 'beui', screens: ['touch', 'self'], cats: ["blocks"] },
+  { id: 'be-infinite-masonry', name: "Infinite Masonry", cat: 'blocks', kind: 'be', desc: "Responsive virtualized masonry that measures variable-height cards and loads more data...", source: 'beui', screens: ['touch', 'self'], cats: ["blocks"] },
+  { id: 'be-knockout-bracket', name: "Fixtures", cat: 'blocks', kind: 'be', desc: "Animated tournament fixtures in two styles: a knockout bracket that pages through...", source: 'beui', screens: ['touch', 'self'], cats: ["blocks"] },
+  { id: 'be-morphing-search', name: "Morphing Search", cat: 'blocks', kind: 'be', desc: "Search field or compact icon that morphs into a glass results surface, whether opened...", source: 'beui', screens: ['touch', 'self'], cats: ["blocks"] },
+  { id: 'be-morphing-tabs', name: "Morphing Tabs", cat: 'blocks', kind: 'be', desc: "Reorderable tabs whose selected item grows into a white content surface, with the...", source: 'beui', screens: ['touch', 'self'], cats: ["blocks"] },
+  { id: 'be-notification-stack', name: "Notification Stack", cat: 'blocks', kind: 'be', desc: "Compact notification cards that spring from a stacked summary into a readable list on...", source: 'beui', screens: ['touch', 'self'], cats: ["blocks"] },
+  { id: 'be-otp-input', name: "OTP Input", cat: 'blocks', kind: 'be', desc: "One-time-code input with a gliding focus ring, digits that roll in per slot, error...", source: 'beui', screens: ['touch', 'self'], cats: ["blocks"] },
+  { id: 'be-overflow-actions', name: "Overflow Actions", cat: 'blocks', kind: 'be', desc: "Connected pill rail for primary actions that springs open to reveal extra...", source: 'beui', screens: ['touch', 'self'], cats: ["blocks"] },
+  { id: 'be-prediction-market', name: "Prediction Market", cat: 'blocks', kind: 'be', desc: "Animated market listing cards with outcome CTAs, probabilities and bookmarks, plus a...", source: 'beui', screens: ['touch', 'self'], cats: ["blocks"] },
+  { id: 'be-project-folder', name: "Project Folder", cat: 'blocks', kind: 'be', desc: "An interactive project folder that opens its file fan on hover or focus, expands into a...", source: 'beui', screens: ['touch', 'self'], cats: ["blocks"] },
+  { id: 'be-signup-form', name: "Sign Up Form", cat: 'blocks', kind: 'be', desc: "Composed sign-up form that flags a field only once it is left, then clears the moment...", source: 'beui', screens: ['touch', 'self'], cats: ["blocks"] },
+  { id: 'be-swap', name: "Multi-chain Swap", cat: 'blocks', kind: 'be', desc: "Cross-chain swap widget with chain + token selectors, morphing views, animated flip and...", source: 'beui', screens: ['touch', 'self'], cats: ["blocks"] },
+  { id: 'be-swipe-deck', name: "Swipe Deck", cat: 'blocks', kind: 'be', desc: "A stack of cards to swipe left or right, like a dating or discovery app. The top card...", source: 'beui', screens: ['touch', 'self'], cats: ["blocks"] },
+  { id: 'be-swipeable-list', name: "Swipeable List", cat: 'blocks', kind: 'be', desc: "Mobile-style list rows that swipe left or right to reveal contextual action...", source: 'beui', screens: ['touch', 'self'], cats: ["blocks"] },
+  { id: 'be-wallet-card', name: "Wallet Card", cat: 'blocks', kind: 'be', desc: "Wallet overview card with an account switcher and search that morph open from their...", source: 'beui', screens: ['touch', 'self'], cats: ["blocks"] },
+  { id: 'be-bar-chart', name: "Bar Chart", cat: 'charts', kind: 'be', desc: "Grouped, stacked and horizontal bars that grow in, rescale and reorder with...", source: 'beui', screens: ['touch', 'self'], cats: ["charts"] },
+  { id: 'be-bump-chart', name: "Bump Chart", cat: 'charts', kind: 'be', desc: "Animated rankings with curved paths, interactive rank dots, and...", source: 'beui', screens: ['touch', 'self'], cats: ["charts"] },
+  { id: 'be-candlestick-chart', name: "Candlestick Chart", cat: 'charts', kind: 'be', desc: "Live OHLC candles with volume, a last-price line, and a crosshair...", source: 'beui', screens: ['touch', 'self'], cats: ["charts"] },
+  { id: 'be-composition-chart', name: "Composition Chart", cat: 'charts', kind: 'be', desc: "Stacked bar and area shares with period tooltips and a compact interactive...", source: 'beui', screens: ['touch', 'self'], cats: ["charts"] },
+  { id: 'be-donut-chart', name: "Donut Chart", cat: 'charts', kind: 'be', desc: "Rounded share segments with a linked center readout and...", source: 'beui', screens: ['touch', 'self'], cats: ["charts"] },
+  { id: 'be-funnel-chart', name: "Funnel Chart", cat: 'charts', kind: 'be', desc: "Vertical and horizontal funnels with curved stages and animated number...", source: 'beui', screens: ['touch', 'self'], cats: ["charts"] },
+  { id: 'be-heat-calendar', name: "Heat Calendar", cat: 'charts', kind: 'be', desc: "Composable activity calendar with Grid, Legend, and Tooltip parts, controlled range...", source: 'beui', screens: ['touch', 'self'], cats: ["charts"] },
+  { id: 'be-line-chart', name: "Line Chart", cat: 'charts', kind: 'be', desc: "Line and area charts that morph with your data, with a snapping crosshair and value...", source: 'beui', screens: ['touch', 'self'], cats: ["charts"] },
+  { id: 'be-liquidity-heatmap', name: "Liquidity Heatmap", cat: 'charts', kind: 'be', desc: "Animated liquidity bands across price and time, with a price trace and depth...", source: 'beui', screens: ['touch', 'self'], cats: ["charts"] },
+  { id: 'be-order-book', name: "Order Book", cat: 'charts', kind: 'be', desc: "Animated order book with bid and ask depth, spread, and volume...", source: 'beui', screens: ['touch', 'self'], cats: ["charts"] },
+  { id: 'be-price-target-fan', name: "Price Target Fan", cat: 'charts', kind: 'be', desc: "Composable price target chart with Header, Plot, SVG, Axes, History, Targets, Now,...", source: 'beui', screens: ['touch', 'self'], cats: ["charts"] },
+  { id: 'be-returns-calendar', name: "Returns Calendar", cat: 'charts', kind: 'be', desc: "Composable monthly returns calendar with Grid and Tooltip parts, controlled month or...", source: 'beui', screens: ['touch', 'self'], cats: ["charts"] },
+  { id: 'be-sankey-chart', name: "Sankey Chart", cat: 'charts', kind: 'be', desc: "Weighted flows between stages that draw in and morph with your...", source: 'beui', screens: ['touch', 'self'], cats: ["charts"] },
+  { id: 'be-sparkline', name: "Sparkline", cat: 'charts', kind: 'be', desc: "A compact inline trend for stat cards and tables, with a change badge and optional...", source: 'beui', screens: ['touch', 'self'], cats: ["charts"] },
+  { id: 'be-status-bar', name: "Status Bar", cat: 'charts', kind: 'be', desc: "Animated status history with rounded bars and period...", source: 'beui', screens: ['touch', 'self'], cats: ["charts"] },
+  { id: 'be-treemap', name: "Treemap", cat: 'charts', kind: 'be', desc: "Proportional tiles that morph with your data, with value and share...", source: 'beui', screens: ['touch', 'self'], cats: ["charts"] },
+  { id: 'be-volume-profile', name: "Volume Profile", cat: 'charts', kind: 'be', desc: "Animated volume by price, with point of control and value area...", source: 'beui', screens: ['touch', 'self'], cats: ["charts"] },
+  { id: 'be-action-swap', name: "Action Swap", cat: 'components', kind: 'be', desc: "CTA button and slot primitives for swapping text and icons with blur...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-adaptive-stepper', name: "Adaptive Stepper", cat: 'components', kind: 'be', desc: "Composable numeric stepper whose fixed footprint adapts at its minimum and maximum...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-alert', name: "Animated Alert", cat: 'components', kind: 'be', desc: "Composable feedback with smooth...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-animated-badge', name: "Animated Badge", cat: 'components', kind: 'be', desc: "Status badge with animated state icons, pulse feedback and compact size...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-animated-sidebar', name: "Animated Sidebar", cat: 'components', kind: 'be', desc: "A composable application sidebar with morphing nested navigation that folds into an...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-animated-toast-stack', name: "Animated Toast Stack", cat: 'components', kind: 'be', desc: "Toasts in one morphing island: a pill that springs into a card, opens into a list on...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-arc-picker', name: "Arc Picker", cat: 'components', kind: 'be', desc: "Radial text picker with top, bottom, left or right curves, smooth wheel movement and...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-aspect-ratio', name: "Aspect Ratio", cat: 'components', kind: 'be', desc: "Responsive media with smooth aspect ratio...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-avatar-group', name: "Animated Avatar Group", cat: 'components', kind: 'be', desc: "Overlapping avatars that fan apart on hover, lift with a name tooltip, and expand from...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-before-after-slider', name: "Before After Slider", cat: 'components', kind: 'be', desc: "Compare two images with a draggable divider. Drag or click anywhere on the frame, use...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-bookshelf', name: "Bookshelf", cat: 'components', kind: 'be', desc: "A shelf of book spines. Click one and it slides out and turns in 3D to show its cover...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-bottom-sheet', name: "Bottom Sheet", cat: 'components', kind: 'be', desc: "Vaul-inspired draggable bottom sheet with snap points, inertia and glass...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-bounce-sidebar', name: "Bounce Sidebar", cat: 'components', kind: 'be', desc: "A vertical sidebar whose active dot jumps between destinations on a curved,...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-bouncy-accordion', name: "Bouncy Accordion", cat: 'components', kind: 'be', desc: "Single-open accordion with weighted spring layout, icon rows and reduced-motion-safe...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-breadcrumb', name: "Animated Breadcrumb", cat: 'components', kind: 'be', desc: "Composable breadcrumb navigation with soft path transitions, a hoverable overflow...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-card', name: "Card", cat: 'components', kind: 'be', desc: "Composable card with header, title, description, action, content and footer parts....", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-center-morph-modal', name: "Center Morph Modal", cat: 'components', kind: 'be', desc: "A composable modal whose full-size surface unfolds from its exact center toward every...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-checkbox', name: "Checkbox", cat: 'components', kind: 'be', desc: "Form choice control with a draw-on checkmark, spring press feedback and indeterminate...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-collapsible', name: "Animated Collapsible", cat: 'components', kind: 'be', desc: "Expandable content with a smooth...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-color-picker', name: "Color Picker", cat: 'components', kind: 'be', desc: "Composable color picker whose trigger chip morphs into the saturation and brightness...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-color-selector', name: "Animated Color Selector", cat: 'components', kind: 'be', desc: "Composable color swatches with a spring-gliding selection ring, press feedback, native...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-combobox', name: "Combobox", cat: 'components', kind: 'be', desc: "Searchable combobox with a morphing portal, grouped filtering, keyboard navigation, and...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-context-menu', name: "Animated Context Menu", cat: 'components', kind: 'be', desc: "Composable context-menu primitives with a pointer-origin clip morph, a gliding active...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-cylinder-carousel', name: "Cylinder Carousel", cat: 'components', kind: 'be', desc: "A carousel whose items line the inside of a cylinder, receding into the center and...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-date-range-picker', name: "Date Range Picker", cat: 'components', kind: 'be', desc: "Composable date range picker with opt-in single-date selection, root, trigger, popover...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-dock', name: "Dock", cat: 'components', kind: 'be', desc: "macOS-style dock with grouped actions and a gliding active...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-drawer', name: "Drawer", cat: 'components', kind: 'be', desc: "Side panel that slides in from the left or right with a spring, backdrop blur, body...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-dropdown-menu', name: "Dropdown Menu", cat: 'components', kind: 'be', desc: "Composable dropdown menu that opens from its trigger, with a gliding highlight,...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-expandable-control', name: "Expandable Control", cat: 'components', kind: 'be', desc: "Click-to-expand button and chip controls that reveal a label or trailing action through...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-expanding-arrow-button', name: "Animated CTA Buttons", cat: 'components', kind: 'be', desc: "Expressive call-to-action buttons with expanding, hold, and slide...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-file-tree', name: "File Tree", cat: 'components', kind: 'be', desc: "Composable file and folder primitives with springing branches, a gliding selection, and...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-input', name: "Input", cat: 'components', kind: 'be', desc: "Text input with label, left/right icons, optional stable error row, error shake and...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-loader', name: "Loader", cat: 'components', kind: 'be', desc: "Loading indicator with seventeen variants: spinner, dots, bars, dot-matrix, dither,...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-marquee', name: "Marquee", cat: 'components', kind: 'be', desc: "Infinite horizontal or vertical scroll with...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-morphing-modal', name: "Morphing Modal", cat: 'components', kind: 'be', desc: "Family-app-style modal. A single panel that morphs its height as you navigate between...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-multi-select', name: "Multi Select", cat: 'components', kind: 'be', desc: "Composable multi-select primitives with searchable options, removable animated tokens,...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-number', name: "Number Animation", cat: 'components', kind: 'be', desc: "Animated number primitives for count-up values, rolling tickers, and fixed-slot digit...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-pagination', name: "Animated Pagination", cat: 'components', kind: 'be', desc: "Page navigation with a gliding current-page pill, page numbers that slide as the window...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-popover', name: "Popover", cat: 'components', kind: 'be', desc: "Gooey popover whose panel oozes out of the trigger through an SVG goo filter with a...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-preview-rail', name: "Preview Rail", cat: 'components', kind: 'be', desc: "Codex app-inspired navigation rail with compact ticks that form a hover pyramid and...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-pull-to-refresh', name: "Pull to Refresh", cat: 'components', kind: 'be', desc: "Native-feeling pull-to-refresh container with drag resistance, threshold feedback and...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-qr-code', name: "QR Code", cat: 'components', kind: 'be', desc: "A rounded-dot QR code on canvas that builds itself piece by piece. Dots and finder eyes...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-radio', name: "Radio Group", cat: 'components', kind: 'be', desc: "Single-select choice control with a gliding layoutId indicator dot and spring press...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-range-slider', name: "Range Slider", cat: 'components', kind: 'be', desc: "Slider with tick dots and a vertical-bar thumb that bounces as it lands on each step....", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-select', name: "Select", cat: 'components', kind: 'be', desc: "Composable select primitives whose panel unfolds out of the trigger on one spring and...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-shader-background', name: "Shader Background", cat: 'components', kind: 'be', desc: "Canvas shader backgrounds (mesh gradient, grain, warp, waves, voronoi, dot orbit and...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-shared-layout-bg', name: "Shared Layout Background", cat: 'components', kind: 'be', desc: "A pill that glides between hovered items via motion\'s shared layout, with blur...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-sortable-stack', name: "Sortable List", cat: 'components', kind: 'be', desc: "Composable sortable list with group, item, drag handle, content and undo parts, plus a...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-switch', name: "Switch", cat: 'components', kind: 'be', desc: "Toggle with a spring-driven thumb and press...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-table', name: "Table", cat: 'components', kind: 'be', desc: "Virtualized data table that stays smooth at 10k+ rows, with sortable headers, row...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-tabs', name: "Tabs", cat: 'components', kind: 'be', desc: "Pill, segment or underline tabs with a spring layoutId indicator and optional...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-text-animation', name: "Text Animation", cat: 'components', kind: 'be', desc: "Animated text primitives for spring reveals, chromatic sweeps, shimmer loading states,...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-theme-toggle', name: "Theme Toggle", cat: 'components', kind: 'be', desc: "Theme toggle button that repaints the whole page through the View Transition API: a...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-tilt-card', name: "Tilt Card", cat: 'components', kind: 'be', desc: "3D perspective tilt on hover with cursor-tracked...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-timeline', name: "Timeline", cat: 'components', kind: 'be', desc: "A draggable timeline of dated events around a focused...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-tooltip', name: "Tooltip", cat: 'components', kind: 'be', desc: "Composable hover, focus and tap tooltip with a subtle scale and fade, collision-aware...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-wave-reveal', name: "Wave Reveal", cat: 'components', kind: 'be', desc: "Carries one screen into the next with a colourful wave: the card pulls toward the...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-wheel-picker', name: "Wheel Picker", cat: 'components', kind: 'be', desc: "iOS-style picker wheel: a 3D drum on native momentum scroll that snaps to the nearest...", source: 'beui', screens: ['touch', 'self'], cats: ["components"] },
+  { id: 'be-add-to-cart', name: "Add to Cart", cat: 'micro', kind: 'be', desc: "An add to cart button that morphs into a quantity stepper: the pill resizes, minus and...", source: 'beui', screens: ['touch', 'self'], cats: ["micro"] },
+  { id: 'be-bookmark-button', name: "Bookmark Button", cat: 'micro', kind: 'be', desc: "A save toggle that drops a filled ribbon into the bookmark from above, cuts a check...", source: 'beui', screens: ['touch', 'self'], cats: ["micro"] },
+  { id: 'be-click-burst', name: "Click Burst", cat: 'micro', kind: 'be', desc: "Wrap any clickable element and each click throws a small burst of stars and dots from...", source: 'beui', screens: ['touch', 'self'], cats: ["micro"] },
+  { id: 'be-confetti', name: "Confetti", cat: 'micro', kind: 'be', desc: "Confetti for success moments, called like a toast: confetti() from any handler throws a...", source: 'beui', screens: ['touch', 'self'], cats: ["micro"] },
+  { id: 'be-copy-button', name: "Copy Button", cat: 'micro', kind: 'be', desc: "Copies text and confirms it: the pill tints, the icon blurs into a check that draws its...", source: 'beui', screens: ['touch', 'self'], cats: ["micro"] },
+  { id: 'be-delete-button', name: "Delete Button", cat: 'micro', kind: 'be', desc: "A bin button that opens into a cross and a tick to confirm, then a spinner while it...", source: 'beui', screens: ['touch', 'self'], cats: ["micro"] },
+  { id: 'be-download-button', name: "Download Button", cat: 'micro', kind: 'be', desc: "A download where the whole button is the progress bar: colour sweeps across with...", source: 'beui', screens: ['touch', 'self'], cats: ["micro"] },
+  { id: 'be-follow-button', name: "Follow Button", cat: 'micro', kind: 'be', desc: "Follow in three beats: the pill closes into a circle with a spinner, a check draws...", source: 'beui', screens: ['touch', 'self'], cats: ["micro"] },
+  { id: 'be-like-button', name: "Like Button", cat: 'micro', kind: 'be', desc: "A heart toggle that pops, throws a ring of sparks and rolls its count up when liked,...", source: 'beui', screens: ['touch', 'self'], cats: ["micro"] },
+  { id: 'be-lock-toggle', name: "Lock Toggle", cat: 'micro', kind: 'be', desc: "A padlock whose shackle drops home with a knock as the body fills solid and the key...", source: 'beui', screens: ['touch', 'self'], cats: ["micro"] },
+  { id: 'be-message-status', name: "Message Status", cat: 'micro', kind: 'be', desc: "Delivery badges for chat: a progress ring closes into a check badge, a second badge...", source: 'beui', screens: ['touch', 'self'], cats: ["micro"] },
+  { id: 'be-mute-toggle', name: "Mute Toggle", cat: 'micro', kind: 'be', desc: "A speaker that recoils as its waves fold back in and a slash cuts through it, then...", source: 'beui', screens: ['touch', 'self'], cats: ["micro"] },
+  { id: 'be-notification-bell', name: "Notification Bell", cat: 'micro', kind: 'be', desc: "A bell that swings from its top with ring waves and a lagging clapper; the badge pops...", source: 'beui', screens: ['touch', 'self'], cats: ["micro"] },
+  { id: 'be-poll-vote', name: "Poll Vote", cat: 'micro', kind: 'be', desc: "A one-tap poll: your ring fills with a check, your bar leads a wave of bars to their...", source: 'beui', screens: ['touch', 'self'], cats: ["micro"] },
+  { id: 'be-reaction-picker', name: "Reaction Picker", cat: 'micro', kind: 'be', desc: "A reaction button whose tray grows out of it in colour; the one you pick arcs onto the...", source: 'beui', screens: ['touch', 'self'], cats: ["micro"] },
+  { id: 'be-refresh-button', name: "Refresh Button", cat: 'micro', kind: 'be', desc: "Arrows that wind back, spin up into a breathing spinner arc, then coast to land upright...", source: 'beui', screens: ['touch', 'self'], cats: ["micro"] },
+  { id: 'be-send-button', name: "Send Button", cat: 'micro', kind: 'be', desc: "A send you can watch go: the paper plane winds up and takes off with a contrail, dots...", source: 'beui', screens: ['touch', 'self'], cats: ["micro"] },
+  { id: 'be-share-button', name: "Share Button", cat: 'micro', kind: 'be', desc: "A round share button that fans its actions out on an arc, names each on hover, and...", source: 'beui', screens: ['touch', 'self'], cats: ["micro"] },
+  { id: 'be-star-rating', name: "Star Rating", cat: 'micro', kind: 'be', desc: "A star rating where a new score waves down the row: stars hop and fill in turn, the...", source: 'beui', screens: ['touch', 'self'], cats: ["micro"] },
+  { id: 'be-status-icon', name: "Status Icon", cat: 'micro', kind: 'be', desc: "One status icon that morphs instead of swapping: a breathing arc spins while syncing,...", source: 'beui', screens: ['touch', 'self'], cats: ["micro"] },
+  { id: 'be-text-morph', name: "Text Morph", cat: 'micro', kind: 'be', desc: "Text that morphs between strings: shared letters glide into place while new ones spring...", source: 'beui', screens: ['touch', 'self'], cats: ["micro"] },
+  { id: 'be-upvote-button', name: "Upvote Button", cat: 'micro', kind: 'be', desc: "A vote toggle that fills with colour from the bottom as the arrow shoots out the top, a...", source: 'beui', screens: ['touch', 'self'], cats: ["micro"] },
 ];
 
 
@@ -314,6 +450,30 @@ export function buildBlockssoNodes(
     x: Math.round(c.x - W / 2),
     y: Math.round(c.y - H / 2),
     bsId: block.id.replace(/^bs-/, ''),
+    cornerRadius: 10,
+  }));
+}
+
+export function buildBeuiNodes(
+  tokens: DesignTokens, c: { x: number; y: number }, block: BenchoBlock,
+): SceneNode[] {
+  const fam = block.cat;
+  const base = buildCardNodes(tokens, c, {
+    kitId: 'beui-block',
+    eyebrow: 'BEUI \u00b7 ' + fam.toUpperCase(),
+    title: block.name,
+    subtitle: 'beui.dev \u00b7 MIT',
+    action: 'BEUI \u2192',
+  });
+  const W = 420;
+  const H = 262;
+  return base.map((n) => ({
+    ...n,
+    width: W,
+    height: H,
+    x: Math.round(c.x - W / 2),
+    y: Math.round(c.y - H / 2),
+    buId: block.id.replace(/^be-/, ''),
     cornerRadius: 10,
   }));
 }

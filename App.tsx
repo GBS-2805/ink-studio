@@ -43,7 +43,7 @@ import {
   STARTER_TOKENS,
 } from './services/kitsData';
 import type { AtomInfo } from './types';
-import { BENCHO_BLOCKS, buildBenchoNodes, buildBlockssoNodes } from './services/benchoKit';
+import { BENCHO_BLOCKS, buildBenchoNodes, buildBlockssoNodes, buildBeuiNodes } from './services/benchoKit';
 import { buildCardNodes, buildCatalogueNodes, materializeLkAtoms, type CatalogueItem, type CatalogueKitId } from './services/kitsCatalogue';
 import { KIT_CATALOG } from './services/kitsData';
 import { clamp, performBooleanOp, uid, anchorsToPathD } from './services/vectorMath';
@@ -229,7 +229,18 @@ export const App: React.FC = () => {
   // ---- Phone (mobile-first) shell: boards list / canvas.
   // Desktop keeps the existing single-tree layout untouched.
   const [isPhone, setIsPhone] = useState<boolean>(() => window.matchMedia('(max-width: 699px)').matches);
-  const [phoneNav, setPhoneNav] = useState<'boards' | 'canvas'>('boards');
+  // Update reloads land back where the user was: the freshness check below saves
+  // the phone screen before window.location.reload(), and boot restores it (Dec 6, 2026).
+  const [phoneNav, setPhoneNav] = useState<'boards' | 'canvas'>(() => {
+    let nav: 'boards' | 'canvas' = 'boards';
+    try {
+      if (sessionStorage.getItem('ink-studio-restore-nav') === 'canvas') nav = 'canvas';
+      sessionStorage.removeItem('ink-studio-restore-nav');
+    } catch { /* storage off: boards */ }
+    return nav;
+  });
+  const phoneNavRef = useRef<'boards' | 'canvas'>(phoneNav);
+  phoneNavRef.current = phoneNav;
   const [boards, setBoards] = useState<BoardMeta[]>(() => boardCloud.ensureIndex());
   const [activeBoardId, setActiveBoardId] = useState<string>(INITIAL_BOARD_ID);
   const activeBoardIdRef = useRef(INITIAL_BOARD_ID);
@@ -269,6 +280,7 @@ export const App: React.FC = () => {
           .map((el) => (el as HTMLScriptElement).src)
           .join(' ');
         if (m && running.indexOf(m[1]) === -1) {
+          try { sessionStorage.setItem('ink-studio-restore-nav', phoneNavRef.current); } catch { /* storage off */ }
           announce('New version available: updating');
           window.location.reload();
         }
@@ -565,6 +577,13 @@ export const App: React.FC = () => {
         if (window.innerWidth < 768) setActiveSheet(null);
         return;
       }
+      if (block.kind === 'be') {
+        const createdBu = placeClearOf(nodes, buildBeuiNodes(tokens, center, block));
+        commitNodes([...nodes, ...createdBu], `Added ${block.name} to board`);
+        setSelectedIds(createdBu.map((c) => c.id));
+        if (window.innerWidth < 768) setActiveSheet(null);
+        return;
+      }
       const created = placeClearOf(nodes, buildBenchoNodes(tokens, center, block));
       commitNodes([...nodes, ...created], `Added ${block.name} to board`);
       setSelectedIds(created.map((c) => c.id));
@@ -651,7 +670,7 @@ export const App: React.FC = () => {
   const handleNaturalSize = useCallback((nodeId: string, natH: number) => {
     setNodes((prev) => {
       const n = prev.find((q) => q.id === nodeId);
-      if (!n || !(n.lkSlug || (n as { bsId?: string }).bsId)) return prev;
+      if (!n || !(n.lkSlug || (n as { bsId?: string }).bsId || (n as { buId?: string }).buId)) return prev;
       const h = Math.round(natH * (n.width / 520));
       if (Math.abs(h - n.height) <= 4) return prev;
       const next = prev.map((q) => (q.id === nodeId ? { ...q, height: h } : q));
