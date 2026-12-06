@@ -11,6 +11,7 @@ import React, { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useR
 import { getKitComponent } from '../services/benchoRegistry';
 import { BENCHO_SETTINGS } from '../services/benchoSettings';
 import { BlockIconCtx } from '../services/blockIcons';
+import { collectBlockAtoms, applyDirectEdits, editsToCssRules, type BlockAtom } from '../services/blockAtoms';
 import type { Artboard, SceneNode } from '../types';
 import '../bencho/tokens-scope.css';
 
@@ -24,6 +25,8 @@ interface BenchoLayerProps {
   onLiveUpdateNodes: (nodes: SceneNode[]) => void;
   onCommitNodes: (nodes: SceneNode[], historyLabel?: string, baselineNodes?: SceneNode[]) => void;
   onSwapBlockIcon?: (nodeId: string, iconName: string) => void;
+  onAtomPick?: (nodeId: string, atomId: string | null, atom: BlockAtom | null) => void;
+  iconPaths?: Record<string, string>;
 }
 
 interface DragState {
@@ -47,7 +50,14 @@ export const BenchoLayer: React.FC<BenchoLayerProps> = ({
   onLiveUpdateNodes,
   onCommitNodes,
   onSwapBlockIcon,
+  onAtomPick,
+  iconPaths,
 }) => {
+  const [atomModeId, setAtomModeId] = useState<string | null>(null);
+  const exitAtoms = useCallback(() => {
+    setAtomModeId(null);
+    if (onAtomPick) onAtomPick(atomModeId || '', null, null);
+  }, [atomModeId, onAtomPick]);
   const benchoNodes = nodes.filter((n) => (n as { benchoBlock?: string }).benchoBlock);
   if (benchoNodes.length === 0) return null;
   return (
@@ -69,11 +79,16 @@ export const BenchoLayer: React.FC<BenchoLayerProps> = ({
             node={node}
             selected={selectedIds.includes(node.id)}
             zoom={viewport.zoom}
+            atomsOpen={atomModeId === node.id}
+            onOpenAtoms={() => setAtomModeId(node.id)}
+            onExitAtoms={exitAtoms}
             nodes={nodes}
             onSelectIds={onSelectIds}
             onLiveUpdateNodes={onLiveUpdateNodes}
             onCommitNodes={onCommitNodes}
             onSwapBlockIcon={onSwapBlockIcon}
+            onAtomPick={onAtomPick}
+            iconPaths={iconPaths}
           />
         ))}
       </div>
@@ -85,12 +100,17 @@ const BenchoMount: React.FC<{
   node: SceneNode;
   selected: boolean;
   zoom: number;
+  atomsOpen?: boolean;
+  onOpenAtoms?: () => void;
+  onExitAtoms?: () => void;
   nodes: SceneNode[];
   onSelectIds: (ids: string[]) => void;
   onLiveUpdateNodes: (nodes: SceneNode[]) => void;
   onCommitNodes: (nodes: SceneNode[], historyLabel?: string) => void;
   onSwapBlockIcon?: (nodeId: string, iconName: string) => void;
-}> = ({ node, selected, zoom, nodes, onSelectIds, onLiveUpdateNodes, onCommitNodes, onSwapBlockIcon }) => {
+  onAtomPick?: (nodeId: string, atomId: string | null, atom: BlockAtom | null) => void;
+  iconPaths?: Record<string, string>;
+}> = ({ node, selected, zoom, atomsOpen, onOpenAtoms, onExitAtoms, nodes, onSelectIds, onLiveUpdateNodes, onCommitNodes, onSwapBlockIcon, onAtomPick, iconPaths }) => {
   const dir = (node as { benchoBlock?: string }).benchoBlock as string;
   const blockText = (node as { cardTitle?: string }).cardTitle;
   const Comp = getKitComponent(dir);
@@ -135,6 +155,28 @@ const BenchoMount: React.FC<{
     appliedRef.current = false;
     setNat(null);
   }, [dir, blockText]);
+
+  /* atom direct-edit state */
+  const [atoms, setAtoms] = useState<BlockAtom[]>([]);
+  const [atomSel, setAtomSel] = useState<string | null>(null);
+
+  /* collect + tag atoms and apply saved edits into the live DOM */
+  const edits = (node as { atomEdits?: Record<string, unknown> }).atomEdits as Record<string, { css?: Record<string, string>; text?: string; icon?: string; src?: string }> | undefined;
+  const editsKey = JSON.stringify(edits || {});
+  useEffect(() => {
+    const el = contentRef.current;
+    if (!el || !nat) return;
+    const run = () => {
+      try {
+        const next = collectBlockAtoms(window, el, window.location.href, nat.w, nat.h);
+        setAtoms(next);
+        if (edits && Object.keys(edits).length) applyDirectEdits(el, edits, iconPaths);
+      } catch { /* ignore */ }
+    };
+    run();
+    const t = window.setTimeout(run, 420);
+    return () => window.clearTimeout(t);
+  }, [nat, editsKey, iconPaths, dir, blockText]);
 
   /* measure the block's natural size and fit the scene node to it once */
   useLayoutEffect(() => {
@@ -185,6 +227,7 @@ const BenchoMount: React.FC<{
   }, [handleMove, onCommitNodes]);
 
   const handleDown = (e: React.PointerEvent) => {
+    if (atomsOpen) return;
     onSelectIds([node.id]);
     e.stopPropagation();
     dragRef.current = { id: node.id, sx: e.clientX, sy: e.clientY, ox: node.x, oy: node.y, lx: e.clientX, ly: e.clientY, moved: false };
@@ -209,6 +252,7 @@ const BenchoMount: React.FC<{
       return '';
     })
     .join('\n');
+  const atomRules = editsToCssRules(edits, scopeSel);
 
   return (
     <div
@@ -228,7 +272,7 @@ const BenchoMount: React.FC<{
         outlineOffset: 3,
       }}
     >
-      {swatchCss ? <style>{swatchCss}</style> : null}
+      {swatchCss || atomRules ? <style>{swatchCss + '\n' + atomRules}</style> : null}
       <div
         ref={contentRef}
         className="bencho-scope"
@@ -252,6 +296,77 @@ const BenchoMount: React.FC<{
           </Suspense>
         ) : null}
       </div>
+      {atomsOpen && (
+        <div
+          style={{ position: 'absolute', inset: 0, pointerEvents: 'auto', touchAction: 'none' }}
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            const r = e.currentTarget.getBoundingClientRect();
+            const ux = ((e.clientX - r.left) / r.width) * (nat ? nat.w : node.width);
+            const uy = ((e.clientY - r.top) / r.height) * (nat ? nat.h : node.height);
+            let hit: BlockAtom | null = null;
+            for (let i = atoms.length - 1; i >= 0; i--) {
+              const q = atoms[i];
+              if (ux >= q.x - 6 && ux <= q.x + q.w + 6 && uy >= q.y - 6 && uy <= q.y + q.h + 6) { hit = q; break; }
+            }
+            if (hit) {
+              setAtomSel(hit.id);
+              if (onAtomPick) onAtomPick(node.id, hit.id, hit);
+            } else {
+              setAtomSel(null);
+              if (onExitAtoms) onExitAtoms();
+            }
+          }}
+        >
+          {atoms.map((q) => {
+            const on = atomSel === q.id;
+            return (
+              <div
+                key={q.id}
+                style={{
+                  position: 'absolute',
+                  left: q.x * sx,
+                  top: q.y * sy,
+                  width: q.w * sx,
+                  height: q.h * sy,
+                  borderRadius: 4,
+                  border: on ? '2px solid var(--wheel-accent, #E3B4F5)' : '1.5px dashed var(--wheel-accent, #E3B4F5)',
+                  opacity: on ? 1 : 0.65,
+                  background: on ? 'color-mix(in srgb, var(--wheel-accent, #E3B4F5) 12%, transparent)' : 'transparent',
+                  pointerEvents: 'none',
+                }}
+              />
+            );
+          })}
+        </div>
+      )}
+      {selected && !atomsOpen && (
+        <button
+          type="button"
+          onPointerDown={(e) => { e.stopPropagation(); if (onOpenAtoms) onOpenAtoms(); }}
+          style={{
+            position: 'absolute',
+            top: -30,
+            left: 0,
+            minHeight: 24,
+            padding: '2px 9px',
+            borderRadius: 999,
+            fontSize: 9,
+            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+            letterSpacing: '0.08em',
+            textTransform: 'uppercase',
+            fontWeight: 700,
+            color: 'var(--wheel-accent, #E3B4F5)',
+            background: 'rgba(19,21,26,0.82)',
+            border: '1px solid color-mix(in srgb, var(--wheel-accent, #E3B4F5) 55%, transparent)',
+            pointerEvents: 'auto',
+            touchAction: 'none',
+            cursor: 'pointer',
+          }}
+        >
+          atoms
+        </button>
+      )}
     </div>
   );
 };

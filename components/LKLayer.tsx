@@ -11,6 +11,7 @@
  * up dashed and a tap selects one.
  */
 import React from 'react';
+import { collectBlockAtoms, applyDirectEdits, editsToCssRules, type BlockAtom } from '../services/blockAtoms';
 import type { Artboard, AtomInfo, SceneNode } from '../types';
 
 const NAT_W = 520;
@@ -111,6 +112,9 @@ interface LKLayerProps {
   onLiveUpdateNodes: (nodes: SceneNode[]) => void;
   onCommitNodes: (nodes: SceneNode[], label: string, baselineNodes?: SceneNode[]) => void;
   onAtomInfo?: (id: string, atoms: AtomInfo[]) => void;
+  onNaturalSize?: (id: string, natH: number) => void;
+  onAtomPick?: (nodeId: string, atomId: string | null, atom: BlockAtom | null) => void;
+  iconPaths?: Record<string, string>;
 }
 
 // Strips the fake browser window (title bar + rim) inside the item pages so
@@ -132,9 +136,17 @@ const BG_STRIP_CSS = [
   '[data-hook="pane.window"] .rim [data-ready]{background:transparent!important}',
 ].join('');
 
-const LkFrame: React.FC<{ node: SceneNode; atomMode?: boolean; onAtoms?: (id: string, rects: AtomRect[]) => void; onAtomInfo?: (id: string, atoms: AtomInfo[]) => void }> = ({ node, atomMode, onAtoms, onAtomInfo }) => {
+const LkFrame: React.FC<{
+  node: SceneNode;
+  atomMode?: boolean;
+  onAtoms?: (id: string, atoms: BlockAtom[], natH: number) => void;
+  onAtomInfo?: (id: string, atoms: AtomInfo[]) => void;
+  onNaturalSize?: (id: string, natH: number) => void;
+  iconPaths?: Record<string, string>;
+}> = ({ node, atomMode, onAtoms, onAtomInfo, onNaturalSize, iconPaths }) => {
   const ref = React.useRef<HTMLIFrameElement>(null);
   const loaded = React.useRef(false);
+  const [natH, setNatH] = React.useState<number | null>(null);
   const lkAccent = (node as { lkAccent?: string }).lkAccent;
   const lkStyle = (node as { lkStyle?: string }).lkStyle;
   const kit = (node as { lkKit?: string }).lkKit || 'industrial';
@@ -173,6 +185,61 @@ const LkFrame: React.FC<{ node: SceneNode; atomMode?: boolean; onAtoms?: (id: st
     f.addEventListener('load', strip);
     return () => f.removeEventListener('load', strip);
   }, [kit, slug]);
+  // Fit the node to the page's real content height once loaded (many blocks
+  // are taller than the 16/10 preview window), so a block lands complete.
+  React.useEffect(() => {
+    const f = ref.current;
+    if (!f) return;
+    let done = false;
+    const measure = () => {
+      if (done) return;
+      try {
+        const doc = f.contentDocument;
+        if (!doc || !doc.body) return;
+        const h = Math.max(doc.documentElement.scrollHeight, doc.body.scrollHeight);
+        if (h > NAT_H + 4 && h < 4200) {
+          done = true;
+          setNatH(h);
+          if (onNaturalSize) onNaturalSize(node.id, h);
+        }
+      } catch { /* ignore */ }
+    };
+    const t1 = window.setTimeout(measure, 260);
+    const t2 = window.setTimeout(measure, 1400);
+    f.addEventListener('load', measure);
+    return () => { done = true; window.clearTimeout(t1); window.clearTimeout(t2); f.removeEventListener('load', measure); };
+  }, [kit, slug, node.id, onNaturalSize]);
+
+  // Apply saved atom edits into the live page: one style tag for CSS
+  // overrides, direct writes for text/icon/image swaps. Runs on load and
+  // whenever the edits change.
+  const editsKey = JSON.stringify((node as { atomEdits?: Record<string, unknown> }).atomEdits || {});
+  React.useEffect(() => {
+    const f = ref.current;
+    if (!f) return;
+    const edits = (node as { atomEdits?: Record<string, unknown> }).atomEdits as Record<string, { css?: Record<string, string>; text?: string; icon?: string; src?: string }> | undefined;
+    if (!edits || !Object.keys(edits).length) return;
+    const run = () => {
+      try {
+        const doc = f.contentDocument;
+        if (!doc || !doc.body) return;
+        // tag atoms so edits can find their elements
+        collectBlockAtoms(f.contentWindow as Window, doc.body, doc.baseURI || f.src, NAT_W, natH || NAT_H);
+        let st = doc.getElementById('ink-edits') as HTMLStyleElement | null;
+        if (!st) {
+          st = doc.createElement('style');
+          st.id = 'ink-edits';
+          (doc.head || doc.documentElement).appendChild(st);
+        }
+        st.textContent = editsToCssRules(edits, '');
+        applyDirectEdits(doc.body, edits, iconPaths);
+      } catch { /* ignore */ }
+    };
+    const t1 = window.setTimeout(run, 300);
+    f.addEventListener('load', run);
+    return () => { window.clearTimeout(t1); f.removeEventListener('load', run); };
+  }, [editsKey, kit, slug, natH, iconPaths]);
+
   // Collect the item's selectable atoms while direct select is open, and, for
   // items flagged to land as an editable group, capture their styled specs
   // once so the board can swap the live page for real nodes.
@@ -195,10 +262,12 @@ const LkFrame: React.FC<{ node: SceneNode; atomMode?: boolean; onAtoms?: (id: st
         const win = doc.defaultView;
         if (!win) return;
         const baseHref = f.contentWindow && f.contentWindow.location ? f.contentWindow.location.href : '';
-        const infos = collectAtomInfos(win, root, baseHref);
         if (wantRects && onAtoms) {
-          onAtoms(node.id, infos.map((a) => ({ x: a.x, y: a.y, w: a.w, h: a.h })));
+          const atoms = collectBlockAtoms(win, root, baseHref, NAT_W, natH || NAT_H);
+          onAtoms(node.id, atoms, natH || NAT_H);
+          return;
         }
+        const infos = collectAtomInfos(win, root, baseHref);
         if (wantInfo && onAtomInfo && infos.length) {
           infoSent = true;
           onAtomInfo(node.id, infos);
@@ -241,7 +310,7 @@ const LkFrame: React.FC<{ node: SceneNode; atomMode?: boolean; onAtoms?: (id: st
 
 export const LKLayer: React.FC<LKLayerProps> = ({
   nodes, selectedIds, viewport, artboard, canvasSize,
-  onSelectIds, onLiveUpdateNodes, onCommitNodes, onAtomInfo,
+  onSelectIds, onLiveUpdateNodes, onCommitNodes, onAtomInfo, onNaturalSize, onAtomPick, iconPaths,
 }) => {
   const lkNodes = nodes.filter((n) => (n as { lkSlug?: string }).lkSlug);
   const zoomRef = React.useRef(viewport.zoom);
@@ -251,11 +320,17 @@ export const LKLayer: React.FC<LKLayerProps> = ({
   const dragRef = React.useRef<{ id: string; sx: number; sy: number; ox: number; oy: number; lx: number; ly: number; moved: boolean } | null>(null);
   const [atomModeId, setAtomModeId] = React.useState<string | null>(null);
   const [atomSel, setAtomSel] = React.useState<string | null>(null);
-  const [atomRects, setAtomRects] = React.useState<Record<string, AtomRect[]>>({});
+  const [atomRects, setAtomRects] = React.useState<Record<string, BlockAtom[]>>({});
   const lastTapRef = React.useRef<{ t: number; id: string }>({ t: 0, id: '' });
-  const onAtoms = React.useCallback((id: string, rects: AtomRect[]) => {
-    setAtomRects((m) => (m[id] && m[id].length === rects.length ? m : { ...m, [id]: rects }));
+  const onAtoms = React.useCallback((id: string, atoms: BlockAtom[], natH: number) => {
+    setAtomRects((m) => {
+      const prev = m[id];
+      if (prev && prev.length === atoms.length && prev[0] === atoms[0]) return m;
+      return { ...m, [id]: atoms };
+    });
+    setNatHs((mm) => (mm[id] === natH ? mm : { ...mm, [id]: natH }));
   }, []);
+  const [natHs, setNatHs] = React.useState<Record<string, number>>({});
   React.useEffect(() => {
     if (atomModeId && !selectedIds.includes(atomModeId)) { setAtomModeId(null); setAtomSel(null); }
   }, [selectedIds, atomModeId]);
@@ -288,8 +363,8 @@ export const LKLayer: React.FC<LKLayerProps> = ({
     }
   }, [handleMove, onCommitNodes]);
 
-  const openAtoms = (id: string) => { setAtomModeId(id); setAtomSel(null); };
-  const exitAtoms = () => { setAtomModeId(null); setAtomSel(null); };
+  const openAtoms = (id: string) => { setAtomModeId(id); setAtomSel(null); if (onAtomPick) onAtomPick(id, null, null); };
+  const exitAtoms = () => { setAtomModeId(null); setAtomSel(null); if (onAtomPick) onAtomPick(atomModeId || '', null, null); };
 
   const handleDown = (node: SceneNode) => (e: React.PointerEvent) => {
     e.stopPropagation();
@@ -307,12 +382,13 @@ export const LKLayer: React.FC<LKLayerProps> = ({
     window.addEventListener('pointerup', handleUp, true);
   };
 
-  const handleAtomTap = (node: SceneNode) => (e: React.PointerEvent) => {
+  const handleAtomTap = (node: SceneNode, natH?: number) => (e: React.PointerEvent) => {
     e.stopPropagation();
     const now = Date.now();
     const lt = lastTapRef.current;
     if (now - lt.t < 380 && lt.id === node.id) {
       exitAtoms();
+      if (onAtomPick) onAtomPick(node.id, null, null);
       lastTapRef.current = { t: 0, id: '' };
       return;
     }
@@ -322,13 +398,21 @@ export const LKLayer: React.FC<LKLayerProps> = ({
     const lx = ((e.clientX - r.left) / r.width) * NAT_W;
     const ly = ((e.clientY - r.top) / r.height) * NAT_H;
     const rects = atomRects[node.id] || [];
-    let hit = -1;
+    const natLocal = natH || NAT_H;
+    const ux = ((e.clientX - r.left) / r.width) * NAT_W;
+    const uy = ((e.clientY - r.top) / r.height) * natLocal;
+    let hit: BlockAtom | null = null;
     for (let i = rects.length - 1; i >= 0; i--) {
       const q = rects[i];
-      if (lx >= q.x - 6 && lx <= q.x + q.w + 6 && ly >= q.y - 6 && ly <= q.y + q.h + 6) { hit = i; break; }
+      if (ux >= q.x - 6 && ux <= q.x + q.w + 6 && uy >= q.y - 6 && uy <= q.y + q.h + 6) { hit = q; break; }
     }
-    if (hit >= 0) setAtomSel(`${node.id}:${hit}`);
-    else exitAtoms();
+    if (hit) {
+      setAtomSel(`${node.id}:${hit.id}`);
+      if (onAtomPick) onAtomPick(node.id, hit.id, hit);
+    } else {
+      exitAtoms();
+      if (onAtomPick) onAtomPick(node.id, null, null);
+    }
   };
 
   if (lkNodes.length === 0) return null;
@@ -349,6 +433,7 @@ export const LKLayer: React.FC<LKLayerProps> = ({
           const selected = selectedIds.includes(node.id);
           const atomsOpen = atomModeId === node.id && selected;
           const rects = atomRects[node.id] || [];
+          const natLocal = natHs[node.id] || NAT_H;
           return (
             <div
               key={node.id}
@@ -372,20 +457,20 @@ export const LKLayer: React.FC<LKLayerProps> = ({
                   background: ((node as { lkKit?: string }).lkKit || 'industrial') === 'cyberpunk' ? 'transparent' : '#141414',
                 }}
               >
-                <LkFrame node={node} atomMode={atomsOpen} onAtoms={onAtoms} onAtomInfo={onAtomInfo} />
+                <LkFrame node={node} atomMode={atomsOpen} onAtoms={onAtoms} onAtomInfo={onAtomInfo} onNaturalSize={onNaturalSize} iconPaths={iconPaths} />
               </div>
               {atomsOpen && (
                 <div
                   style={{ position: 'absolute', inset: 0, pointerEvents: 'auto', touchAction: 'none' }}
-                  onPointerDown={handleAtomTap(node)}
+                  onPointerDown={handleAtomTap(node, natLocal)}
                 >
-                  {rects.map((q, i) => {
-                    const on = atomSel === `${node.id}:${i}`;
+                  {rects.map((q) => {
+                    const on = atomSel === `${node.id}:${q.id}`;
                     const sx = node.width / NAT_W;
-                    const sy = node.height / NAT_H;
+                    const sy = node.height / natLocal;
                     return (
                       <div
-                        key={i}
+                        key={q.id}
                         style={{
                           position: 'absolute',
                           left: q.x * sx,

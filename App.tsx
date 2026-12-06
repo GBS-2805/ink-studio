@@ -46,7 +46,8 @@ import type { AtomInfo } from './types';
 import { BENCHO_BLOCKS, buildBenchoNodes } from './services/benchoKit';
 import { buildCardNodes, buildCatalogueNodes, materializeLkAtoms, type CatalogueItem, type CatalogueKitId } from './services/kitsCatalogue';
 import { KIT_CATALOG } from './services/kitsData';
-import { clamp, performBooleanOp, uid } from './services/vectorMath';
+import { clamp, performBooleanOp, uid, anchorsToPathD } from './services/vectorMath';
+import type { BlockAtom } from './services/blockAtoms';
 import { VectorCanvas } from './components/VectorCanvas';
 import { TesterOverlay } from './components/TesterOverlay';
 import { SwapIconSheet, type SwapTarget } from './components/SwapIconSheet';
@@ -208,6 +209,20 @@ export const App: React.FC = () => {
 
   // Live aria-live announcement
   const [announcement, setAnnouncement] = useState<string>('');
+  const [atomPick, setAtomPick] = useState<{ nodeId: string; atomId: string; atom: BlockAtom } | null>(null);
+  const [iconPaths, setIconPaths] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let dead = false;
+    Promise.all([import('./services/iconCatalog'), Promise.resolve({ anchorsToPathD })]).then(([ic, vm]) => {
+      if (dead) return;
+      const map: Record<string, string> = {};
+      for (const e of ic.ICON_CATALOG) {
+        try { map[e.name] = vm.anchorsToPathD(e.anchors, true); } catch { /* ignore */ }
+      }
+      setIconPaths(map);
+    }).catch(() => undefined);
+    return () => { dead = true; };
+  }, []);
   const [selScreenBox, setSelScreenBox] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const announceTimerRef = useRef<number | null>(null);
 
@@ -618,6 +633,38 @@ export const App: React.FC = () => {
     },
     [commitNodes, announce]
   );
+
+  const handleAtomPick = useCallback((nodeId: string, atomId: string | null, atom: BlockAtom | null) => {
+    if (nodeId && atomId && atom) {
+      setAtomPick({ nodeId, atomId, atom });
+      setActiveSheet('inspector');
+    } else setAtomPick(null);
+  }, []);
+
+  const handleNaturalSize = useCallback((nodeId: string, natH: number) => {
+    setNodes((prev) => {
+      const n = prev.find((q) => q.id === nodeId);
+      if (!n || !n.lkSlug) return prev;
+      const h = Math.round(natH * (n.width / 520));
+      if (Math.abs(h - n.height) <= 4) return prev;
+      const next = prev.map((q) => (q.id === nodeId ? { ...q, height: h } : q));
+      queueMicrotask(() => commitNodes(next, 'Fit block to content', prev));
+      return next;
+    });
+  }, [commitNodes]);
+
+  const handleAtomEdit = useCallback((nodeId: string, atomId: string, patch: { css?: Record<string, string>; text?: string; icon?: string; src?: string }) => {
+    const src = nodesRef.current.find((n) => n.id === nodeId);
+    if (!src) return;
+    const cur = ((src as { atomEdits?: Record<string, unknown> }).atomEdits || {}) as Record<string, unknown>;
+    const prevEdit = (cur[atomId] || {}) as { css?: Record<string, string>; text?: string; icon?: string; src?: string };
+    const next: Record<string, unknown> = { ...cur, [atomId]: { ...prevEdit, ...patch } };
+    commitNodes(
+      nodesRef.current.map((n) => (n.id === nodeId ? { ...n, atomEdits: next } : n)),
+      'Edited block piece'
+    );
+    if (atomPick && atomPick.nodeId === nodeId) setAtomPick({ ...atomPick, atom: { ...atomPick.atom } });
+  }, [commitNodes, atomPick]);
 
   const handleGroupSel = useCallback(() => {
     if (selectedIds.length < 2) return;
@@ -1331,6 +1378,9 @@ export const App: React.FC = () => {
           onCommitNodes={commitNodes}
           onLiveUpdateNodes={setNodes}
           onAtomInfo={handleMaterializeLk}
+          onAtomPick={handleAtomPick}
+          onNaturalSize={handleNaturalSize}
+          iconPaths={iconPaths}
           onToolReturnSelect={() => setActiveTool('select')}
           onSampleColor={(hex) => {
             setActiveColor(hex);
@@ -1703,7 +1753,11 @@ export const App: React.FC = () => {
         onApplyTokens={handleApplyTokens}
         onDropBencho={handleDropBencho}
         onDropCatalogue={handleDropCatalogue}
-          onSwapBlockIcon={(nodeId, iconName) => setSwapTarget({ kind: 'block', nodeId, iconName })}
+        atomPick={atomPick}
+        onAtomEdit={handleAtomEdit}
+        onClearAtom={() => setAtomPick(null)}
+        iconPaths={iconPaths}
+        onSwapBlockIcon={(nodeId, iconName) => setSwapTarget({ kind: 'block', nodeId, iconName })}
         onDropKit={handleDropKit}
         onMotionChange={(patch) => setMotion((prev) => ({ ...prev, ...patch }))}
         onDuplicate={handleDuplicate}

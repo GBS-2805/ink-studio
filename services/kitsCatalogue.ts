@@ -523,9 +523,8 @@ export function buildCatalogueNodes(
     y: Math.round(c.y - H / 2),
     lkKit: kitId,
     lkSlug: item.slug,
-    /* Blocks and Interfaces land as editable groups: the mounted page's atoms
-       are captured once and swapped for real nodes sharing a groupId. */
-    lkExplode: item.type === 'Block' || item.type === 'Interface' ? true : undefined,
+    /* Blocks stay live: the atom editor ("atoms" badge) breaks a block down
+       and edits any piece in place. The old auto-explode was lossy. */
     cornerRadius: 10,
   }));
 }

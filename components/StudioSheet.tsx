@@ -220,12 +220,17 @@ interface StudioSheetProps {
   onUngroupSelection?: () => void;
   onAnnounce: (msg: string) => void;
   onSwapBlockIcon?: (nodeId: string, iconName: string) => void;
+  atomPick?: { nodeId: string; atomId: string; atom: BlockAtom } | null;
+  onAtomEdit?: (nodeId: string, atomId: string, patch: { css?: Record<string, string>; text?: string; icon?: string; src?: string }) => void;
+  onClearAtom?: () => void;
+  iconPaths?: Record<string, string>;
 }
 
 import { BENCHO_SETTINGS } from '../services/benchoSettings';
 import { BENCHO_COLOR_DEFAULTS } from '../services/benchoDefaults';
 import type { BenchoPropSpec } from '../services/benchoSettings';
 import { LK_STYLES } from '../services/lkStyles';
+import type { BlockAtom } from '../services/blockAtoms';
 import { getBlockIcons } from '../services/blockIcons';
 import { BENCHO_TEXT } from '../services/benchoRegistry';
 
@@ -349,6 +354,10 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
   onDropKit,
   onDropCatalogue,
   onSwapBlockIcon,
+  atomPick,
+  onAtomEdit,
+  onClearAtom,
+  iconPaths,
   onMotionChange,
   onDuplicate,
   onGroupSelection,
@@ -675,6 +684,95 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
       {/* Scrollable Sheet Body */}
       <div className="flex-1 overflow-y-auto studio-scroll p-4 space-y-5">
         {/* ================= PER-ITEM CONTEXTUAL EDITOR TAB ================= */}
+        {atomPick && activeTab === 'inspector' && (() => {
+          const atom = atomPick.atom;
+          const selNode = nodes.find((n) => n.id === atomPick.nodeId);
+          const saved = ((selNode as { atomEdits?: Record<string, Record<string, unknown>> })?.atomEdits || {})[atomPick.atomId] as { css?: Record<string, string>; text?: string; icon?: string; src?: string } | undefined;
+          const css = saved?.css || {};
+          const setCss = (prop: string, value: string | undefined) => {
+            const next = { ...css };
+            if (value === undefined) delete next[prop]; else next[prop] = value;
+            onAtomEdit?.(atomPick.nodeId, atomPick.atomId, { css: Object.keys(next).length ? next : undefined });
+          };
+          const setText = (v: string) => onAtomEdit?.(atomPick.nodeId, atomPick.atomId, { text: v || undefined });
+          const hexRow = (label: string, cur: string, onHex: (v: string) => void) => (
+            <div className="flex items-center gap-2">
+              <span className="w-16 text-[10px] font-mono-tabular uppercase tracking-wider text-slate-400 dark:text-zinc-500">{label}</span>
+              <label className="relative h-7 w-7 shrink-0 overflow-hidden rounded-md border border-black/15" style={{ background: cur }} title={cur}>
+                <input type="color" value={/^#[0-9a-fA-F]{6}$/.test(cur) ? cur : '#888888'} onChange={(e) => onHex(e.target.value)} className="absolute inset-0 cursor-pointer opacity-0" />
+              </label>
+              <input defaultValue={/^#[0-9a-fA-F]{6}$/.test(cur) ? cur : ''} placeholder="hex" onBlur={(e) => { const v = e.target.value.trim(); if (/^#[0-9a-fA-F]{6}$/.test(v) && v !== cur) onHex(v); }} className="min-w-0 flex-1 rounded-md border border-black/10 bg-white/70 px-2 py-1 text-xs text-slate-800 dark:border-white/10 dark:bg-zinc-800/70 dark:text-zinc-100" />
+            </div>
+          );
+          const rangeRow = (label: string, value: number, min: number, max: number, onV: (v: number) => void, suffix = '') => (
+            <div className="flex items-center gap-2">
+              <span className="w-16 text-[10px] font-mono-tabular uppercase tracking-wider text-slate-400 dark:text-zinc-500">{label}</span>
+              <input type="range" min={min} max={max} step={1} value={value} onChange={(e) => onV(parseFloat(e.target.value))} className="min-w-0 flex-1 accent-[#E3B4F5]" />
+              <span className="w-12 text-right text-[10px] font-mono-tabular text-slate-500 dark:text-zinc-400">{Math.round(value * (suffix === '%' ? 100 : 1))}{suffix}</span>
+            </div>
+          );
+          const popularIcons = ['Arrow Right', 'Check', 'Plus', 'X', 'Star', 'Heart', 'Search', 'Bell', 'Mail', 'Trash 2', 'Download', 'Play', 'Settings', 'Calendar', 'User', 'Lock'];
+          return (
+            <section className="space-y-3 rounded-xl border border-[#E3B4F5]/40 bg-[#E3B4F5]/5 p-3">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-semibold text-slate-600 dark:text-zinc-300">Block piece</h3>
+                <button type="button" onClick={() => onClearAtom?.()} className="rounded-full px-2 py-0.5 text-[10px] font-mono-tabular uppercase tracking-wider text-slate-400 hover:text-slate-700 dark:text-zinc-500 dark:hover:text-zinc-200">done</button>
+              </div>
+              <p className="truncate text-[11px] text-slate-500 dark:text-zinc-400">{atom.tag} · {atom.text || atom.kind}</p>
+              {atom.kind === 'text' || atom.text ? (
+                <div className="flex items-center gap-2">
+                  <span className="w-16 text-[10px] font-mono-tabular uppercase tracking-wider text-slate-400 dark:text-zinc-500">text</span>
+                  <input defaultValue={saved?.text ?? atom.text} onBlur={(e) => setText(e.target.value)} placeholder={atom.text} className="min-w-0 flex-1 rounded-md border border-black/10 bg-white/70 px-2 py-1 text-xs text-slate-800 dark:border-white/10 dark:bg-zinc-800/70 dark:text-zinc-100" />
+                </div>
+              ) : null}
+              {atom.kind === 'text' || atom.text ? (
+                <div className="flex items-center gap-2">
+                  <span className="w-16 text-[10px] font-mono-tabular uppercase tracking-wider text-slate-400 dark:text-zinc-500">font size</span>
+                  <input type="range" min={8} max={72} step={1} value={parseFloat(String(css['font-size'] ?? atom.fontSize)) || atom.fontSize} onChange={(e) => setCss('font-size', e.target.value + 'px')} className="min-w-0 flex-1 accent-[#E3B4F5]" />
+                  <span className="w-10 text-right text-[10px] font-mono-tabular text-slate-500 dark:text-zinc-400">{Math.round(parseFloat(String(css['font-size'] ?? atom.fontSize)) || atom.fontSize)}px</span>
+                </div>
+              ) : null}
+              {atom.kind === 'text' || atom.text ? (
+                <div className="flex items-center gap-1.5">
+                  <span className="w-16 shrink-0 text-[10px] font-mono-tabular uppercase tracking-wider text-slate-400 dark:text-zinc-500">weight</span>
+                  {['300', '400', '500', '600', '700'].map((w) => (
+                    <button key={w} type="button" onClick={() => setCss('font-weight', w === String(css['font-weight'] ?? atom.fontWeight) ? undefined : w)} className={'rounded-md px-2 py-1 text-[11px] ' + (String(css['font-weight'] ?? atom.fontWeight) === w ? 'bg-[#E3B4F5] text-zinc-900' : 'bg-black/5 text-slate-600 dark:bg-white/10 dark:text-zinc-300')}>{w}</button>
+                  ))}
+                </div>
+              ) : null}
+              {hexRow('text color', css.color || atom.color, (v) => setCss('color', v === atom.color ? undefined : v))}
+              {!atom.gradient && hexRow('fill', css['background-color'] || atom.bg, (v) => setCss('background-color', v === atom.bg ? undefined : v))}
+              {rangeRow('radius', parseFloat(String(css['border-radius'] ?? atom.radius)) || 0, 0, 48, (v) => setCss('border-radius', v ? v + 'px' : undefined), 'px')}
+              {rangeRow('border', parseFloat(String(css['border-width'] ?? atom.strokeW)) || 0, 0, 8, (v) => setCss('border-width', v ? v + 'px' : undefined), 'px')}
+              {parseFloat(String(css['border-width'] ?? atom.strokeW)) > 0 && hexRow('border color', css['border-color'] || (atom.stroke === 'transparent' ? '#888888' : atom.stroke), (v) => setCss('border-color', v))}
+              {rangeRow('opacity', parseFloat(String(css.opacity ?? atom.opacity)) || 1, 10, 100, (v) => setCss('opacity', v >= 100 ? undefined : String(v / 100)), '%')}
+              {atom.kind === 'icon' && (
+                <div className="space-y-1.5">
+                  <span className="text-[10px] font-mono-tabular uppercase tracking-wider text-slate-400 dark:text-zinc-500">swap icon</span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {popularIcons.map((name) => {
+                      const active = saved?.icon === name;
+                      return (
+                        <button key={name} type="button" title={name} onClick={() => onAtomEdit?.(atomPick.nodeId, atomPick.atomId, { icon: active ? undefined : name })} className={'flex h-8 w-8 items-center justify-center rounded-md ' + (active ? 'bg-[#E3B4F5] text-zinc-900' : 'bg-black/5 text-slate-600 dark:bg-white/10 dark:text-zinc-300')}>
+                          {iconPaths && iconPaths[name] ? (
+                            <svg viewBox="0 0 96 96" className="h-4 w-4"><path d={iconPaths[name]} fill="none" stroke="currentColor" strokeWidth={6} strokeLinecap="round" strokeLinejoin="round" /></svg>
+                          ) : <span className="text-[9px]">{name.slice(0, 2)}</span>}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+              {atom.kind === 'image' && (
+                <div className="flex items-center gap-2">
+                  <span className="w-16 text-[10px] font-mono-tabular uppercase tracking-wider text-slate-400 dark:text-zinc-500">image url</span>
+                  <input defaultValue={saved?.src ?? atom.src ?? ''} onBlur={(e) => onAtomEdit?.(atomPick.nodeId, atomPick.atomId, { src: e.target.value.trim() || undefined })} placeholder="https://..." className="min-w-0 flex-1 rounded-md border border-black/10 bg-white/70 px-2 py-1 text-xs text-slate-800 dark:border-white/10 dark:bg-zinc-800/70 dark:text-zinc-100" />
+                </div>
+              )}
+            </section>
+          );
+        })()}
+
         {activeTab === 'inspector' && (
           <>
             {/* STATE 1: Nothing selected -> Canvas Board & Grid settings only */}

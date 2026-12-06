@@ -126,6 +126,9 @@ interface VectorCanvasProps {
   onCommitNodes: (nodes: SceneNode[], historyLabel?: string, baselineNodes?: SceneNode[]) => void;
   onLiveUpdateNodes: (nodes: SceneNode[]) => void;
   onAtomInfo?: (id: string, atoms: AtomInfo[]) => void;
+  onAtomPick?: (nodeId: string, atomId: string | null, atom: import('../services/blockAtoms').BlockAtom | null) => void;
+  onNaturalSize?: (nodeId: string, natH: number) => void;
+  iconPaths?: Record<string, string>;
   onToolReturnSelect: () => void;
   onSampleColor: (hex: string) => void;
   onAnnounce: (msg: string) => void;
@@ -181,6 +184,9 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
   onCommitNodes,
   onLiveUpdateNodes,
   onAtomInfo,
+  onAtomPick,
+  onNaturalSize,
+  iconPaths,
   onToolReturnSelect,
   onSampleColor,
   onAnnounce,
@@ -2310,6 +2316,8 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
         onLiveUpdateNodes={onLiveUpdateNodes}
         onCommitNodes={onCommitNodes}
         onSwapBlockIcon={onSwapBlockIcon}
+        onAtomPick={onAtomPick}
+        iconPaths={iconPaths}
       />
 
       {/* Real LandingKit items: bundled live previews mounted over the SVG scene */}
@@ -2323,6 +2331,9 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
         onLiveUpdateNodes={onLiveUpdateNodes}
         onCommitNodes={onCommitNodes}
         onAtomInfo={onAtomInfo}
+        onAtomPick={onAtomPick}
+        onNaturalSize={onNaturalSize}
+        iconPaths={iconPaths}
       />
 
       {/* Live Snap / Transform Readout */}
