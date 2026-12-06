@@ -159,9 +159,25 @@ function walkLayers(
     const rawText = (l.text?.text || '').replace(/\r/g, '\n').trim();
     if (rawText) {
       const st = l.text!.style || {};
-      const bx = l.text!.left ?? l.left ?? 0;
-      const by = l.text!.top ?? l.top ?? 0;
-      const w = Math.max(24, Math.round((l.text!.right ?? bx + 200) - bx));
+      let bx = l.text!.left ?? l.left ?? 0;
+      let by = l.text!.top ?? l.top ?? 0;
+      // Some PSDs (psd-tools fixtures among them) leave the type-tool bounds
+      // at 0 and carry the real position in the layer transform, where
+      // (tx, ty) is the first line's BASELINE. The renderer draws SVG text
+      // with its baseline at fs * 0.95 below the node's y, so convert
+      // baseline -> box top here.
+      const tr = l.text!.transform;
+      const fromTransform = !!(tr && (tr[4] || tr[5]) && !bx && !by);
+      if (fromTransform) {
+        bx = tr![4];
+        by = tr![5] - (st.fontSize || 20) * 0.95;
+      }
+      let w = Math.max(24, Math.round((l.text!.right ?? bx + 200) - bx));
+      if (fromTransform) {
+        // bounds are absent in this case; estimate from the string so the
+        // renderer does not wrap the line into a 24px column
+        w = Math.max(24, Math.round(rawText.length * (st.fontSize || 20) * 0.7));
+      }
       const h = Math.max(16, Math.round((l.text!.bottom ?? by + 30) - by));
       out.push({
         id: uid('psd'),
