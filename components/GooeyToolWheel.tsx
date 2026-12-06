@@ -390,8 +390,8 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const btnRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const prevVisKeyRef = useRef<string>('');
-  const latestPosRef = useRef<{ x: number; y: number; visible: boolean }[]>(
-    slots.map(() => ({ x: pivotX, y: pivotY, visible: false }))
+  const latestPosRef = useRef<{ x: number; y: number; visible: boolean; scale: number }[]>(
+    slots.map(() => ({ x: pivotX, y: pivotY, visible: false, scale: 1 }))
   );
 
   useEffect(() => {
@@ -417,7 +417,7 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
     const list = slotsRef.current;
 
     const blobs: { x: number; y: number; sigma: number; weight: number; cool: number }[] = [];
-    const iconPositions: { x: number; y: number; visible: boolean }[] = [];
+    const iconPositions: { x: number; y: number; visible: boolean; scale: number }[] = [];
 
     // 1. Corner Reservoir — Dec 5 shape pass: the goo fills each corner out to
     // the approved master silhouette, mirrored per side. Shape-only change:
@@ -476,30 +476,33 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
     const crestX = pivotX + Math.cos((magneticCrestDeg * Math.PI) / 180) * dockOrbit;
     const crestY = pivotY + Math.sin((magneticCrestDeg * Math.PI) / 180) * dockOrbit;
 
-    // Rest-state trio layout (approved Dec 5 screenshot): the two secondary
-    // orbs park at fixed spots relative to the dock notch - one a bit above
-    // and outboard of the active orb, one directly below it - instead of
-    // riding the +/-30 deg arc slots. Mid-flick (both neighbors on one side)
-    // they fall back to the arc slots so incoming orbs still glide the rim.
-    const trioUpSep = side === 'left' ? -37.6 : 37.6;
-    const trioDownSep = side === 'left' ? 46.1 : -46.1;
-    const trioUpR = 79.3 * s;
-    const trioDownR = 45.1 * s;
-    let trioHasUp = false;
-    let trioHasDown = false;
-    show3.forEach((idx2) => {
-      if (idx2 === nearestIdx) return;
-      const sepT = wrapAngleDeg((idx2 / list.length) * 360 + curAngleDeg - magneticCrestDeg);
-      if (sepT > 0) trioHasUp = true; else trioHasDown = true;
-    });
-    const trioParked = trioHasUp && trioHasDown;
-    const trioSpotFor = (idx2: number) => {
+    // Rest-state trio layout (approved Dec 5 screenshot) made continuous:
+    // each visible orb slides along the straight diagonal between the dock
+    // notch and its side's parked slot, so the icons flow with the rotation -
+    // the bottom orb rises and swells as it nears the active orb, the active
+    // orb shrinks as it travels the ~45 deg diagonal out toward the top slot,
+    // and queue orbs extrapolate past the slots and cull at the window edge.
+    const trioUpAngle = magneticCrestDeg + (side === 'left' ? -37.6 : 37.6);
+    const trioDownAngle = magneticCrestDeg + (side === 'left' ? 46.1 : -46.1);
+    const trioUpSpot = {
+      x: pivotX + Math.cos((trioUpAngle * Math.PI) / 180) * 79.3 * s,
+      y: pivotY + Math.sin((trioUpAngle * Math.PI) / 180) * 79.3 * s,
+    };
+    const trioDownSpot = {
+      x: pivotX + Math.cos((trioDownAngle * Math.PI) / 180) * 45.1 * s,
+      y: pivotY + Math.sin((trioDownAngle * Math.PI) / 180) * 45.1 * s,
+    };
+    const trioFlowFor = (idx2: number) => {
       const sepT = wrapAngleDeg((idx2 / list.length) * 360 + curAngleDeg - magneticCrestDeg);
       const up = side === 'left' ? sepT < 0 : sepT > 0;
-      const aDeg = magneticCrestDeg + (up ? trioUpSep : trioDownSep);
-      const a = (aDeg * Math.PI) / 180;
-      const rr = up ? trioUpR : trioDownR;
-      return { x: pivotX + Math.cos(a) * rr, y: pivotY + Math.sin(a) * rr };
+      const span = up ? (side === 'left' ? -30 : 30) : (side === 'left' ? 30 : -30);
+      const t = Math.max(0, Math.min(2.2, sepT / span));
+      const spot = up ? trioUpSpot : trioDownSpot;
+      return {
+        x: crestX + (spot.x - crestX) * t,
+        y: crestY + (spot.y - crestY) * t,
+        scale: 0.82 + 0.48 * Math.exp(-(sepT * sepT) / 484),
+      };
     };
 
     let hotX = crestX;
@@ -518,17 +521,21 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
 
       let bx = pivotX + Math.cos(theta) * rSlot + wx;
       let by = pivotY + Math.sin(theta) * rSlot + wy;
-      if (trioParked && show3.has(idx) && idx !== nearestIdx) {
-        const spot = trioSpotFor(idx);
-        bx = spot.x + wx;
-        by = spot.y + wy;
+      let orbScale = 1;
+      if (show3.has(idx)) {
+        const flow = trioFlowFor(idx);
+        orbScale = flow.scale;
+        if (idx !== nearestIdx) {
+          bx = flow.x + wx;
+          by = flow.y + wy;
+        }
       }
 
       const inWindow = bx >= -14 && bx <= width + 14 && by >= 4 && by <= height + 16;
       // Icons ride their orbs, capped to show3, and cull on the loose window
       // instead of tight pixel bounds so they stop popping out mid-rotation.
       const visible = show3.has(idx) && inWindow;
-      iconPositions.push({ x: bx, y: by, visible });
+      iconPositions.push({ x: bx, y: by, visible, scale: orbScale });
 
       if (show3.has(idx) && inWindow) {
         const isNearest = idx === nearestIdx;
@@ -537,7 +544,7 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
         blobs.push({
           x: bx,
           y: by,
-          sigma: (11.5 + crestWeight * 8.0) * s,
+          sigma: (11.5 + crestWeight * 8.0) * s * orbScale,
           weight: 0.80 + crestWeight * 0.18,
           cool,
         });
@@ -819,6 +826,7 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
         const p = iconPositions[i];
         if (el && p.visible) {
           el.style.transform = `translate3d(${(p.x - 22).toFixed(1)}px, ${(p.y - 22).toFixed(1)}px, 0)`;
+          el.style.setProperty('--orb-s', (p.scale || 1).toFixed(3));
         }
       }
 
@@ -1143,7 +1151,12 @@ export const GooeyToolWheel: React.FC<GooeyToolWheelProps> = ({
             }`}
           >
             {ws.showIcons && (
-              <Icon size={item.active ? 19 : 13.5} strokeWidth={item.active ? 2.5 : 2.0} />
+              <span
+                className="inline-block will-change-transform"
+                style={{ transform: 'scale(var(--orb-s, 1))' }}
+              >
+                <Icon size={item.active ? 19 : 13.5} strokeWidth={item.active ? 2.5 : 2.0} />
+              </span>
             )}
           </button>
         );
