@@ -277,7 +277,11 @@ export function importSvgString(rawSvg: string): SceneNode[] {
     const y = Math.floor(minY);
     const w = Math.max(12, Math.ceil(maxX - minX));
     const h = Math.max(12, Math.ceil(maxY - minY));
-    for (const a of parsed.anchors) { a.x -= x; a.y -= y; }
+    for (const a of parsed.anchors) {
+      a.x -= x; a.y -= y;
+      a.inX -= x; a.inY -= y;
+      a.outX -= x; a.outY -= y;
+    }
     created.push({
       id: uid('svg'),
       name: el.getAttribute('id') || `Vector Path ${idx + 1}`,
