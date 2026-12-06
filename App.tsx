@@ -807,15 +807,16 @@ export const App: React.FC = () => {
                     ? 'Network hiccup during sign-in. Try again.'
                     : code === 'auth/redirect-failed'
                       ? "Google sign-in didn't complete. The project's Google provider may not be enabled yet."
-                      : `Google sign-in failed (${code}).`;
+                      : code === 'auth/offline'
+                        ? 'Sign-in needs a connection.'
+                        : `Google sign-in failed (${code}).`;
         announce(msg);
       }),
     [announce],
   );
   const handleStudioSignIn = useCallback(() => {
-    boardCloud.signIn().then((ok) => {
-      if (!ok) announce('Google sign-in did not open. Try again.');
-    });
+    // Failures announce themselves through onAuthError with the real reason.
+    void boardCloud.signIn();
   }, []);
   const handleStudioSignOut = useCallback(() => { boardCloud.signOut(); }, []);
 

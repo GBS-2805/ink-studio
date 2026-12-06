@@ -534,7 +534,10 @@ async function preflightGoogle(): Promise<string | null> {
 export async function signIn(): Promise<boolean> {
   try {
     await boot();
-    if (!auth) return false;
+    if (!auth) {
+      emitAuthError('auth/offline');
+      return false;
+    }
     if (isTouchDevice) {
       // Phones and installed PWAs block OAuth popups; the redirect route is
       // the reliable one. getRedirectResult() completes it when we come back.
