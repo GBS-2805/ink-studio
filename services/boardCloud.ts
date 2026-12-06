@@ -273,16 +273,27 @@ function boot(): Promise<void> {
           return false;
         }
       })();
+      let redirectSettled = false;
       getRedirectResult(auth)
         .then((res) => {
+          redirectSettled = true;
           // The handler can bounce back silently (clean URL, no user); the
           // flag tells us a redirect WAS expected, so a null user is a failure.
           if (hadRedirect && !res?.user) emitAuthError('auth/redirect-failed');
         })
         .catch((e) => {
+          redirectSettled = true;
           const code = (e as { code?: string })?.code || 'auth/unknown';
           emitAuthError(code);
         });
+      if (hadRedirect) {
+        // Some setups never settle getRedirectResult (the auth handler can
+        // reject the round trip outright). Fail loudly after a grace period
+        // instead of staying silent.
+        setTimeout(() => {
+          if (!redirectSettled) emitAuthError('auth/redirect-failed');
+        }, 8000);
+      }
       onAuthStateChanged(auth, async (user) => {
         const isGoogle = !!user && user.providerData.some((p) => p?.providerId === 'google.com');
         if (user) {
