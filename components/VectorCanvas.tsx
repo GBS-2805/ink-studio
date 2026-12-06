@@ -1817,6 +1817,7 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
                       node.type === 'rect' || node.type === 'polygon' ? node.cornerRadius || 0 : 0
                     )}
                     fill={node.type === 'line' ? 'none' : paintFill}
+                    fillRule={node.evenOdd ? 'evenodd' : undefined}
                     stroke={node.stroke}
                     strokeWidth={node.strokeWidth}
                     strokeLinecap="round"

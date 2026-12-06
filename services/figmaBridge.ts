@@ -267,6 +267,7 @@ export function importSvgString(rawSvg: string): SceneNode[] {
     const strokeAttr = el.getAttribute('stroke');
     const opacity = parseFloat(el.getAttribute('opacity') || '1');
     const strokeWidth = parseFloat(el.getAttribute('stroke-width') || '0') || 0;
+    const evenOdd = (el.getAttribute('fill-rule') || '') === 'evenodd';
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (const a of parsed.anchors) {
       minX = Math.min(minX, a.x); maxX = Math.max(maxX, a.x);
@@ -297,6 +298,7 @@ export function importSvgString(rawSvg: string): SceneNode[] {
       locked: false,
       anchors: parsed.anchors,
       anchorsModified: true,
+      evenOdd,
       closed: hasGaps ? false : parsed.closed,
       effects: [],
       keyframes: {},

@@ -118,6 +118,7 @@ export interface SceneNode {
   pointsCount?: number;
   anchors?: PathAnchor[];
   anchorsModified?: boolean;
+  evenOdd?: boolean;
   closed?: boolean;
   text?: string;
   fontSize?: number;

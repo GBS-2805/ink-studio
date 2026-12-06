@@ -124,7 +124,11 @@ export function pdfOpsToSvg(
         break;
       case ops.constructPath: {
         // pdf.js v5: args = [paintOp, [drawData], minMax]; the paint op rides
-        // inside the constructPath entry in operator lists.
+        // inside the constructPath entry in operator lists. Every entry is one
+        // self-contained path, so drop anything still pending first: clip and
+        // no-op paths must never merge into the next painted shape.
+        subpaths = [];
+        cur = [];
         const raw = (args[1] as unknown[][])?.[0] ?? args[0];
         const drawOps = arrLike(raw);
         let j = 0;
@@ -172,6 +176,12 @@ export function pdfOpsToSvg(
         else if (paintOp === ops.closeStroke) flush('stroke');
         break;
       }
+      case ops.clip:
+      case ops.eoClip:
+        // Clip paths only constrain painting; they are never painted shapes.
+        subpaths = [];
+        cur = [];
+        break;
       case ops.beginText: textRuns++; break;
       case ops.shadingFill:
         skipped.add('gradient fills');
