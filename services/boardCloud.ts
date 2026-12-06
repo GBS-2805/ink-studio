@@ -511,21 +511,24 @@ export function setLastOpenId(id: string): void {
   }
 }
 
-/** Removes a board's local snapshot, index entry, and cloud doc. */
-export async function deleteBoard(id: string): Promise<void> {
+/** Removes a board's local snapshot and index entry immediately. The cloud
+ * doc cleanup is fire-and-forget: the boards list must update the moment the
+ * local delete lands, never waiting on a network round trip (an offline or
+ * slow connection used to leave the row sitting there until the request
+ * settled, which read as "delete doesn't delete"). */
+export function deleteBoard(id: string): void {
   try {
     localStorage.removeItem(localKey(id));
   } catch {
     /* ignore */
   }
   writeIndex(readIndex().filter((b) => b.id !== id));
-  try {
-    await boot();
-    const u = await cloudUser();
-    await fsDelete(u, `users/${u.uid}/boards/${id}`);
-  } catch {
-    /* best effort; the doc may not exist */
-  }
+  boot()
+    .then(() => cloudUser())
+    .then((u) => fsDelete(u, `users/${u.uid}/boards/${id}`))
+    .catch(() => {
+      /* best effort; the doc may not exist */
+    });
 }
 
 const isTouchDevice =

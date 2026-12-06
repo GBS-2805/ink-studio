@@ -791,7 +791,7 @@ export const App: React.FC = () => {
 
   const handleDeleteBoard = useCallback(async (id: string) => {
     const meta = boardCloud.listBoards().find((b) => b.id === id);
-    await boardCloud.deleteBoard(id);
+    boardCloud.deleteBoard(id);
     const remaining = boardCloud.listBoards();
     setBoards(remaining);
     if (activeBoardIdRef.current === id) {
