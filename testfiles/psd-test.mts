@@ -19,7 +19,7 @@ const b1 = Buffer.from(agpsd.writePsd({
     ] }] },
   }],
 }) as ArrayBuffer);
-const r1 = await tryPsdLayerImport(fakeFile('t1.psd', b1), 420);
+const r1 = await tryPsdLayerImport(fakeFile('t1.psd', b1), 420, { dark: false });
 console.log('T1 nodes:', r1 ? r1.nodes.length : 'null');
 if (r1) {
   const n: any = r1.nodes[0];
@@ -27,7 +27,7 @@ if (r1) {
   console.log('T1 anchors:', JSON.stringify(n.anchors));
 }
 
-// --- Test 2: three layers, two with vectorFill colors + one stroke-only, reversed z-order ---
+// --- Test 2: three layers, two with vectorFill colors + one stroke-only, as-read (bottom-first) z-order ---
 const mk = (name: string, x0: number, y0: number, x1: number, y1: number, fill?: any, stroke?: any) => ({
   name, left: x0, top: y0, right: x1, bottom: y1,
   vectorMask: { paths: [{ open: false as const, fillRule: 'even-odd' as const, knots: [
@@ -46,13 +46,13 @@ const b2 = Buffer.from(agpsd.writePsd({
     { name: 'group', children: [mk('nested-green', 300, 240, 390, 290, { type: 'color', color: { r: 40, g: 180, b: 90 } })] },
   ],
 }) as ArrayBuffer);
-const r2 = await tryPsdLayerImport(fakeFile('t2.psd', b2), 420);
+const r2 = await tryPsdLayerImport(fakeFile('t2.psd', b2), 420, { dark: false });
 console.log('T2 nodes:', r2?.nodes.length, 'skipped:', JSON.stringify(r2?.skipped));
 for (const n of r2!.nodes as any[]) {
   console.log(' ', n.name, n.fill, n.stroke, n.strokeWidth, `(${n.x},${n.y} ${n.width}x${n.height})`, 'anchors', n.anchors.length, 'closed', n.closed);
 }
 
 // --- Test 3: pixel-only PSD must return null (flattened fallback preserved) ---
-const r3 = await tryPsdLayerImport(fakeFile('test.psd', fs.readFileSync('testfiles/test.psd')), 420).catch((e: any) => 'ERR:' + e.message);
+const r3 = await tryPsdLayerImport(fakeFile('test.psd', fs.readFileSync('testfiles/test.psd')), 420, { dark: false }).catch((e: any) => 'ERR:' + e.message);
 console.log('T3:', r3);
 console.log('DONE');

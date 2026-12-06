@@ -2,6 +2,7 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  */
+import { flipNodeInk, isDarkTheme } from './inkOnDark';
 import { Artboard, SceneNode } from '../types';
 import { clamp, uid } from './vectorMath';
 import { svgPathDToAnchors } from './vectorExtract';
@@ -134,7 +135,7 @@ export function importFigmaJson(rawJson: string): { nodes: SceneNode[]; artboard
  * approximates gradient fills with their first stop color, and keeps document order
  * so z-order matches the source.
  */
-export function importSvgString(rawSvg: string): SceneNode[] {
+export function importSvgString(rawSvg: string, opts?: { dark?: boolean }): SceneNode[] {
   if (typeof DOMParser === 'undefined') return [];
   const doc = new DOMParser().parseFromString(rawSvg, 'image/svg+xml');
   const svg = doc.querySelector('svg');
@@ -457,6 +458,10 @@ export function importSvgString(rawSvg: string): SceneNode[] {
   };
 
   walk(svg, IDENT, 1);
+  // Ink on dark: imported art is authored for paper; flip near-black inks
+  // when the board is dark so it reads. Light theme keeps original colors.
+  const dark = opts?.dark ?? isDarkTheme();
+  for (const n of created) flipNodeInk(n, dark);
   return created;
 }
 

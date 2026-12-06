@@ -13,6 +13,7 @@
  *  - A cubic segment from knot A to knot B uses A.following and B.preceding,
  *    which is exactly the anchor out/in split the renderer already draws.
  */
+import { flipNodeInk, isDarkTheme } from './inkOnDark';
 import { uid } from './vectorMath';
 import type { SceneNode, PathAnchor } from '../types';
 
@@ -145,9 +146,11 @@ function walkLayers(
   skipped: string[],
   counts: { vector: number; pixel: number; text: number; hidden: number; other: number }
 ): void {
-  // PSD layer stacks read top-first; the scene array paints last-on-top,
-  // so walk bottom-first to keep the z-order identical.
-  const ordered = [...(layers || [])].reverse();
+  // ag-psd readPsd returns children in PSD file order: bottom layer first
+  // (verified against real Photoshop files: the Background layer reads
+  // first and psd-tools composites confirm it renders underneath). The
+  // scene array paints last-on-top, so walk as-read to keep z-order.
+  const ordered = [...(layers || [])];
   for (const l of ordered) {
     const name = l.name || 'Layer';
     if (l.hidden) { counts.hidden++; skipped.push(`hidden: ${name}`); continue; }
@@ -294,7 +297,7 @@ function scaleNodes(nodes: SceneNode[], s: number): void {
   }
 }
 
-export async function tryPsdLayerImport(file: File, maxWidth?: number): Promise<PsdImportResult | null> {
+export async function tryPsdLayerImport(file: File, maxWidth?: number, opts?: { dark?: boolean }): Promise<PsdImportResult | null> {
   const agpsd = await import('ag-psd');
   agpsd.initializeCanvas((w, h) => {
     const c = document.createElement('canvas');
@@ -313,5 +316,8 @@ export async function tryPsdLayerImport(file: File, maxWidth?: number): Promise<
   const docHeight = psd.height || 0;
   const scale = maxWidth && docWidth > maxWidth ? maxWidth / docWidth : 1;
   scaleNodes(nodes, scale);
+  // Ink on dark: flip near-black inks (text color included) when the board is dark.
+  const dark = opts?.dark ?? isDarkTheme();
+  for (const n of nodes) flipNodeInk(n, dark);
   return { nodes, skipped, docWidth, docHeight, scale };
 }
