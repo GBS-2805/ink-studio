@@ -264,10 +264,12 @@ export const App: React.FC = () => {
      network-first and compare its bundle name with the running one; a newer
      deploy reloads once so updates always reach the phone. */
   const lastUpdateCheckRef = useRef(0);
+  const updatePendingRef = useRef<{ hash: string; at: number } | null>(null);
   useEffect(() => {
     let dead = false;
     const check = async () => {
       if (dead || document.visibilityState !== 'visible') return;
+      try { if (sessionStorage.getItem('ink-studio-updated-once')) return; } catch { /* storage off */ }
       const now = Date.now();
       if (now - lastUpdateCheckRef.current < 15000) return;
       lastUpdateCheckRef.current = now;
@@ -279,10 +281,21 @@ export const App: React.FC = () => {
         const running = Array.from(document.querySelectorAll('script[src]'))
           .map((el) => (el as HTMLScriptElement).src)
           .join(' ');
+        // Reload only when a newer deploy is confirmed twice, 20s apart, and never
+        // more than once per session: a stale CDN/SW shell otherwise loops the app
+        // into endless catch-up reloads (Dec 6, 2026).
         if (m && running.indexOf(m[1]) === -1) {
-          try { sessionStorage.setItem('ink-studio-restore-nav', phoneNavRef.current); } catch { /* storage off */ }
-          announce('New version available: updating');
-          window.location.reload();
+          const pending = updatePendingRef.current;
+          if (pending && pending.hash === m[1] && now - pending.at > 20000) {
+            try { sessionStorage.setItem('ink-studio-updated-once', '1'); } catch { /* storage off */ }
+            try { sessionStorage.setItem('ink-studio-restore-nav', phoneNavRef.current); } catch { /* storage off */ }
+            announce('New version available: updating');
+            window.location.reload();
+          } else if (!pending || pending.hash !== m[1]) {
+            updatePendingRef.current = { hash: m[1], at: now };
+          }
+        } else if (m) {
+          updatePendingRef.current = null;
         }
       } catch {
         /* offline: skip */

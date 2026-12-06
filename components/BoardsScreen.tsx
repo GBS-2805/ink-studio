@@ -22,7 +22,7 @@ interface BoardsScreenProps {
 }
 
 /* Visible deploy tag: tells at a glance which build the phone is running. */
-const BUILD_TAG = 'DEC 6 - 5:43P';
+const BUILD_TAG = 'DEC 6 - 5:52P';
 
 function relTime(ts: number): string {
   const now = Date.now();
