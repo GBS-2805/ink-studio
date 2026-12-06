@@ -623,6 +623,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
         <div className="flex items-center gap-1 overflow-x-auto studio-scroll min-w-0 flex-1">
           {(
             [
+              ['import', 'Import'],
               [
                 'inspector',
                 selectedIds.length === 1 && selectedNode
@@ -639,7 +640,6 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
               ['figma', 'Plug-ins'],
               ['layers', 'Layers'],
               ['motion', 'Motion'],
-              ['settings', 'Settings'],
             ] as [SheetTab, string][]
           ).map(([id, label]) => (
             <button
@@ -668,84 +668,6 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
 
       {/* Scrollable Sheet Body */}
       <div className="flex-1 overflow-y-auto studio-scroll p-4 space-y-5">
-        {/* ================= SETTINGS ================= */}
-        {activeTab === 'settings' && (
-          <div className="space-y-4">
-            <section className="space-y-2">
-              <h3 className="text-xs font-semibold text-slate-500 dark:text-zinc-400">Wheel Theme</h3>
-              <div className="grid grid-cols-2 gap-2">
-                {(['goo', 'heat'] as WheelPalette[]).map((p) => (
-                  <button
-                    key={p}
-                    type="button"
-                    onClick={() => saveWheelSettings({ palette: p })}
-                    className={`min-h-[44px] rounded-xl text-xs font-semibold capitalize focus-ring ${
-                      wheelPal === p
-                        ? 'bg-[var(--wheel-accent)] text-[#13151A]'
-                        : 'border border-slate-200 dark:border-white/10 text-slate-700 dark:text-zinc-300'
-                    }`}
-                  >
-                    {p === 'goo' ? 'Goo' : 'Heat'}
-                  </button>
-                ))}
-              </div>
-              <p className="text-[11px] text-slate-400 dark:text-zinc-500">
-                Accents across the editor follow this theme.
-              </p>
-            </section>
-            <section className="space-y-2">
-              <h3 className="text-xs font-semibold text-slate-500 dark:text-zinc-400">Wheel Behavior</h3>
-              {([
-                ['magneticDock', 'Magnetic dock'],
-                ['flingInertia', 'Fling inertia'],
-                ['fadeUnused', 'Fade unused tools'],
-                ['showIcons', 'Show icons'],
-              ] as const).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => saveWheelSettings({ [key]: !wheelCfg[key] } as Partial<WheelSettings>)}
-                  className="w-full min-h-[44px] px-3 rounded-xl border border-slate-200 dark:border-white/10 flex items-center justify-between text-xs font-medium focus-ring"
-                >
-                  <span>{label}</span>
-                  <span className={`w-10 h-6 rounded-full p-0.5 transition-colors ${wheelCfg[key] ? 'bg-[var(--wheel-accent)]' : 'bg-slate-300 dark:bg-zinc-600'}`}>
-                    <span className={`block w-5 h-5 rounded-full bg-white shadow transition-transform ${wheelCfg[key] ? 'translate-x-4' : 'translate-x-0'}`} />
-                  </span>
-                </button>
-              ))}
-            </section>
-            <section className="space-y-2">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-slate-600 dark:text-zinc-300">Wheel size</span>
-                <span className="font-mono-tabular text-slate-500 dark:text-zinc-400">{wheelCfg.wheelSize.toFixed(2)}&times;</span>
-              </div>
-              <input
-                type="range"
-                min={0.7}
-                max={1.3}
-                step={0.05}
-                value={wheelCfg.wheelSize}
-                onChange={(e) => saveWheelSettings({ wheelSize: parseFloat(e.target.value) })}
-                aria-label="Wheel size"
-                className="w-full accent-[var(--wheel-accent)]"
-              />
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-slate-600 dark:text-zinc-300">Corner distance</span>
-                <span className="font-mono-tabular text-slate-500 dark:text-zinc-400">{wheelCfg.cornerDistance}px</span>
-              </div>
-              <input
-                type="range"
-                min={2}
-                max={24}
-                step={1}
-                value={wheelCfg.cornerDistance}
-                onChange={(e) => saveWheelSettings({ cornerDistance: parseInt(e.target.value, 10) })}
-                aria-label="Corner distance"
-                className="w-full accent-[var(--wheel-accent)]"
-              />
-            </section>
-          </div>
-        )}
         {/* ================= PER-ITEM CONTEXTUAL EDITOR TAB ================= */}
         {activeTab === 'inspector' && (
           <>
@@ -3245,6 +3167,173 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
         )}
 
         {/* ================= PLUG-INS TAB (LINK FETCHER, SANDBOX & FIGMA BRIDGE) ================= */}
+        {/* ================= IMPORT (SVG / AI / PDF / PSD / JSON files) ================= */}
+        {activeTab === 'import' && (
+          <div className="space-y-4">
+            {/* Upload Local File (.json / .svg) or Paste JSON/SVG */}
+            <section className="space-y-2 pt-2 border-t border-slate-200 dark:border-white/10">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-semibold text-slate-500 dark:text-zinc-400">Import JSON, SVG, PDF, AI or PSD</h3>
+                <label className="min-h-[34px] px-2.5 rounded-lg bg-slate-100 dark:bg-white/10 text-xs font-semibold text-[#13151A] dark:text-[#F4EFE6] flex items-center gap-1 cursor-pointer">
+                  <Upload size={13} /> Upload File
+                  <input
+                    type="file"
+                    accept=".json,.svg,.ai,.eps,.psd,.pdf"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      if (/\.(ai|psd|pdf)$/i.test(file.name)) {
+                        const importAsImage = (img: { dataUrl: string; name: string; width: number; height: number; source: string }) => {
+                          const ratio = img.width / Math.max(1, img.height);
+                          const w = Math.min(420, artboard.width - 48);
+                          const h = Math.max(64, Math.round(w / Math.max(0.25, ratio)));
+                          const imgNode: SceneNode = {
+                            id: uid('img'),
+                            name: img.name,
+                            type: 'image',
+                            x: Math.round(artboard.width / 2 - w / 2),
+                            y: Math.round(artboard.height / 2 - h / 2),
+                            width: w,
+                            height: h,
+                            rotation: 0,
+                            scaleX: 1,
+                            scaleY: 1,
+                            fill: '#18181B',
+                            stroke: 'transparent',
+                            strokeWidth: 0,
+                            opacity: 1,
+                            blendMode: 'normal',
+                            visible: true,
+                            locked: false,
+                            cornerRadius: 12,
+                            imageUrl: img.dataUrl,
+                            effects: [],
+                            keyframes: {},
+                            staggerMs: 0,
+                          };
+                          onCommitNodes([...nodes, imgNode], `Imported ${img.source.toUpperCase()}: ${img.name}`);
+                          onSelectIds([imgNode.id]);
+                          if (window.innerWidth < 768) onChangeTab(null);
+                        };
+                        // Try TRUE vector extraction first: real editable shapes.
+                        tryVectorDocumentImport(file).then((vec) => {
+                          if (vec) {
+                            const created = importSvgString(vec.svg);
+                            if (created.length) {
+                              const xs = created.map((n) => n.x);
+                              const ys = created.map((n) => n.y);
+                              const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+                              const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+                              const dx = Math.round(artboard.width / 2 - cx);
+                              const dy = Math.round(artboard.height / 2 - cy);
+                              const shifted = created.map((n) => ({ ...n, x: n.x + dx, y: n.y + dy }));
+                              onCommitNodes([...nodes, ...shifted], `Imported ${shifted.length} vector shapes: ${file.name}`);
+                              onSelectIds(shifted.map((n) => n.id));
+                              if (window.innerWidth < 768) onChangeTab(null);
+                              return;
+                            }
+                          }
+                          if (/\.psd$/i.test(file.name)) {
+                            // True PSD first: real layers as editable nodes.
+                            tryPsdLayerImport(file, Math.min(420, artboard.width - 48)).then((res) => {
+                              if (res && res.nodes.length) {
+                                const xs = res.nodes.map((n) => n.x);
+                                const ys = res.nodes.map((n) => n.y);
+                                const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+                                const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+                                const dx = Math.round(artboard.width / 2 - cx);
+                                const dy = Math.round(artboard.height / 2 - cy);
+                                const shifted = res.nodes.map((n) => ({ ...n, x: n.x + dx, y: n.y + dy }));
+                                onCommitNodes([...nodes, ...shifted], `Imported ${shifted.length} PSD layers: ${file.name}`);
+                                onSelectIds(shifted.map((n) => n.id));
+                                if (window.innerWidth < 768) onChangeTab(null);
+                                return;
+                              }
+                              importDocumentFile(file).then(importAsImage).catch((err) => {
+                                onAnnounce(err instanceof Error ? err.message : 'Could not read that file');
+                              });
+                            }).catch(() => {
+                              importDocumentFile(file).then(importAsImage).catch((err) => {
+                                onAnnounce(err instanceof Error ? err.message : 'Could not read that file');
+                              });
+                            });
+                            return;
+                          }
+                          importDocumentFile(file).then(importAsImage).catch((err) => {
+                            onAnnounce(err instanceof Error ? err.message : 'Could not read that file');
+                          });
+                        }).catch((err) => {
+                          onAnnounce(err instanceof Error ? err.message : 'Could not read that file');
+                        });
+                        return;
+                      }
+                      const reader = new FileReader();
+                      reader.onload = () => {
+                        const content = String(reader.result || '');
+                        setFigmaInput(content);
+                        try {
+                          if (file.name.endsWith('.svg') || content.trim().startsWith('<svg')) {
+                            const created = importSvgString(content);
+                            if (created.length > 0) {
+                              onCommitNodes([...nodes, ...created], `Imported ${created.length} SVG shapes`);
+                              onSelectIds(created.map((n) => n.id));
+                            }
+                          } else {
+                            const res = importFigmaJson(content);
+                            if (res.count > 0) {
+                              onCommitNodes([...nodes, ...res.nodes], `Imported ${res.count} JSON layers`);
+                              onSelectIds(res.nodes.map((n) => n.id));
+                            }
+                          }
+                        } catch {
+                          onAnnounce('Loaded file into editor — check format');
+                        }
+                      };
+                      reader.readAsText(file);
+                    }}
+                  />
+                </label>
+              </div>
+              <textarea
+                rows={4}
+                value={figmaInput}
+                onChange={(e) => setFigmaInput(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#161616] p-2.5 text-xs font-mono-tabular text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[var(--wheel-accent)]"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  try {
+                    if (figmaInput.trim().startsWith('<svg')) {
+                      const created = importSvgString(figmaInput);
+                      if (created.length === 0) {
+                        onAnnounce('No SVG shapes found');
+                        return;
+                      }
+                      onCommitNodes([...nodes, ...created], `Imported ${created.length} SVG layers`);
+                      onSelectIds(created.map((n) => n.id));
+                    } else {
+                      const res = importFigmaJson(figmaInput);
+                      if (res.count === 0) {
+                        onAnnounce('No Figma vector nodes found in JSON');
+                        return;
+                      }
+                      onCommitNodes([...nodes, ...res.nodes], 'Imported Figma JSON');
+                      onSelectIds(res.nodes.map((n) => n.id));
+                      onAnnounce(`Imported ${res.count} layers`);
+                    }
+                  } catch {
+                    onAnnounce('Invalid JSON or SVG format');
+                  }
+                }}
+                className="w-full min-h-[44px] rounded-xl bg-slate-100 dark:bg-white/10 text-[#13151A] dark:text-[#F4EFE6] text-xs font-semibold flex items-center justify-center gap-2 focus-ring"
+              >
+                <Upload size={15} /> Map JSON / SVG to Board
+              </button>
+            </section>
+          </div>
+        )}
         {activeTab === 'figma' && (
           <div className="space-y-4">
             {/* Automatic Plugin Link Fetcher */}
@@ -3423,168 +3512,6 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
               )}
             </section>
 
-            {/* Upload Local File (.json / .svg) or Paste JSON/SVG */}
-            <section className="space-y-2 pt-2 border-t border-slate-200 dark:border-white/10">
-              <div className="flex items-center justify-between">
-                <h3 className="text-xs font-semibold text-slate-500 dark:text-zinc-400">Import JSON, SVG, PDF, AI or PSD</h3>
-                <label className="min-h-[34px] px-2.5 rounded-lg bg-slate-100 dark:bg-white/10 text-xs font-semibold text-[#13151A] dark:text-[#F4EFE6] flex items-center gap-1 cursor-pointer">
-                  <Upload size={13} /> Upload File
-                  <input
-                    type="file"
-                    accept=".json,.svg,.ai,.eps,.psd,.pdf"
-                    className="hidden"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      if (!file) return;
-                      if (/\.(ai|psd|pdf)$/i.test(file.name)) {
-                        const importAsImage = (img: { dataUrl: string; name: string; width: number; height: number; source: string }) => {
-                          const ratio = img.width / Math.max(1, img.height);
-                          const w = Math.min(420, artboard.width - 48);
-                          const h = Math.max(64, Math.round(w / Math.max(0.25, ratio)));
-                          const imgNode: SceneNode = {
-                            id: uid('img'),
-                            name: img.name,
-                            type: 'image',
-                            x: Math.round(artboard.width / 2 - w / 2),
-                            y: Math.round(artboard.height / 2 - h / 2),
-                            width: w,
-                            height: h,
-                            rotation: 0,
-                            scaleX: 1,
-                            scaleY: 1,
-                            fill: '#18181B',
-                            stroke: 'transparent',
-                            strokeWidth: 0,
-                            opacity: 1,
-                            blendMode: 'normal',
-                            visible: true,
-                            locked: false,
-                            cornerRadius: 12,
-                            imageUrl: img.dataUrl,
-                            effects: [],
-                            keyframes: {},
-                            staggerMs: 0,
-                          };
-                          onCommitNodes([...nodes, imgNode], `Imported ${img.source.toUpperCase()}: ${img.name}`);
-                          onSelectIds([imgNode.id]);
-                          if (window.innerWidth < 768) onChangeTab(null);
-                        };
-                        // Try TRUE vector extraction first: real editable shapes.
-                        tryVectorDocumentImport(file).then((vec) => {
-                          if (vec) {
-                            const created = importSvgString(vec.svg);
-                            if (created.length) {
-                              const xs = created.map((n) => n.x);
-                              const ys = created.map((n) => n.y);
-                              const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
-                              const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
-                              const dx = Math.round(artboard.width / 2 - cx);
-                              const dy = Math.round(artboard.height / 2 - cy);
-                              const shifted = created.map((n) => ({ ...n, x: n.x + dx, y: n.y + dy }));
-                              onCommitNodes([...nodes, ...shifted], `Imported ${shifted.length} vector shapes: ${file.name}`);
-                              onSelectIds(shifted.map((n) => n.id));
-                              if (window.innerWidth < 768) onChangeTab(null);
-                              return;
-                            }
-                          }
-                          if (/\.psd$/i.test(file.name)) {
-                            // True PSD first: real layers as editable nodes.
-                            tryPsdLayerImport(file, Math.min(420, artboard.width - 48)).then((res) => {
-                              if (res && res.nodes.length) {
-                                const xs = res.nodes.map((n) => n.x);
-                                const ys = res.nodes.map((n) => n.y);
-                                const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
-                                const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
-                                const dx = Math.round(artboard.width / 2 - cx);
-                                const dy = Math.round(artboard.height / 2 - cy);
-                                const shifted = res.nodes.map((n) => ({ ...n, x: n.x + dx, y: n.y + dy }));
-                                onCommitNodes([...nodes, ...shifted], `Imported ${shifted.length} PSD layers: ${file.name}`);
-                                onSelectIds(shifted.map((n) => n.id));
-                                if (window.innerWidth < 768) onChangeTab(null);
-                                return;
-                              }
-                              importDocumentFile(file).then(importAsImage).catch((err) => {
-                                onAnnounce(err instanceof Error ? err.message : 'Could not read that file');
-                              });
-                            }).catch(() => {
-                              importDocumentFile(file).then(importAsImage).catch((err) => {
-                                onAnnounce(err instanceof Error ? err.message : 'Could not read that file');
-                              });
-                            });
-                            return;
-                          }
-                          importDocumentFile(file).then(importAsImage).catch((err) => {
-                            onAnnounce(err instanceof Error ? err.message : 'Could not read that file');
-                          });
-                        }).catch((err) => {
-                          onAnnounce(err instanceof Error ? err.message : 'Could not read that file');
-                        });
-                        return;
-                      }
-                      const reader = new FileReader();
-                      reader.onload = () => {
-                        const content = String(reader.result || '');
-                        setFigmaInput(content);
-                        try {
-                          if (file.name.endsWith('.svg') || content.trim().startsWith('<svg')) {
-                            const created = importSvgString(content);
-                            if (created.length > 0) {
-                              onCommitNodes([...nodes, ...created], `Imported ${created.length} SVG shapes`);
-                              onSelectIds(created.map((n) => n.id));
-                            }
-                          } else {
-                            const res = importFigmaJson(content);
-                            if (res.count > 0) {
-                              onCommitNodes([...nodes, ...res.nodes], `Imported ${res.count} JSON layers`);
-                              onSelectIds(res.nodes.map((n) => n.id));
-                            }
-                          }
-                        } catch {
-                          onAnnounce('Loaded file into editor — check format');
-                        }
-                      };
-                      reader.readAsText(file);
-                    }}
-                  />
-                </label>
-              </div>
-              <textarea
-                rows={4}
-                value={figmaInput}
-                onChange={(e) => setFigmaInput(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 dark:border-white/10 bg-white dark:bg-[#161616] p-2.5 text-xs font-mono-tabular text-[#13151A] dark:text-[#F4EFE6] focus:outline-none focus:ring-2 focus:ring-[var(--wheel-accent)]"
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  try {
-                    if (figmaInput.trim().startsWith('<svg')) {
-                      const created = importSvgString(figmaInput);
-                      if (created.length === 0) {
-                        onAnnounce('No SVG shapes found');
-                        return;
-                      }
-                      onCommitNodes([...nodes, ...created], `Imported ${created.length} SVG layers`);
-                      onSelectIds(created.map((n) => n.id));
-                    } else {
-                      const res = importFigmaJson(figmaInput);
-                      if (res.count === 0) {
-                        onAnnounce('No Figma vector nodes found in JSON');
-                        return;
-                      }
-                      onCommitNodes([...nodes, ...res.nodes], 'Imported Figma JSON');
-                      onSelectIds(res.nodes.map((n) => n.id));
-                      onAnnounce(`Imported ${res.count} layers`);
-                    }
-                  } catch {
-                    onAnnounce('Invalid JSON or SVG format');
-                  }
-                }}
-                className="w-full min-h-[44px] rounded-xl bg-slate-100 dark:bg-white/10 text-[#13151A] dark:text-[#F4EFE6] text-xs font-semibold flex items-center justify-center gap-2 focus-ring"
-              >
-                <Upload size={15} /> Map JSON / SVG to Board
-              </button>
-            </section>
 
             {/* Export Board as Figma Desktop Plugin */}
             <section className="space-y-2 pt-2 border-t border-slate-200 dark:border-white/10">
