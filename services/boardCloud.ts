@@ -266,7 +266,7 @@ function boot(): Promise<void> {
       // Complete a redirect-based Google sign-in when the page returns.
       getRedirectResult(auth).catch((e) => {
         const code = (e as { code?: string })?.code || 'auth/unknown';
-        authErrorCb?.(code);
+        emitAuthError(code);
       });
       onAuthStateChanged(auth, async (user) => {
         const isGoogle = !!user && user.providerData.some((p) => p?.providerId === 'google.com');
@@ -499,7 +499,7 @@ export async function signIn(): Promise<boolean> {
   } catch (e) {
     const code = (e as { code?: string })?.code || 'unknown';
     console.warn('[ink-studio] Google sign-in failed:', code);
-    authErrorCb?.(code);
+    emitAuthError(code);
     return false;
   }
 }
@@ -510,12 +510,25 @@ export async function signIn(): Promise<boolean> {
  * toast. Subscribers get the raw firebase code so the UI can say WHY.
  */
 let authErrorCb: ((code: string) => void) | null = null;
+// The redirect round-trip error can fire before React mounts its subscriber;
+// keep it and hand it over on subscribe.
+let pendingAuthError: string | null = null;
 
 export function onAuthError(cb: (code: string) => void): () => void {
   authErrorCb = cb;
+  if (pendingAuthError) {
+    const code = pendingAuthError;
+    pendingAuthError = null;
+    cb(code);
+  }
   return () => {
     if (authErrorCb === cb) authErrorCb = null;
   };
+}
+
+function emitAuthError(code: string): void {
+  pendingAuthError = code;
+  authErrorCb?.(code);
 }
 
 export async function signOut(): Promise<void> {
