@@ -48,11 +48,17 @@
     };
     let cands = scan(false);
     if (!cands.length) cands = scan(true);
-    cands.sort((a, b) => b.r.width * b.r.height - a.r.width * a.r.height);
+    const within = (big, small) => big.left <= small.left + 1 && big.top <= small.top + 1 && big.right >= small.right - 1 && big.bottom >= small.bottom - 1;
     const kept = [];
     for (const c of cands) {
-      const containsKept = kept.some((k) => k.r.left <= c.r.left + 1 && k.r.top <= c.r.top + 1 && k.r.right >= c.r.right - 1 && k.r.bottom >= c.r.bottom - 1);
-      if (containsKept) continue;
+      if (c.el.tagName.toLowerCase() === "button") kept.push(c);
+    }
+    const others = cands.filter((c) => c.el.tagName.toLowerCase() !== "button");
+    others.sort((a, b) => b.r.width * b.r.height - a.r.width * a.r.height);
+    for (const c of others) {
+      if (kept.some((k) => within(k.r, c.r))) continue;
+      if (TEXTY.has(c.el.tagName.toLowerCase()) && kept.some((k) => within(c.r, k.r))) continue;
+      if (kept.some((k) => within(k.r, c.r))) continue;
       kept.push(c);
     }
     const atoms = [];
@@ -202,9 +208,11 @@
         const fk = e.fp.tag + "|" + norm(e.fp.text);
         const cur = atoms.find((a) => a.id === id);
         if (!cur || key(cur) !== fk) {
-          const match = atoms.find((a) => key(a) === fk);
+          const match = atoms.find((a) => key(a) === fk) || atoms.find((a) => norm(a.text) === norm(e.fp.text));
           if (match) targetId = match.id;
           else if (e.text !== void 0 && atoms.some((a) => norm(a.text) === norm(e.text))) {
+            const landed = (e.fp ? atoms.find((a) => a.tag === e.fp.tag && norm(a.text) === norm(e.text)) : void 0) || atoms.find((a) => norm(a.text) === norm(e.text));
+            if (landed && (e.css || e.icon || e.src)) eff[landed.id] = { css: e.css, icon: e.icon, src: e.src };
             skip.add(id);
             continue;
           }
