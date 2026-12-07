@@ -1856,7 +1856,7 @@ export const App: React.FC = () => {
         const selBlockOne = selNodes.length === 1 && !!((selNodes[0] as { lkSlug?: string }).lkSlug || (selNodes[0] as { bsId?: string }).bsId || (selNodes[0] as { buId?: string }).buId);
         const canUngroup = selOneGroup || selBlockOne;
         const extraB = canGroup || canUngroup ? 1 : 0;
-        const bh = 40 + (variantChip ? 46 : 0), bw = (variantChip ? 252 : 140) + extraB * 48;
+        const bh = 40 + (variantChip ? 46 : 0), bw = (variantChip ? 252 : 140) + extraB * 84;
         const vw = window.innerWidth, vh = window.innerHeight;
         let bubbleTop = vh - 87 - bh, bubbleLeft = vw / 2;
         if (selScreenBox) {
@@ -1883,13 +1883,15 @@ export const App: React.FC = () => {
                 <Copy size={14} />
               </button>
               {canGroup && (
-                <button type="button" onClick={handleGroupSel} aria-label="Group selection" className="min-w-[40px] min-h-[40px] rounded-full bg-[#222228]/90 text-white flex items-center justify-center shadow-lg focus-ring">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="11" height="11" rx="1.5" /><rect x="10" y="10" width="11" height="11" rx="1.5" /></svg>
+                <button type="button" onClick={handleGroupSel} aria-label="Group selection" className="min-h-[40px] px-3 rounded-full bg-[#222228]/90 text-white flex items-center gap-1.5 shadow-lg focus-ring">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="11" height="11" rx="1.5" /><rect x="10" y="10" width="11" height="11" rx="1.5" /></svg>
+                  <span className="text-[11px] font-semibold whitespace-nowrap">Group</span>
                 </button>
               )}
               {canUngroup && (
-                <button type="button" onClick={handleUngroupSel} aria-label="Ungroup selection" className="min-w-[40px] min-h-[40px] rounded-full bg-[#222228]/90 text-white flex items-center justify-center shadow-lg focus-ring">
-                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="10" width="11" height="11" rx="1.5" /><path d="M14 3h7v7" /><path d="M21 3l-7 7" /></svg>
+                <button type="button" onClick={handleUngroupSel} aria-label="Ungroup selection" className="min-h-[40px] px-3 rounded-full bg-[#222228]/90 text-white flex items-center gap-1.5 shadow-lg focus-ring">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="10" width="11" height="11" rx="1.5" /><path d="M14 3h7v7" /><path d="M21 3l-7 7" /></svg>
+                  <span className="text-[11px] font-semibold whitespace-nowrap">Ungroup</span>
                 </button>
               )}
               <button type="button" onClick={handleDelete} aria-label="Delete selection" className="min-w-[40px] min-h-[40px] rounded-full bg-[#222228]/90 text-rose-400 flex items-center justify-center shadow-lg focus-ring">
