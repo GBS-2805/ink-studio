@@ -79,6 +79,7 @@ export const BenchoLayer: React.FC<BenchoLayerProps> = ({
             node={node}
             selected={selectedIds.includes(node.id)}
             zoom={viewport.zoom}
+            artboard={artboard}
             atomsOpen={atomModeId === node.id}
             onOpenAtoms={() => setAtomModeId(node.id)}
             onExitAtoms={exitAtoms}
@@ -100,6 +101,7 @@ const BenchoMount: React.FC<{
   node: SceneNode;
   selected: boolean;
   zoom: number;
+  artboard: Artboard;
   atomsOpen?: boolean;
   onOpenAtoms?: () => void;
   onExitAtoms?: () => void;
