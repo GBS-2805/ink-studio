@@ -1,0 +1,17 @@
+{
+ "base": "http://localhost:8765/",
+ "checked": 609,
+ "fail": [],
+ "warn": [
+  "thumb top band blank, card will show white (beui/t/context-meter.jpg)",
+  "thumb top band blank, card will show white (beui/t/voice-note.jpg)",
+  "thumb top band blank, card will show white (beui/t/text-animation.jpg)",
+  "thumb top band blank, card will show white (beui/t/bookmark-button.jpg)",
+  "thumb top band blank, card will show white (beui/t/copy-button.jpg)",
+  "thumb top band blank, card will show white (beui/t/delete-button.jpg)",
+  "thumb top band blank, card will show white (beui/t/like-button.jpg)",
+  "thumb top band blank, card will show white (beui/t/mute-toggle.jpg)",
+  "thumb top band blank, card will show white (beui/t/refresh-button.jpg)",
+  "thumb top band blank, card will show white (beui/t/status-icon.jpg)"
+ ]
+}

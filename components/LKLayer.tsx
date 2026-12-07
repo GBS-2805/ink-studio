@@ -114,6 +114,7 @@ interface LKLayerProps {
   onAtomInfo?: (id: string, atoms: AtomInfo[]) => void;
   onNaturalSize?: (id: string, natH: number) => void;
   onAtomPick?: (nodeId: string, atomId: string | null, atom: BlockAtom | null) => void;
+  onSourceEdit?: (nodeId: string, src: string) => void;
   iconPaths?: Record<string, string>;
 }
 
@@ -139,14 +140,56 @@ const BG_STRIP_CSS = [
 const LkFrame: React.FC<{
   node: SceneNode;
   atomMode?: boolean;
+  onSourceEdit?: (nodeId: string, src: string) => void;
   onAtoms?: (id: string, atoms: BlockAtom[], natH: number) => void;
   onAtomInfo?: (id: string, atoms: AtomInfo[]) => void;
   onNaturalSize?: (id: string, natH: number) => void;
   iconPaths?: Record<string, string>;
-}> = ({ node, atomMode, onAtoms, onAtomInfo, onNaturalSize, iconPaths }) => {
+}> = ({ node, atomMode, onAtoms, onAtomInfo, onNaturalSize, onSourceEdit, iconPaths }) => {
   const ref = React.useRef<HTMLIFrameElement>(null);
   const loaded = React.useRef(false);
   const [natH, setNatH] = React.useState<number | null>(null);
+  // Cross-origin bridge (single-file gist build): the preview page sits on
+  // another origin there, so direct document access is blocked. The in-page
+  // agent (ink-atom-agent.js) does the atom work and reports over postMessage.
+  const tokenRef = React.useRef(`lk${Math.random().toString(36).slice(2)}`);
+  const crossRef = React.useRef(false);
+  const readyRef = React.useRef(false);
+  const pingTimersRef = React.useRef<number[]>([]);
+  const natHRef = React.useRef<number | null>(null);
+  const editsRef = React.useRef<Record<string, unknown> | null>(null);
+  const iconPathsRef = React.useRef<Record<string, string> | undefined>(undefined);
+  React.useEffect(() => {
+    const onMsg = (e: MessageEvent) => {
+      const d = e.data as { inkAtom?: { type: string; token?: string; natH?: number; atoms?: BlockAtom[]; infos?: AtomInfo[] } } | null;
+      if (!d || typeof d !== 'object' || !d.inkAtom) return;
+      if (d.inkAtom.token !== tokenRef.current) return;
+      if (d.inkAtom.type === 'natH' && typeof d.inkAtom.natH === 'number') {
+        const h = d.inkAtom.natH;
+        if (!readyRef.current) {
+          readyRef.current = true;
+          pingTimersRef.current.forEach((t) => window.clearTimeout(t));
+          pingTimersRef.current = [];
+          const edits = editsRef.current;
+          if (edits && Object.keys(edits).length) {
+            try { (ref.current as HTMLIFrameElement | null)?.contentWindow?.postMessage({ inkEdits: { token: tokenRef.current, edits, iconPaths: iconPathsRef.current } }, '*'); } catch { /* ignore */ }
+          }
+        }
+        if (h > NAT_H + 4 && h < 4200 && h !== natHRef.current) {
+          natHRef.current = h;
+          setNatH(h);
+          if (onNaturalSize) onNaturalSize(node.id, h);
+        }
+      }
+      if (d.inkAtom.type === 'source' && onSourceEdit && typeof (d.inkAtom as { src?: string }).src === 'string') onSourceEdit(node.id, (d.inkAtom as { src?: string }).src as string);
+      if (d.inkAtom.type === 'mountFail' && onSourceEdit) onSourceEdit(node.id, '');
+      if (d.inkAtom.type === 'atoms' && onAtoms) onAtoms(node.id, d.inkAtom.atoms || [], d.inkAtom.natH || natHRef.current || NAT_H);
+      if (d.inkAtom.type === 'infos' && onAtomInfo) onAtomInfo(node.id, d.inkAtom.infos || []);
+    };
+    window.addEventListener('message', onMsg);
+    return () => window.removeEventListener('message', onMsg);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [node.id, onAtoms, onAtomInfo, onNaturalSize]);
   const lkAccent = (node as { lkAccent?: string }).lkAccent;
   const lkStyle = (node as { lkStyle?: string }).lkStyle;
   const kit = (node as { lkKit?: string }).lkKit || 'industrial';
@@ -181,10 +224,25 @@ const LkFrame: React.FC<{
   React.useEffect(() => {
     const f = ref.current;
     if (!f) return;
+    const pingAgent = () => {
+      const send = () => { try { f.contentWindow?.postMessage({ inkAtomPing: { token: tokenRef.current } }, '*'); } catch { /* ignore */ } };
+      send();
+      const t1 = window.setTimeout(send, 400);
+      const t2 = window.setTimeout(send, 1200);
+      const t3 = window.setTimeout(send, 2600);
+      pingTimersRef.current = [t1, t2, t3];
+    };
     const strip = () => {
+      let doc: Document | null = null;
+      try { doc = f.contentDocument; } catch { doc = null; }
+      if (!doc) {
+        crossRef.current = true;
+        readyRef.current = false;
+        pingAgent();
+        return;
+      }
       try {
-        const doc = f.contentDocument;
-        if (!doc || doc.getElementById('lk-strip')) return;
+        if (doc.getElementById('lk-strip')) return;
         const st = doc.createElement('style');
         st.id = 'lk-strip';
         st.textContent = STRIP_CSS;
@@ -209,6 +267,7 @@ const LkFrame: React.FC<{
     let done = false;
     const measure = () => {
       if (done) return;
+      if (crossRef.current) return; // natural height arrives from the in-page agent
       try {
         const doc = f.contentDocument;
         if (!doc || !doc.body) return;
@@ -233,12 +292,29 @@ const LkFrame: React.FC<{
   // whenever the edits change.
   const editsKey = JSON.stringify((node as { atomEdits?: Record<string, unknown> }).atomEdits || {});
   React.useEffect(() => {
-    if (srcSource) return;
+    if (srcSource) {
+      // source-rail nodes: edits rewrite the block's public source in the
+      // harness, which recompiles, remounts and posts the new source back.
+      const f = ref.current;
+      if (!f) return;
+      const edits = (node as { atomEdits?: Record<string, unknown> }).atomEdits as Record<string, { text?: string; src?: string }> | undefined;
+      if (!edits || !Object.keys(edits).length) return;
+      const send = () => { try { f.contentWindow?.postMessage({ inkEdits: { token: tokenRef.current, edits } }, '*'); } catch { /* ignore */ } };
+      if (loaded.current) send();
+      f.addEventListener('load', send);
+      return () => f.removeEventListener('load', send);
+    }
     const f = ref.current;
     if (!f) return;
     const edits = (node as { atomEdits?: Record<string, unknown> }).atomEdits as Record<string, { css?: Record<string, string>; text?: string; icon?: string; src?: string }> | undefined;
     if (!edits || !Object.keys(edits).length) return;
     const run = () => {
+      if (crossRef.current) {
+        editsRef.current = edits as Record<string, unknown>;
+        iconPathsRef.current = iconPaths;
+        try { f.contentWindow?.postMessage({ inkEdits: { token: tokenRef.current, edits, iconPaths } }, '*'); } catch { /* ignore */ }
+        return;
+      }
       try {
         const doc = f.contentDocument;
         if (!doc || !doc.body) return;
@@ -251,7 +327,11 @@ const LkFrame: React.FC<{
           (doc.head || doc.documentElement).appendChild(st);
         }
         st.textContent = editsToCssRules(edits, '');
-        applyDirectEdits(doc.body, edits, iconPaths);
+        const overrideMap: Record<string, unknown> = { ...(iconPaths as Record<string, unknown>) };
+        for (const [k, v] of Object.entries(((node as { iconOverrides?: Record<string, unknown> }).iconOverrides || {}))) {
+          if (v && typeof v === 'object') overrideMap[k] = v;
+        }
+        applyDirectEdits(doc.body, edits, overrideMap as Record<string, string>);
       } catch { /* ignore */ }
     };
     const t1 = window.setTimeout(run, 300);
@@ -259,19 +339,45 @@ const LkFrame: React.FC<{
     return () => { window.clearTimeout(t1); f.removeEventListener('load', run); };
   }, [editsKey, kit, slug, natH, iconPaths]);
 
+  // Source-rail icon swaps ride the harness: overrides re-apply after every
+  // mount, keyed by the lucide name the svg reports.
+  const ovKey = JSON.stringify((node as { iconOverrides?: Record<string, string> }).iconOverrides || {});
+  React.useEffect(() => {
+    if (!srcSource) return;
+    const f = ref.current;
+    if (!f) return;
+    const map = (node as { iconOverrides?: Record<string, string> }).iconOverrides || {};
+    const send = () => { try { f.contentWindow?.postMessage({ inkOverrides: { token: tokenRef.current, map } }, '*'); } catch { /* ignore */ } };
+    if (loaded.current) send();
+    f.addEventListener('load', send);
+    return () => f.removeEventListener('load', send);
+  }, [ovKey, srcSource]);
+
   // Collect the item's selectable atoms while direct select is open, and, for
   // items flagged to land as an editable group, capture their styled specs
   // once so the board can swap the live page for real nodes.
   React.useEffect(() => {
     const wantRects = !!atomMode && !!onAtoms;
     const wantInfo = !!(node as { lkExplode?: boolean }).lkExplode && !!onAtomInfo;
-    if (srcSource) return;
+    if (srcSource) {
+      if (!wantRects) return;
+      const f = ref.current;
+      if (!f) return;
+      const attempt = () => { try { f.contentWindow?.postMessage({ inkAtomCollect: { token: tokenRef.current } }, '*'); } catch { /* ignore */ } };
+      const t0 = window.setTimeout(attempt, 250);
+      f.addEventListener('load', attempt);
+      return () => { window.clearTimeout(t0); f.removeEventListener('load', attempt); };
+    }
     if (!wantRects && !wantInfo) return;
     const f = ref.current;
     if (!f) return;
     let infoSent = false;
     const attempt = () => {
       if (infoSent) return;
+      if (crossRef.current) {
+        try { f.contentWindow?.postMessage({ inkAtomCollect: { token: tokenRef.current, wantInfo } }, '*'); } catch { /* ignore */ }
+        return;
+      }
       try {
         const doc = f.contentDocument;
         if (!doc) return;
@@ -330,7 +436,7 @@ const LkFrame: React.FC<{
 
 export const LKLayer: React.FC<LKLayerProps> = ({
   nodes, selectedIds, viewport, artboard, canvasSize,
-  onSelectIds, onLiveUpdateNodes, onCommitNodes, onAtomInfo, onNaturalSize, onAtomPick, iconPaths,
+  onSelectIds, onLiveUpdateNodes, onCommitNodes, onAtomInfo, onNaturalSize, onAtomPick, onSourceEdit, iconPaths,
 }) => {
   const lkNodes = nodes.filter((n) => (n as { lkSlug?: string }).lkSlug || (n as { bsId?: string }).bsId || (n as { buId?: string }).buId);
   const zoomRef = React.useRef(viewport.zoom);
@@ -477,7 +583,7 @@ export const LKLayer: React.FC<LKLayerProps> = ({
                   background: (node as { buId?: string }).buId || (node as { bsId?: string }).bsId ? '#ffffff' : ((node as { lkKit?: string }).lkKit || 'industrial') === 'cyberpunk' ? 'transparent' : '#141414',
                 }}
               >
-                <LkFrame node={node} atomMode={atomsOpen} onAtoms={onAtoms} onAtomInfo={onAtomInfo} onNaturalSize={onNaturalSize} iconPaths={iconPaths} />
+                <LkFrame node={node} atomMode={atomsOpen} onAtoms={onAtoms} onAtomInfo={onAtomInfo} onNaturalSize={onNaturalSize} onSourceEdit={onSourceEdit} iconPaths={iconPaths} />
               </div>
               {atomsOpen && (
                 <div

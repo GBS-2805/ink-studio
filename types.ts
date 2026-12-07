@@ -134,7 +134,7 @@ export interface SceneNode {
   kitId?: string;
   benchoBlock?: string;
   iconId?: string;
-  iconOverrides?: Record<string, string>;
+  iconOverrides?: Record<string, import('./services/iconify').IconOverride>;
   lkSlug?: string;
   lkKit?: string;
   lkStyle?: string;

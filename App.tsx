@@ -510,16 +510,37 @@ export const App: React.FC = () => {
   }, [selectedIds, nodes, bumpIconCatalogV]);
 
   const [swapTarget, setSwapTarget] = useState<SwapTarget | null>(null);
-  const handleSwapIconPick = useCallback((entry: IconGeom) => {
+  const handleSwapIconPick = useCallback((entry: IconGeom & { brand?: import('./services/iconify').BrandIconData }) => {
     if (!swapTarget) return;
     if (swapTarget.kind === 'path') {
       commitNodes(
         nodes.map((n) => (n.id === swapTarget.nodeId ? { ...n, anchors: entry.anchors, name: entry.name, iconId: entry.id } : n)),
         `Swapped icon to ${entry.name}`
       );
+    } else if (swapTarget.kind === 'atom') {
+      const n0 = nodes.find((x) => x.id === swapTarget.nodeId);
+      if (!n0) { setSwapTarget(null); return; }
+      const value = entry.brand ? entry.brand.ic : entry.id;
+      if ((n0 as { srcSource?: string }).srcSource) {
+        commitNodes(
+          nodes.map((n) => (n.id === n0.id ? { ...n, iconOverrides: { ...(n.iconOverrides || {}), [swapTarget.iconName]: entry.brand || entry.id } } : n)),
+          `Swapped icon to ${entry.name}`
+        );
+      } else {
+        const cur = ((n0 as { atomEdits?: Record<string, unknown> }).atomEdits || {}) as Record<string, unknown>;
+        commitNodes(
+          nodes.map((n) => (n.id === n0.id ? {
+            ...n,
+            iconOverrides: entry.brand ? { ...(n.iconOverrides || {}), [value]: entry.brand } : n.iconOverrides,
+            atomEdits: { ...cur, [swapTarget.atomId]: { ...(cur[swapTarget.atomId] || {}), icon: value } },
+          } : n)),
+          `Swapped icon to ${entry.name}`
+        );
+      }
     } else {
+      const value = entry.brand ? entry.brand : entry.id;
       commitNodes(
-        nodes.map((n) => (n.id === swapTarget.nodeId ? { ...n, iconOverrides: { ...(n.iconOverrides || {}), [swapTarget.iconName]: entry.id } } : n)),
+        nodes.map((n) => (n.id === swapTarget.nodeId ? { ...n, iconOverrides: { ...(n.iconOverrides || {}), [swapTarget.iconName]: value } } : n)),
         `Swapped block icon to ${entry.name}`
       );
     }
@@ -711,9 +732,41 @@ export const App: React.FC = () => {
     });
   }, [commitNodes]);
 
+  // Source-rail lands: the harness posts the rewritten source back after each
+  // edit; persist it on the node (the edit IS the source now) and clear the
+  // transient edit transport. An empty src means the source failed to mount.
+  const handleSourceEdit = useCallback((nodeId: string, src: string) => {
+    commitNodes(
+      nodesRef.current.map((n) => {
+        if (n.id !== nodeId) return n;
+        if (!src) return { ...n, srcSource: undefined };
+        return { ...n, srcSource: src, atomEdits: {} };
+      }),
+      src ? 'Block edit written into source' : 'Source render failed, reverted'
+    );
+  }, [commitNodes]);
+
   const handleAtomEdit = useCallback((nodeId: string, atomId: string, patch: { css?: Record<string, string>; text?: string; icon?: string; src?: string }) => {
     const src = nodesRef.current.find((n) => n.id === nodeId);
     if (!src) return;
+    // Source-rail nodes: icon swaps ride the node's iconOverrides (the harness
+    // re-applies them after every mount), not the source itself.
+    if ((src as { srcSource?: string }).srcSource && patch.icon !== undefined) {
+      const iconName = atomPick && atomPick.nodeId === nodeId && atomPick.atomId === atomId
+        ? (atomPick.atom as { iconName?: string }).iconName
+        : undefined;
+      if (iconName) {
+        const prev = ((src as { iconOverrides?: Record<string, string> }).iconOverrides || {}) as Record<string, string>;
+        const nextOv = { ...prev };
+        if (patch.icon) nextOv[iconName] = patch.icon; else delete nextOv[iconName];
+        commitNodes(
+          nodesRef.current.map((n) => (n.id === nodeId ? { ...n, iconOverrides: nextOv } : n)),
+          patch.icon ? 'Swapped block icon' : 'Restored block icon'
+        );
+        if (atomPick && atomPick.nodeId === nodeId) setAtomPick({ ...atomPick, atom: { ...atomPick.atom } });
+        return;
+      }
+    }
     const cur = ((src as { atomEdits?: Record<string, unknown> }).atomEdits || {}) as Record<string, unknown>;
     const prevEdit = (cur[atomId] || {}) as { css?: Record<string, string>; text?: string; icon?: string; src?: string };
     const next: Record<string, unknown> = { ...cur, [atomId]: { ...prevEdit, ...patch } };
@@ -747,6 +800,22 @@ export const App: React.FC = () => {
       const created = placeClearOf(nodes, kit.buildNodes(tokens, center));
       commitNodes([...nodes, ...created], `Added ${kit.name} to board`);
       setSelectedIds(created.map((c) => c.id));
+      // blocks.so / beUI blocks drop straight onto the source rail so every
+      // block lands editable: fetch its public source and render from that.
+      created.forEach((n) => {
+        const buId = (n as { buId?: string }).buId;
+        const bsId = (n as { bsId?: string }).bsId;
+        if (!buId && !bsId) return;
+        const url = `${import.meta.env.BASE_URL}${buId ? `beui-src/${buId}` : `blocksso/src/${bsId}`}.txt`;
+        void (async () => {
+          try {
+            const r = await fetch(url);
+            if (!r.ok) return;
+            const txt = await r.text();
+            commitNodes(nodesRef.current.map((m) => (m.id === n.id && !(m as { srcSource?: string }).srcSource ? { ...m, srcSource: txt } : m)), 'Block renders from its source');
+          } catch { /* keep built render */ }
+        })();
+      });
       if (window.innerWidth < 768) {
         setActiveSheet(null);
       }
@@ -1437,6 +1506,7 @@ export const App: React.FC = () => {
           onLiveUpdateNodes={setNodes}
           onAtomInfo={handleMaterializeLk}
           onAtomPick={handleAtomPick}
+          onSourceEdit={handleSourceEdit}
           onNaturalSize={handleNaturalSize}
           iconPaths={iconPaths}
           onToolReturnSelect={() => setActiveTool('select')}
@@ -1833,6 +1903,7 @@ export const App: React.FC = () => {
         onDropCatalogue={handleDropCatalogue}
         atomPick={atomPick}
         onAtomEdit={handleAtomEdit}
+        onOpenIconSearch={(nodeId, atomId, iconName) => setSwapTarget({ kind: 'atom', nodeId, atomId, iconName })}
         onClearAtom={() => setAtomPick(null)}
         iconPaths={iconPaths}
         onSwapBlockIcon={(nodeId, iconName) => setSwapTarget({ kind: 'block', nodeId, iconName })}

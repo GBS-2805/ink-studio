@@ -128,6 +128,7 @@ interface VectorCanvasProps {
   onAtomInfo?: (id: string, atoms: AtomInfo[]) => void;
   onAtomPick?: (nodeId: string, atomId: string | null, atom: import('../services/blockAtoms').BlockAtom | null) => void;
   onNaturalSize?: (nodeId: string, natH: number) => void;
+  onSourceEdit?: (nodeId: string, src: string) => void;
   iconPaths?: Record<string, string>;
   onToolReturnSelect: () => void;
   onSampleColor: (hex: string) => void;
@@ -186,6 +187,7 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
   onAtomInfo,
   onAtomPick,
   onNaturalSize,
+  onSourceEdit,
   iconPaths,
   onToolReturnSelect,
   onSampleColor,
@@ -2333,6 +2335,7 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
         onAtomInfo={onAtomInfo}
         onAtomPick={onAtomPick}
         onNaturalSize={onNaturalSize}
+        onSourceEdit={onSourceEdit}
         iconPaths={iconPaths}
       />
 

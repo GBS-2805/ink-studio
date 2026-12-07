@@ -106,10 +106,12 @@ export function anchorsToSvgD(anchors: PathAnchor[], closed: boolean): string {
 export function wrapLucide(name: string, C: React.ComponentType<any>): React.ComponentType<any> {
   const Wrapped: React.FC<any> = (props) => {
     const ctx = useContext(BlockIconCtx);
-    const overrideId = ctx.overrides?.[name];
+    const overrideRaw = ctx.overrides?.[name];
+    const brand = overrideRaw && typeof overrideRaw === 'object' ? overrideRaw : null;
+    const overrideId = brand ? null : (overrideRaw as string | undefined);
     const [geom, setGeom] = useState<IconGeom | null>(overrideId ? (cache?.get(overrideId) ?? null) : null);
     useEffect(() => {
-      if (!overrideId) { setGeom(null); return; }
+      if (!overrideId) { if (!brand) setGeom(null); return; }
       const hit = cache?.get(overrideId) ?? null;
       if (hit) { setGeom(hit); return; }
       let on = true;
@@ -121,6 +123,25 @@ export function wrapLucide(name: string, C: React.ComponentType<any>): React.Com
     useEffect(() => {
       if (ctx.dir) registerBlockIcon(ctx.dir, name);
     }, [ctx.dir]);
+    if (brand) {
+      const { size, width, height, className, style, ...rest } = props;
+      const wpx = size ?? width ?? 24;
+      const hpx = height ?? wpx;
+      return (
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          {...rest}
+          width={wpx}
+          height={hpx}
+          viewBox={brand.vb}
+          fill="none"
+          stroke="currentColor"
+          className={className}
+          style={style}
+          dangerouslySetInnerHTML={{ __html: brand.body }}
+        />
+      );
+    }
     if (geom) {
       const { size, width, height, strokeWidth = 2, color, fill, className, style, ...rest } = props;
       const wpx = size ?? width ?? 24;

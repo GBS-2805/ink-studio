@@ -221,6 +221,7 @@ interface StudioSheetProps {
   onUngroupSelection?: () => void;
   onAnnounce: (msg: string) => void;
   onSwapBlockIcon?: (nodeId: string, iconName: string) => void;
+  onOpenIconSearch?: (nodeId: string, atomId: string, iconName: string) => void;
   atomPick?: { nodeId: string; atomId: string; atom: BlockAtom } | null;
   onAtomEdit?: (nodeId: string, atomId: string, patch: { css?: Record<string, string>; text?: string; icon?: string; src?: string }) => void;
   onClearAtom?: () => void;
@@ -356,6 +357,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
   onDropKit,
   onDropCatalogue,
   onSwapBlockIcon,
+  onOpenIconSearch,
   atomPick,
   onAtomEdit,
   onClearAtom,
@@ -785,6 +787,13 @@ const RB_COUNT = BENCHO_BLOCKS.filter((b) => b.source === 'reactbits').length;
                 <div className="space-y-1.5">
                   <span className="text-[10px] font-mono-tabular uppercase tracking-wider text-slate-400 dark:text-zinc-500">swap icon</span>
                   <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => onOpenIconSearch?.(atomPick.nodeId, atomPick.atomId, (atomPick.atom as { iconName?: string }).iconName || '')}
+                      className="mb-1.5 inline-flex h-7 items-center gap-1.5 rounded-md bg-black/5 px-2 text-[10px] font-semibold text-slate-600 dark:bg-white/10 dark:text-zinc-300"
+                    >
+                      All libraries
+                    </button>
                     {popularIcons.map((name) => {
                       const active = saved?.icon === name;
                       return (
@@ -1479,7 +1488,14 @@ const RB_COUNT = BENCHO_BLOCKS.filter((b) => b.source === 'reactbits').length;
                               className="flex items-center justify-between gap-2 min-h-[38px] px-2.5 rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-[#161616] text-xs focus:outline-none focus:ring-2 focus:ring-[var(--wheel-accent)]"
                             >
                               <span className="font-mono-tabular text-[#13151A] dark:text-[#F4EFE6] truncate">
-                                {(ov && ov[nm]) || nm}
+                                {(() => {
+                                  const raw = ov ? (ov as Record<string, unknown>)[nm] : undefined;
+                                  if (raw && typeof raw === 'object') {
+                                    const bid = (raw as { ic?: string }).ic;
+                                    return bid ? String(bid).replace(/^[^:]+\//, '') : nm;
+                                  }
+                                  return (raw as string) || nm;
+                                })()}
                               </span>
                               <span className="text-[10px] font-semibold text-[var(--wheel-accent)] shrink-0">Swap</span>
                             </button>
@@ -3100,6 +3116,12 @@ const RB_COUNT = BENCHO_BLOCKS.filter((b) => b.source === 'reactbits').length;
                     >
                       <div className="relative m-1.5 mb-0 h-[86px] rounded-lg bg-white border border-black/5 overflow-hidden flex items-center justify-center">
                         <span className="text-[10px] font-mono-tabular text-slate-400">{b.cats?.[0] || b.cat}</span>
+                        <img
+                          src={`${import.meta.env.BASE_URL}blocksso/t/${b.id.replace(/^bs-/, '')}.jpg`}
+                          alt={b.name}
+                          loading="lazy"
+                          className="absolute inset-0 h-full w-full object-cover object-top"
+                        />
                         <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-full text-[8px] font-mono-tabular bg-[#18181B]/90 text-[#F4EFE6] border border-white/40">blocks.so</span>
                       </div>
                       <div className="px-2 pt-1.5 pb-2">

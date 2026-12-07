@@ -189,10 +189,17 @@ export function applyDirectEdits(root: Element, edits: AtomEdits | undefined, ic
   for (const [id, e] of Object.entries(edits)) {
     const el = root.querySelector(`[data-ink-atom="${id}"]`);
     if (!el) continue;
-    if (e.icon && iconPaths && iconPaths[e.icon]) {
+    const iconVal = e.icon && iconPaths ? iconPaths[e.icon] : undefined;
+    if (e.icon && iconVal) {
       const svg = el.tagName.toLowerCase() === 'svg' ? el : el.querySelector('svg');
       if (svg) {
-        svg.innerHTML = `<path d="${iconPaths[e.icon]}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
+        if (typeof iconVal === 'object' && (iconVal as { body?: string }).body) {
+          const b = iconVal as { body: string; vb: string };
+          svg.innerHTML = b.body;
+          if (b.vb) svg.setAttribute('viewBox', b.vb);
+        } else {
+          svg.innerHTML = `<path d="${iconVal}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
+        }
       }
     }
     if (e.src && el.tagName.toLowerCase() === 'img') {

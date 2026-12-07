@@ -45,13 +45,6 @@
       if ("serviceWorker" in navigator) {
         window.addEventListener("load", function () {
           navigator.serviceWorker.register("/ink-studio/sw.js").catch(function () {});
-          var reloaded = sessionStorage.getItem("ink-sw-reload");
-          navigator.serviceWorker.addEventListener("controllerchange", function () {
-            if (reloaded) return;
-            reloaded = true;
-            sessionStorage.setItem("ink-sw-reload", "1");
-            location.reload();
-          });
         });
       }
     </script>
