@@ -272,7 +272,8 @@
   var NAT_H = 325;
   var STRIP_CSS = [
     '[data-hook="pane.window"] .rim > div:first-child{display:none!important}',
-    '[data-hook="pane.window"] .rim{aspect-ratio:auto!important;border-radius:0!important;border-width:0!important;box-shadow:none!important}'
+    '[data-hook="pane.window"] .rim{aspect-ratio:auto!important;border-radius:0!important;border-width:0!important;box-shadow:none!important}',
+    '[data-hook="pane.window"] .rim::before,[data-hook="pane.window"] .rim::after{display:none!important}'
   ].join("");
   var BG_STRIP_CSS = [
     "html{color-scheme:light!important}",
