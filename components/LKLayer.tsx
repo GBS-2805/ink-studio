@@ -167,7 +167,7 @@ const LkFrame: React.FC<{
   // True-source harness: a node edited at the source level renders its own
   // public code in src.html. Send the current source on load and on change.
   React.useEffect(() => {
-    if (!srcSource || !bsId) return;
+    if (!srcSource || (!bsId && !buId)) return;
     const f = ref.current;
     if (!f) return;
     const send = () => {
@@ -176,7 +176,7 @@ const LkFrame: React.FC<{
     if (loaded.current) send();
     f.addEventListener('load', send);
     return () => f.removeEventListener('load', send);
-  }, [srcSource, bsId]);
+  }, [srcSource, bsId, buId]);
   // Strip the browser chrome from the mounted page (same-origin iframe).
   React.useEffect(() => {
     const f = ref.current;
