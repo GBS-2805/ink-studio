@@ -1779,12 +1779,7 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
               height={ab.height}
               rx={ab.radius ?? 16}
               fill={ab.background === 'transparent' ? 'none' : ab.background}
-              stroke={
-                theme === 'dark'
-                  ? (ab.background === 'transparent' ? 'rgba(244,239,230,0.10)' : 'rgba(244,239,230,0.14)')
-                  : (ab.background === 'transparent' ? 'rgba(19,21,26,0.08)' : 'rgba(19,21,26,0.12)')
-              }
-              strokeWidth={1 / viewport.zoom}
+              stroke="none"
               opacity={ab.id === activeArtboardId ? 1 : 0.55}
               pointerEvents="none"
             />

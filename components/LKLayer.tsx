@@ -124,6 +124,7 @@ interface LKLayerProps {
 const STRIP_CSS = [
   '[data-hook="pane.window"] .rim > div:first-child{display:none!important}',
   '[data-hook="pane.window"] .rim{aspect-ratio:auto!important;border-radius:0!important;border-width:0!important;box-shadow:none!important}',
+  '[data-hook="pane.window"] .rim::before,[data-hook="pane.window"] .rim::after{display:none!important}',
 ].join('');
 
 // Clears the item's own dark demo backdrop so the component sits straight on
