@@ -112,7 +112,7 @@ const BenchoMount: React.FC<{
   onSwapBlockIcon?: (nodeId: string, iconName: string) => void;
   onAtomPick?: (nodeId: string, atomId: string | null, atom: BlockAtom | null) => void;
   iconPaths?: Record<string, string>;
-}> = ({ node, selected, zoom, atomsOpen, onOpenAtoms, onExitAtoms, nodes, onSelectIds, onLiveUpdateNodes, onCommitNodes, onSwapBlockIcon, onAtomPick, iconPaths }) => {
+}> = ({ node, selected, zoom, artboard, atomsOpen, onOpenAtoms, onExitAtoms, nodes, onSelectIds, onLiveUpdateNodes, onCommitNodes, onSwapBlockIcon, onAtomPick, iconPaths }) => {
   const dir = (node as { benchoBlock?: string }).benchoBlock as string;
   const blockText = (node as { cardTitle?: string }).cardTitle;
   const Comp = getKitComponent(dir);
