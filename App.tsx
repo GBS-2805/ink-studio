@@ -824,7 +824,7 @@ export const App: React.FC = () => {
   const handleNaturalSize = useCallback((nodeId: string, natH: number) => {
     setNodes((prev) => {
       const n = prev.find((q) => q.id === nodeId);
-      if (!n || !(n.lkSlug || (n as { bsId?: string }).bsId || (n as { buId?: string }).buId)) return prev;
+      if (!n || (n as { pieceClip?: unknown }).pieceClip || !(n.lkSlug || (n as { bsId?: string }).bsId || (n as { buId?: string }).buId)) return prev;
       const h = Math.round(natH * (n.width / 520));
       if (Math.abs(h - n.height) <= 4) return prev;
       const next = prev.map((q) => (q.id === nodeId ? { ...q, height: h } : q));
@@ -889,12 +889,22 @@ export const App: React.FC = () => {
     announce('Grouped selection');
   }, [selectedIds, commitNodes, announce]);
 
+  const [ungroupTick, setUngroupTick] = useState(0);
   const handleUngroupSel = useCallback(() => {
     if (!selectedIds.length) return;
     const has = nodesRef.current.some((n) => selectedIds.includes(n.id) && n.groupId);
-    if (!has) return;
-    commitNodes(nodesRef.current.map((n) => (selectedIds.includes(n.id) ? { ...n, groupId: undefined } : n)), 'Ungrouped selection');
-    announce('Ungrouped selection');
+    if (has) {
+      commitNodes(nodesRef.current.map((n) => (selectedIds.includes(n.id) ? { ...n, groupId: undefined } : n)), 'Ungrouped selection');
+      announce('Ungrouped selection');
+      return;
+    }
+    if (selectedIds.length === 1) {
+      const n = nodesRef.current.find((x) => x.id === selectedIds[0]) as (SceneNode & { lkSlug?: string; bsId?: string; buId?: string }) | undefined;
+      if (n && (n.lkSlug || n.bsId || n.buId)) {
+        setUngroupTick((t) => t + 1);
+        announce('Ungrouping block into pieces');
+      }
+    }
   }, [selectedIds, commitNodes, announce]);
 
   const handleDropKit = useCallback(
@@ -1650,6 +1660,7 @@ export const App: React.FC = () => {
           onAtomInfo={handleMaterializeLk}
           onAtomPick={handleAtomPick}
           onSourceEdit={handleSourceEdit}
+          ungroupTick={ungroupTick}
           onNaturalSize={handleNaturalSize}
           iconPaths={iconPaths}
           onToolReturnSelect={() => setActiveTool('select')}
@@ -1842,7 +1853,8 @@ export const App: React.FC = () => {
         const selNodes = nodes.filter((n) => selectedIds.includes(n.id));
         const selOneGroup = selNodes.length > 0 && selNodes.every((n) => n.groupId) && new Set(selNodes.map((n) => n.groupId)).size === 1;
         const canGroup = selNodes.length >= 2 && !selOneGroup;
-        const canUngroup = selOneGroup;
+        const selBlockOne = selNodes.length === 1 && !!((selNodes[0] as { lkSlug?: string }).lkSlug || (selNodes[0] as { bsId?: string }).bsId || (selNodes[0] as { buId?: string }).buId);
+        const canUngroup = selOneGroup || selBlockOne;
         const extraB = canGroup || canUngroup ? 1 : 0;
         const bh = 40 + (variantChip ? 46 : 0), bw = (variantChip ? 252 : 140) + extraB * 48;
         const vw = window.innerWidth, vh = window.innerHeight;
