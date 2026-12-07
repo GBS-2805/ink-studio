@@ -58,6 +58,7 @@ import { exportPoster, exportPosterBlob, exportSvg } from './services/posterExpo
 import { TopBar } from './components/TopBar';
 import { StudioSheet } from './components/StudioSheet';
 import { SourcePanel } from './components/SourcePanel';
+import { DsPanel, type DsEntry } from './components/DsPanel';
 import { TimelinePocket } from './components/TimelinePocket';
 import { loadWheelSettings, subscribeWheelSettings, WHEEL_ACCENTS } from './services/wheelSettings';
 import { ArtboardPanel } from './components/ArtboardPanel';
@@ -676,6 +677,46 @@ export const App: React.FC = () => {
     [artboard, tokens, nodes, commitNodes, dropZone]
   );
 
+
+  const handleDropDs = useCallback(
+    (e: DsEntry) => {
+      const { center, keepVisible } = dropZone();
+      const natW = e.w || 600;
+      const natH = e.h || 600;
+      const ratio = natW / Math.max(1, natH);
+      let w = Math.min(300, artboard.width - 40);
+      let h = Math.round(w / Math.max(0.25, ratio));
+      if (h < 64) { h = 64; w = Math.round(h * ratio); }
+      const node = {
+        id: uid('ds'),
+        name: (e.name || 'Asset').slice(0, 42),
+        type: 'image',
+        x: Math.round(center.x - w / 2),
+        y: Math.round(center.y - h / 2),
+        width: w,
+        height: h,
+        rotation: 0,
+        scaleX: 1,
+        scaleY: 1,
+        fill: '#18181B',
+        stroke: 'transparent',
+        strokeWidth: 0,
+        opacity: 1,
+        blendMode: 'normal',
+        visible: true,
+        locked: false,
+        cornerRadius: 8,
+        imageUrl: e.url,
+        effects: [],
+      } as unknown as SceneNode;
+      const created = placeClearOf(nodes, [node], keepVisible);
+      commitNodes([...nodes, ...created], `Dropped ${e.name}`);
+      setSelectedIds(created.map((c) => c.id));
+      announce(`Dropped ${e.name}`);
+      if (window.innerWidth < 768) setDsOpen(false);
+    },
+    [artboard, nodes, commitNodes, dropZone]
+  );
 
   const placeClearOf = useCallback(
     (existing: SceneNode[], created: SceneNode[], keepVisible?: { x1: number; y1: number; x2: number; y2: number }): SceneNode[] => {
@@ -1424,6 +1465,8 @@ export const App: React.FC = () => {
   // Header import: the export/import side tab flips the header arrow, and in
   // import mode the arrow picks a local image and drops it centered on the
   // board (same insertion the assets sheet uses).
+  const [dsOpen, setDsOpen] = useState(false);
+
   const importImageRef = useRef<HTMLInputElement>(null);
   const handleImportImagePick = useCallback((file: File) => {
     const reader = new FileReader();
@@ -1618,6 +1661,16 @@ export const App: React.FC = () => {
 
         {/* Accessibility tester: bencho block ecosystem only */}
         <TesterOverlay nodes={nodes} selectedIds={selectedIds} underSheet={activeSheet !== null} />
+        {!dsOpen && (
+          <button
+            onClick={() => setDsOpen(true)}
+            aria-label="Open asset yard"
+            className="absolute right-0 top-[38%] z-40 flex h-9 w-8 items-center justify-center rounded-l-xl border border-r-0 border-[rgba(242,241,238,0.16)] bg-[rgba(12,13,16,0.72)] text-[#f2f1ee]/80 backdrop-blur-md active:bg-[rgba(227,180,245,0.25)]"
+          >
+            <ImageIcon size={15} strokeWidth={1.75} />
+          </button>
+        )}
+        <DsPanel open={dsOpen} onClose={() => setDsOpen(false)} onDrop={handleDropDs} />
       </main>
 
       {(() => {

@@ -1862,6 +1862,7 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
                     {node.imageUrl ? (
                       <image
                         href={node.imageUrl}
+                        crossOrigin={typeof node.imageUrl === 'string' && node.imageUrl.startsWith('http') ? 'anonymous' : undefined}
                         x={0}
                         y={0}
                         width={node.width}
