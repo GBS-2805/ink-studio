@@ -100,6 +100,7 @@ export function collectBlockAtoms(win: Window, root: Element, baseHref: string, 
       let textRun = false;
       if (tag === 'img' || tag === 'input' || tag === 'textarea' || tag === 'select') keep = true;
       else if (tag === 'svg') keep = r.width >= 10 && r.height >= 10;
+      else if (tag === 'button') keep = true; // a button is always a selectable control: its own label span must not gate it out of the collect
       else if (kids === 0) keep = (el.textContent || '').trim().length > 0 || cs.backgroundColor !== 'rgba(0, 0, 0, 0)' || (parseFloat(cs.borderTopWidth) || 0) > 0.5;
       else if (TEXTY.has(tag)) {
         // keep containers whose children are all inline/text/svg (a styled
