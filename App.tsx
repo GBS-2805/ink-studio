@@ -620,25 +620,29 @@ export const App: React.FC = () => {
 
   /* Kit drops land where the user is looking: the center of the VISIBLE
      board area (phone chrome excluded), not the artboard's geometric
-     center, which at phone widths maps off-screen. Uses the same
-     screen-to-board mapping the canvas hit-test does. */
+     center, which at phone widths maps off-screen. Reads the live camera
+     transform off the canvas so the drop point matches what is actually
+     rendered; falls back to the viewport-state math if it cannot. */
   const dropZone = useCallback(() => {
     const svg = typeof document !== 'undefined' ? document.getElementById('board-svg') : null;
+    const cam = typeof document !== 'undefined' ? document.getElementById('camera-g') : null;
     const r = svg ? svg.getBoundingClientRect() : null;
+    const nums = cam && r ? (cam.getAttribute('transform')?.match(/-?\d*\.?\d+(?:e-?\d+)?/g) ?? []).map(Number) : [];
+    const useCam = !!(r && r.width > 0 && nums.length >= 5 && nums[2] > 0.01);
     const cw = r && r.width > 0 ? r.width : window.innerWidth;
     const ch = r && r.height > 0 ? r.height : window.innerHeight;
-    const ox = r ? r.left : 0;
-    const oy = r ? r.top : 0;
-    const toBoard = (sx: number, sy: number) => ({
-      x: (sx - ox - cw / 2 - viewport.panX) / viewport.zoom + artboard.x + artboard.width / 2,
-      y: (sy - oy - ch / 2 - viewport.panY) / viewport.zoom + artboard.y + artboard.height / 2,
-    });
+    const T = (r ? r.left : 0) + (useCam ? nums[0] : cw / 2 + viewport.panX);
+    const Ty = (r ? r.top : 0) + (useCam ? nums[1] : ch / 2 + viewport.panY);
+    const z = useCam ? nums[2] : viewport.zoom;
+    const cx = useCam ? nums[3] : artboard.x + artboard.width / 2;
+    const cy = useCam ? nums[4] : artboard.y + artboard.height / 2;
+    const toBoard = (sx: number, sy: number) => ({ x: (sx - T) / z + cx, y: (sy - Ty) / z + cy });
     const margin = 34;
     const yTop = Math.min(128, ch * 0.2);
     const yBottom = Math.max(ch - 206, ch * 0.6);
-    const tl = toBoard(ox + margin, oy + yTop);
-    const br = toBoard(ox + cw - margin, oy + yBottom);
-    const center = toBoard(ox + cw / 2, oy + (yTop + yBottom) / 2);
+    const tl = toBoard((r ? r.left : 0) + margin, (r ? r.top : 0) + yTop);
+    const br = toBoard((r ? r.left : 0) + cw - margin, (r ? r.top : 0) + yBottom);
+    const center = toBoard((r ? r.left : 0) + cw / 2, (r ? r.top : 0) + (yTop + yBottom) / 2);
     return { center, keepVisible: { x1: tl.x, y1: tl.y, x2: br.x, y2: br.y } };
   }, [viewport.panX, viewport.panY, viewport.zoom, artboard.x, artboard.y, artboard.width, artboard.height]);
 
