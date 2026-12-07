@@ -634,8 +634,9 @@ export const App: React.FC = () => {
     const T = (r ? r.left : 0) + (useCam ? nums[0] : cw / 2 + viewport.panX);
     const Ty = (r ? r.top : 0) + (useCam ? nums[1] : ch / 2 + viewport.panY);
     const z = useCam ? nums[2] : viewport.zoom;
-    const cx = useCam ? nums[3] : artboard.x + artboard.width / 2;
-    const cy = useCam ? nums[4] : artboard.y + artboard.height / 2;
+    /* The camera's second translate is the NEGATED artboard center. */
+    const cx = useCam ? -nums[3] : artboard.x + artboard.width / 2;
+    const cy = useCam ? -nums[4] : artboard.y + artboard.height / 2;
     const toBoard = (sx: number, sy: number) => ({ x: (sx - T) / z + cx, y: (sy - Ty) / z + cy });
     const margin = 34;
     const yTop = Math.min(128, ch * 0.2);
