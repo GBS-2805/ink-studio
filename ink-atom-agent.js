@@ -34,6 +34,7 @@
         let textRun = false;
         if (tag === "img" || tag === "input" || tag === "textarea" || tag === "select") keep = true;
         else if (tag === "svg") keep = r.width >= 10 && r.height >= 10;
+        else if (tag === "button") keep = true;
         else if (kids === 0) keep = (el.textContent || "").trim().length > 0 || cs.backgroundColor !== "rgba(0, 0, 0, 0)" || (parseFloat(cs.borderTopWidth) || 0) > 0.5;
         else if (TEXTY.has(tag)) {
           keep = inlineKids(el);
