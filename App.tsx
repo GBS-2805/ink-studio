@@ -847,7 +847,7 @@ export const App: React.FC = () => {
     );
   }, [commitNodes]);
 
-  const handleAtomEdit = useCallback((nodeId: string, atomId: string, patch: { css?: Record<string, string>; text?: string; icon?: string; src?: string }) => {
+  const handleAtomEdit = useCallback((nodeId: string, atomId: string, patch: { css?: Record<string, string>; text?: string; icon?: string; src?: string; fp?: { tag: string; text: string; kind?: string } }) => {
     const src = nodesRef.current.find((n) => n.id === nodeId);
     if (!src) return;
     // Source-rail nodes: icon swaps ride the node's iconOverrides (the harness
@@ -869,8 +869,12 @@ export const App: React.FC = () => {
       }
     }
     const cur = ((src as { atomEdits?: Record<string, unknown> }).atomEdits || {}) as Record<string, unknown>;
-    const prevEdit = (cur[atomId] || {}) as { css?: Record<string, string>; text?: string; icon?: string; src?: string };
-    const next: Record<string, unknown> = { ...cur, [atomId]: { ...prevEdit, ...patch } };
+    const prevEdit = (cur[atomId] || {}) as { css?: Record<string, string>; text?: string; icon?: string; src?: string; fp?: { tag: string; text: string; kind?: string } };
+    // The fingerprint pins the edit to the element it was FIRST made on; a
+    // later edit of the same piece (collected text already edited) keeps it.
+    const merged: Record<string, unknown> = { ...prevEdit, ...patch };
+    if (prevEdit.fp) merged.fp = prevEdit.fp;
+    const next: Record<string, unknown> = { ...cur, [atomId]: merged };
     commitNodes(
       nodesRef.current.map((n) => (n.id === nodeId ? { ...n, atomEdits: next } : n)),
       'Edited block piece'
@@ -1045,10 +1049,14 @@ export const App: React.FC = () => {
   const handleSaveAs = useCallback((name: string) => {
     const cur = latestRef.current;
     const id = `b${Date.now().toString(36)}${Math.floor(Math.random() * 46656).toString(36)}`;
+    // The copy carries the new name on its own artboard too, so the auto-save
+    // index upsert (which reads artboards[0].name) keeps the typed name.
+    const copyArts: Artboard[] = JSON.parse(JSON.stringify(cur.artboards));
+    if (copyArts.length) copyArts[0] = { ...copyArts[0], name };
     boardCloud.save(id, {
       nodes: JSON.parse(JSON.stringify(cur.nodes)),
-      artboard: { ...cur.artboard },
-      artboards: JSON.parse(JSON.stringify(cur.artboards)),
+      artboard: { ...cur.artboard, name },
+      artboards: copyArts,
       tokens: { ...cur.tokens },
       motion: { durationMs: cur.motion.durationMs, loop: cur.motion.loop, cutOnMotion: cur.motion.cutOnMotion },
     });

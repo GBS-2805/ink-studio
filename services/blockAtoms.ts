@@ -47,6 +47,10 @@ export interface AtomEdit {
   text?: string;
   icon?: string;
   src?: string;
+  /** Fingerprint of the element this edit was made on: ids are re-assigned
+   * on every collect (by area), so after a reload the same id can point at a
+   * different piece. tag+original text pins the edit to the right element. */
+  fp?: { tag: string; text: string; kind?: string };
 }
 
 export type AtomEdits = Record<string, AtomEdit>;
@@ -60,6 +64,13 @@ const TEXTY = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'span', 'a', 'bu
  * is dropped, so buttons and headlines surface instead of their wrappers.
  */
 export function collectBlockAtoms(win: Window, root: Element, baseHref: string, natW: number, natH: number): BlockAtom[] {
+  // stale tags from earlier collects (partial layout, different roots) would
+  // otherwise misdirect saved edits: strip them so every run tags fresh.
+  try {
+    const doc = (root as Element).ownerDocument || (root as unknown as Document);
+    const scope = (doc && (doc as Document).body) || root;
+    scope.querySelectorAll('[data-ink-atom]').forEach((el) => el.removeAttribute('data-ink-atom'));
+  } catch { /* ignore */ }
   const inlineKids = (el: Element) =>
     Array.prototype.every.call(el.children, (c: Element) => {
       const ccs = win.getComputedStyle(c);
@@ -69,6 +80,8 @@ export function collectBlockAtoms(win: Window, root: Element, baseHref: string, 
      finds nothing, e.g. animated split-text blocks whose per-char spans are
      too small to stand alone) relaxes the page-root gate for full-bleed text
      runs and lets inline-block char wrappers count as one text atom */
+  let rootCand: Element | null = null;
+  const rootCands: Element[] = [];
   const scan = (relaxed: boolean) => {
     const cands: { el: Element; r: DOMRect; textRun?: boolean }[] = [];
     root.querySelectorAll('*').forEach((el) => {
@@ -78,7 +91,8 @@ export function collectBlockAtoms(win: Window, root: Element, baseHref: string, 
       const r = el.getBoundingClientRect();
       if (r.width < 8 || r.height < 6) return;
       const isTextRun = (el.textContent || '').trim().length > 0 && el.childElementCount > 0 && inlineKids(el);
-      if (r.width > natW * 0.98 && r.height > natH * 0.9 && !(relaxed && isTextRun)) return; // page root
+      if (r.width > natW * 0.98 && r.height > natH * 0.9 && !(relaxed && isTextRun)) { if (!relaxed) rootCands.push(el); return; // page root: kept as the block's own Background atom
+      }
       if (tag === 'script' || tag === 'style' || tag === 'noscript' || tag === 'br' || tag === 'path' || tag === 'circle' || tag === 'rect' || tag === 'line' || tag === 'g') return;
       if (tag === 'button' && (el.textContent || '').trim().toLowerCase() === 'atoms') return; // the app's own badge
       const kids = el.childElementCount;
@@ -103,14 +117,43 @@ export function collectBlockAtoms(win: Window, root: Element, baseHref: string, 
   let cands = scan(false);
   if (!cands.length) cands = scan(true);
   // inner-most wins
-  cands.sort((a, b) => b.r.width * b.r.height - a.r.width * a.r.height);
+  const within = (big: DOMRect, small: DOMRect) => big.left <= small.left + 1 && big.top <= small.top + 1 && big.right >= small.right - 1 && big.bottom >= small.bottom - 1;
+  // Buttons surface first: the button is the control the user taps and fills,
+  // and a thin texty wrapper around one (button-group's fieldset>span>button)
+  // must not swallow it whole. Everything else keeps the inner-most pass.
   const kept: typeof cands = [];
-  for (const c of cands) {
-    const containsKept = kept.some((k) => k.r.left <= c.r.left + 1 && k.r.top <= c.r.top + 1 && k.r.right >= c.r.right - 1 && k.r.bottom >= c.r.bottom - 1);
-    if (containsKept) continue;
+  for (const c of cands) { if (c.el.tagName.toLowerCase() === 'button') kept.push(c); }
+  const others = cands.filter((c) => c.el.tagName.toLowerCase() !== 'button');
+  others.sort((a, b) => b.r.width * b.r.height - a.r.width * a.r.height);
+  for (const c of others) {
+    if (kept.some((k) => within(k.r, c.r))) continue; // contained by a kept button
+    if (TEXTY.has(c.el.tagName.toLowerCase()) && kept.some((k) => within(c.r, k.r))) continue; // wraps a kept button
+    if (kept.some((k) => within(k.r, c.r))) continue;
     kept.push(c);
   }
   const atoms: BlockAtom[] = [];
+  const paintedRoot = (el: Element) => {
+    try {
+      const cs = win.getComputedStyle(el);
+      return (cs.backgroundColor && cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== 'transparent') || !!(cs.backgroundImage && cs.backgroundImage !== 'none');
+    } catch { return false; }
+  };
+  rootCand = rootCands.find(paintedRoot) || rootCands[0] || null;
+  if (rootCand) {
+    try { rootCand.setAttribute('data-ink-atom', 'bg'); } catch { /* ignore */ }
+    const cs = win.getComputedStyle(rootCand);
+    const r = rootCand.getBoundingClientRect();
+    const bgm2 = (cs.backgroundColor || '').match(/rgba?\(([^)]+)\)/);
+    let bg2 = 'transparent'; let al2 = 0;
+    if (bgm2) { const p = bgm2[1].split(',').map((x: string) => parseFloat(x.trim())); al2 = p.length > 3 ? p[3] : 1; bg2 = 'rgb(' + Math.round(p[0]) + ',' + Math.round(p[1]) + ',' + Math.round(p[2]) + ')'; }
+    atoms.push({
+      id: 'bg', x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height),
+      kind: 'box', tag: (rootCand.tagName || 'div').toLowerCase(), text: '',
+      bg: bg2, bgAlpha: al2, gradient: !!(cs.backgroundImage && cs.backgroundImage !== 'none'),
+      color: cs.color, radius: 0, stroke: 'transparent', strokeW: 0,
+      fontSize: 0, fontWeight: '', fontFamily: '', opacity: parseFloat(cs.opacity) || 1,
+    } as BlockAtom);
+  }
   kept.forEach((c, i) => {
     const id = 'a' + i;
     try { c.el.setAttribute('data-ink-atom', id); } catch { /* ignore */ }
@@ -183,6 +226,44 @@ export function editsToCssRules(edits: AtomEdits | undefined, scopePrefix: strin
   return out.join('\n');
 }
 
+/** Remap saved edits onto the current collect's atom ids. Atom ids are
+ * assigned per collect by element area, so late-loading fonts can shuffle
+ * which element an id points at between the edit and a reload. An edit that
+ * carries a fingerprint re-attaches to the element whose tag+text matches;
+ * an edit whose result text is already on screen (a retry pass re-collecting
+ * after the text landed) is skipped so retries cannot smear it elsewhere. */
+export function remapEdits(edits: AtomEdits | undefined, atoms: BlockAtom[] | undefined): { eff: AtomEdits; skip: Set<string> } {
+  if (!edits || !atoms || !atoms.length) return { eff: edits || {}, skip: new Set<string>() };
+  const norm = (t: string) => (t || '').replace(/\s+/g, ' ').trim();
+  const eff: AtomEdits = {};
+  const skip = new Set<string>();
+  for (const [id, e] of Object.entries(edits)) {
+    let targetId = id;
+    if (e.fp && e.fp.text) {
+      const key = (a: BlockAtom) => a.tag + '|' + norm(a.text);
+      const fk = e.fp.tag + '|' + norm(e.fp.text);
+      const cur = atoms.find((a) => a.id === id);
+      if (!cur || key(cur) !== fk) {
+        const match = atoms.find((a) => key(a) === fk)
+          || atoms.find((a) => norm(a.text) === norm(e.fp!.text));
+        if (match) targetId = match.id;
+        else if (e.text !== undefined && atoms.some((a) => norm(a.text) === norm(e.text))) {
+          // The text half already landed (an earlier pass wrote it). Keep the
+          // css/icon/src halves keyed to the element that now carries the
+          // edited text, so a later pass cannot wipe the style tag empty and
+          // un-paint the fill colors.
+          const landed = (e.fp ? atoms.find((a) => a.tag === e.fp!.tag && norm(a.text) === norm(e.text)) : undefined)
+            || atoms.find((a) => norm(a.text) === norm(e.text));
+          if (landed && (e.css || e.icon || e.src)) eff[landed.id] = { css: e.css, icon: e.icon, src: e.src };
+          skip.add(id); continue;
+        }
+      }
+    }
+    eff[targetId] = e;
+  }
+  return { eff, skip };
+}
+
 /** Apply text/icon/image edits directly to the live DOM. */
 export function applyDirectEdits(root: Element, edits: AtomEdits | undefined, iconPaths?: Record<string, string>): void {
   if (!edits) return;
@@ -198,7 +279,11 @@ export function applyDirectEdits(root: Element, edits: AtomEdits | undefined, ic
           svg.innerHTML = b.body;
           if (b.vb) svg.setAttribute('viewBox', b.vb);
         } else {
-          svg.innerHTML = `<path d="${iconVal}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
+          // Catalog paths are authored in a 96x96 viewbox; the block's own svg
+          // is usually lucide's 24x24, so the swap must bring the viewbox and
+          // stroke weight along or the glyph draws at quarter scale (invisible).
+          svg.setAttribute('viewBox', '0 0 96 96');
+          svg.innerHTML = `<path d="${iconVal}" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>`;
         }
       }
     }
@@ -208,7 +293,19 @@ export function applyDirectEdits(root: Element, edits: AtomEdits | undefined, ic
     if (e.text !== undefined) {
       const first = el.children.length ? el.children[0] : null;
       const target = first && first.tagName.toLowerCase() === 'span' && (first.textContent || '').trim() ? first : el;
-      if (target.textContent !== e.text) target.textContent = e.text;
+      const norm = (t: string | null) => (t || '').replace(/\s+/g, ' ').trim();
+      if (norm(target.textContent) !== norm(e.text)) {
+        // Swap only text nodes, never structure: the atom may wrap buttons,
+        // icon dots or nested spans and a textContent write would erase them.
+        const walker = target.ownerDocument!.createTreeWalker(target, NodeFilter.SHOW_TEXT);
+        const tns: Text[] = [];
+        let tn: Node | null;
+        while ((tn = walker.nextNode())) { if ((tn.nodeValue || '').trim()) tns.push(tn as Text); }
+        if (tns.length) {
+          tns[0].nodeValue = e.text;
+          tns.slice(1).forEach((t) => { t.nodeValue = ''; });
+        } else if (!target.children.length) target.textContent = e.text;
+      }
     }
   }
 }

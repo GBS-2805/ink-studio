@@ -1,5 +1,484 @@
-var O=new Set(["h1","h2","h3","h4","h5","h6","p","span","a","button","label","li","td","th","strong","em","small","code","blockquote","figcaption","summary","div"]);function T(g,b,p,w,c){let d=n=>Array.prototype.every.call(n.children,u=>g.getComputedStyle(u).display.startsWith("inline")||u.tagName.toLowerCase()==="svg"||u.tagName.toLowerCase()==="br"),t=n=>{let u=[];return b.querySelectorAll("*").forEach(s=>{let a=s.tagName.toLowerCase(),l=g.getComputedStyle(s);if(l.display==="none"||l.visibility==="hidden"||parseFloat(l.opacity)===0)return;let k=s.getBoundingClientRect();if(k.width<8||k.height<6)return;let C=(s.textContent||"").trim().length>0&&s.childElementCount>0&&d(s);if(k.width>w*.98&&k.height>c*.9&&!(n&&C)||a==="script"||a==="style"||a==="noscript"||a==="br"||a==="path"||a==="circle"||a==="rect"||a==="line"||a==="g"||a==="button"&&(s.textContent||"").trim().toLowerCase()==="atoms")return;let M=s.childElementCount,f=!1,m=!1;a==="img"||a==="input"||a==="textarea"||a==="select"?f=!0:a==="svg"?f=k.width>=10&&k.height>=10:M===0?f=(s.textContent||"").trim().length>0||l.backgroundColor!=="rgba(0, 0, 0, 0)"||(parseFloat(l.borderTopWidth)||0)>.5:O.has(a)?f=d(s):n&&M>=2&&C&&(f=!0,m=!0),f&&u.push({el:s,r:k,textRun:m})}),u},e=t(!1);e.length||(e=t(!0)),e.sort((n,u)=>u.r.width*u.r.height-n.r.width*n.r.height);let o=[];for(let n of e)o.some(s=>s.r.left<=n.r.left+1&&s.r.top<=n.r.top+1&&s.r.right>=n.r.right-1&&s.r.bottom>=n.r.bottom-1)||o.push(n);let i=[];return o.forEach((n,u)=>{let s="a"+u;try{n.el.setAttribute("data-ink-atom",s)}catch{}let a=n.el.tagName.toLowerCase(),l=g.getComputedStyle(n.el),C=l.backgroundColor.match(/rgba?\(([^)]+)\)/),M="transparent",f=0;if(C){let h=C[1].split(",").map(R=>parseFloat(R.trim()));f=h.length>3?h[3]:1,M="rgb("+Math.round(h[0])+","+Math.round(h[1])+","+Math.round(h[2])+")"}let m=l.backgroundImage,r=!!m&&m!=="none",y=parseFloat(l.borderTopWidth)||0,W=Math.min(...[l.borderTopLeftRadius,l.borderTopRightRadius,l.borderBottomRightRadius,l.borderBottomLeftRadius].map(h=>parseFloat(h)||0)),L=(n.el.textContent||"").trim().replace(/\s+/g," ").slice(0,140),S="box",v;if(a==="img"){S="image";let h=n.el.getAttribute("src")||n.el.getAttribute("data-src")||"";try{v=h?new URL(h,p).href:void 0}catch{v=h||void 0}}else L?(O.has(a)||a==="svg"||n.textRun)&&(S="text"):(a==="svg"?n.el:n.el.querySelector("svg"))&&(S="icon");let x={id:s,x:Math.round(n.r.left),y:Math.round(n.r.top),w:Math.round(n.r.width),h:Math.round(n.r.height),kind:S,tag:a,text:L,bg:M,bgAlpha:f,gradient:r,color:l.color,radius:W,stroke:y>.5?l.borderTopColor:"transparent",strokeW:y,fontSize:parseFloat(l.fontSize)||12,fontWeight:l.fontWeight,fontFamily:(l.fontFamily.split(",")[0]||"sans-serif").replace(/["']/g,""),opacity:parseFloat(l.opacity)||1,src:v},E=null;n.el.querySelectorAll("*").forEach(h=>{if(h.childElementCount===0&&(h.textContent||"").trim()){let R=h.getBoundingClientRect();E=E?new DOMRect(Math.min(E.left,R.left),Math.min(E.top,R.top),Math.max(E.right,R.right)-Math.min(E.left,R.left),Math.max(E.bottom,R.bottom)-Math.min(E.top,R.top)):R}});let A=E;A&&(x.trx=Math.round(A.left),x.tryy=Math.round(A.top),x.trw=Math.round(A.width),x.trh=Math.round(A.height)),i.push(x)}),i}function B(g,b){if(!g)return"";let p=[];for(let[w,c]of Object.entries(g)){if(!c.css)continue;let d=Object.entries(c.css).map(([t,e])=>`${t}: ${e} !important;`).join(" ");d&&p.push(`${b} [data-ink-atom="${w}"] { ${d} }`)}return p.join(`
-`)}function D(g,b,p){if(b)for(let[w,c]of Object.entries(b)){let d=g.querySelector(`[data-ink-atom="${w}"]`);if(d){if(c.icon&&p&&p[c.icon]){let t=d.tagName.toLowerCase()==="svg"?d:d.querySelector("svg");t&&(t.innerHTML=`<path d="${p[c.icon]}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`)}if(c.src&&d.tagName.toLowerCase()==="img"&&(d.src=c.src),c.text!==void 0){let t=d.children.length?d.children[0]:null,e=t&&t.tagName.toLowerCase()==="span"&&(t.textContent||"").trim()?t:d;e.textContent!==c.text&&(e.textContent=c.text)}}}}var I=520,F=325,N=['[data-hook="pane.window"] .rim > div:first-child{display:none!important}','[data-hook="pane.window"] .rim{aspect-ratio:auto!important;border-radius:0!important;border-width:0!important;box-shadow:none!important}'].join(""),H=["html{color-scheme:light!important}","html,body{background:transparent!important}",'[data-hook="pane.window"]{background:transparent!important}','[data-hook="pane.window"] .rim{background:transparent!important}','[data-hook="pane.window"] .rim > *{background:transparent!important}','[data-hook="pane.window"] .rim [data-style]{background:transparent!important}','[data-hook="pane.window"] .rim [data-ready]{background:transparent!important}'].join(""),j=(g,b,p)=>{let w=t=>g.getComputedStyle(t).display.startsWith("inline"),c=[];b.querySelectorAll("*").forEach(t=>{let e=t.tagName.toLowerCase(),o=t.childElementCount,i=!1;if(o===0?i=!0:(e==="svg"||e==="button"||e==="a"||e==="input"||e==="select"||e==="textarea"||e==="label"||e==="img")&&(i=Array.prototype.every.call(t.children,s=>w(s)||s.tagName.toLowerCase()==="svg")),!i)return;let n=g.getComputedStyle(t);if(n.display==="none"||n.visibility==="hidden")return;let u=t.getBoundingClientRect();u.width<10||u.height<8||u.width>I*.96&&u.height>F*.8||c.push({el:t,r:u})});let d=[];for(let t of c){if(c.some(r=>r!==t&&r.r.left<=t.r.left+1&&r.r.top<=t.r.top+1&&r.r.right>=t.r.right-1&&r.r.bottom>=t.r.bottom-1)||d.some(r=>Math.abs(r.x-t.r.left)<2&&Math.abs(r.y-t.r.top)<2&&Math.abs(r.w-t.r.width)<2&&Math.abs(r.h-t.r.height)<2))continue;let o=t.el.tagName.toLowerCase(),i=g.getComputedStyle(t.el),u=i.backgroundColor.match(/rgba?\(([^)]+)\)/),s="transparent",a=0;if(u){let r=u[1].split(",").map(y=>parseFloat(y.trim()));a=r.length>3?r[3]:1,s="rgb("+Math.round(r[0])+","+Math.round(r[1])+","+Math.round(r[2])+")"}let l=parseFloat(i.borderTopWidth)||0,k=Math.min(...[i.borderTopLeftRadius,i.borderTopRightRadius,i.borderBottomRightRadius,i.borderBottomLeftRadius].map(r=>parseFloat(r)||0)),C=(t.el.textContent||"").trim().replace(/\s+/g," ").slice(0,120),M="box",f;if(o==="img"){M="img";let r=t.el.getAttribute("src")||t.el.getAttribute("data-src")||"";try{f=r?new URL(r,p).href:void 0}catch{f=r||void 0}}else if(!C){let r=o==="svg"?t.el:t.el.querySelector("svg");if(r){M="svg";try{f="data:image/svg+xml;utf8,"+encodeURIComponent(r.outerHTML)}catch{}}}if(M==="box"&&a<.06&&l<=.5&&!C)continue;let m=null;t.el.querySelectorAll("*").forEach(r=>{if(r.childElementCount===0&&(r.textContent||"").trim()){let y=r.getBoundingClientRect();m=m?new DOMRect(Math.min(m.left,y.left),Math.min(m.top,y.top),Math.max(m.right,y.right)-Math.min(m.left,y.left),Math.max(m.bottom,y.bottom)-Math.min(m.top,y.top)):y}}),d.push({x:Math.round(t.r.left),y:Math.round(t.r.top),w:Math.round(t.r.width),h:Math.round(t.r.height),kind:M,bg:s,bgAlpha:a,color:i.color,radius:k,stroke:l>.5?i.borderTopColor:"transparent",strokeW:l,text:C,fontSize:parseFloat(i.fontSize)||12,fontWeight:i.fontWeight,fontFamily:(i.fontFamily.split(",")[0]||"sans-serif").replace(/["']/g,""),src:f,trx:m?Math.round(m.left):void 0,tryy:m?Math.round(m.top):void 0,trw:m?Math.round(m.width):void 0,trh:m?Math.round(m.height):void 0})}return d};if(window.parent!==window){let g=e=>{try{window.parent.postMessage(e,"*")}catch{}},b=()=>{try{let e=document;if(!e.getElementById("lk-strip")){let o=e.createElement("style");o.id="lk-strip",o.textContent=N,(e.head||e.documentElement).appendChild(o)}if(!e.getElementById("lk-strip-bg")){let o=e.createElement("style");o.id="lk-strip-bg",o.textContent=H,(e.head||e.documentElement).appendChild(o)}}catch{}},p=()=>Math.max(document.documentElement.scrollHeight,document.body?document.body.scrollHeight:0),w=()=>{let e=document.querySelector('[data-hook="pane.window"]'),o=e&&e.querySelector(".rim");return o&&o.lastElementChild||e||document.body},c=[],d=(e,o)=>{if(!document.body){c.push({edits:e,iconPaths:o});return}try{let i=document;T(window,w()||document.body,i.baseURI||location.href,I,p());let n=i.getElementById("ink-edits");n||(n=i.createElement("style"),n.id="ink-edits",(i.head||i.documentElement).appendChild(n)),n.textContent=B(e,""),D(i.body,e,o),g({inkAtom:{type:"editsAck"}})}catch{}};b(),window.addEventListener("message",e=>{let o=e.data;if(!(!o||typeof o!="object")){if(o.inkAtomPing){b(),g({inkAtom:{type:"natH",token:o.inkAtomPing.token,natH:p()}});return}if(o.inkAtomCollect){b();let i=w();if(!i)return;try{o.inkAtomCollect.wantInfo?g({inkAtom:{type:"infos",token:o.inkAtomCollect.token,infos:j(window,i,document.baseURI||location.href)}}):g({inkAtom:{type:"atoms",token:o.inkAtomCollect.token,natH:p(),atoms:T(window,i,document.baseURI||location.href,I,p())}})}catch{}return}o.inkEdits&&d(o.inkEdits.edits||{},o.inkEdits.iconPaths)}});let t=window.setInterval(()=>{if(c.length&&document.body){let e=c.shift();e&&d(e.edits,e.iconPaths)}c.length||window.clearInterval(t)},250);window.setTimeout(()=>window.clearInterval(t),15e3)}
+(() => {
+  // services/blockAtoms.ts
+  var TEXTY = /* @__PURE__ */ new Set(["h1", "h2", "h3", "h4", "h5", "h6", "p", "span", "a", "button", "label", "li", "td", "th", "strong", "em", "small", "code", "blockquote", "figcaption", "summary", "div"]);
+  function collectBlockAtoms(win, root, baseHref, natW, natH) {
+    try {
+      const doc = root.ownerDocument || root;
+      const scope = doc && doc.body || root;
+      scope.querySelectorAll("[data-ink-atom]").forEach((el) => el.removeAttribute("data-ink-atom"));
+    } catch {
+    }
+    const inlineKids = (el) => Array.prototype.every.call(el.children, (c) => {
+      const ccs = win.getComputedStyle(c);
+      return ccs.display.startsWith("inline") || c.tagName.toLowerCase() === "svg" || c.tagName.toLowerCase() === "br";
+    });
+    let rootCand = null;
+    const rootCands = [];
+    const scan = (relaxed) => {
+      const cands2 = [];
+      root.querySelectorAll("*").forEach((el) => {
+        const tag = el.tagName.toLowerCase();
+        const cs = win.getComputedStyle(el);
+        if (cs.display === "none" || cs.visibility === "hidden" || parseFloat(cs.opacity) === 0) return;
+        const r = el.getBoundingClientRect();
+        if (r.width < 8 || r.height < 6) return;
+        const isTextRun = (el.textContent || "").trim().length > 0 && el.childElementCount > 0 && inlineKids(el);
+        if (r.width > natW * 0.98 && r.height > natH * 0.9 && !(relaxed && isTextRun)) {
+          if (!relaxed) rootCands.push(el);
+          return;
+        }
+        if (tag === "script" || tag === "style" || tag === "noscript" || tag === "br" || tag === "path" || tag === "circle" || tag === "rect" || tag === "line" || tag === "g") return;
+        if (tag === "button" && (el.textContent || "").trim().toLowerCase() === "atoms") return;
+        const kids = el.childElementCount;
+        let keep = false;
+        let textRun = false;
+        if (tag === "img" || tag === "input" || tag === "textarea" || tag === "select") keep = true;
+        else if (tag === "svg") keep = r.width >= 10 && r.height >= 10;
+        else if (kids === 0) keep = (el.textContent || "").trim().length > 0 || cs.backgroundColor !== "rgba(0, 0, 0, 0)" || (parseFloat(cs.borderTopWidth) || 0) > 0.5;
+        else if (TEXTY.has(tag)) {
+          keep = inlineKids(el);
+        } else if (relaxed && kids >= 2 && isTextRun) {
+          keep = true;
+          textRun = true;
+        }
+        if (!keep) return;
+        cands2.push({ el, r, textRun });
+      });
+      return cands2;
+    };
+    let cands = scan(false);
+    if (!cands.length) cands = scan(true);
+    const within = (big, small) => big.left <= small.left + 1 && big.top <= small.top + 1 && big.right >= small.right - 1 && big.bottom >= small.bottom - 1;
+    const kept = [];
+    for (const c of cands) {
+      if (c.el.tagName.toLowerCase() === "button") kept.push(c);
+    }
+    const others = cands.filter((c) => c.el.tagName.toLowerCase() !== "button");
+    others.sort((a, b) => b.r.width * b.r.height - a.r.width * a.r.height);
+    for (const c of others) {
+      if (kept.some((k) => within(k.r, c.r))) continue;
+      if (TEXTY.has(c.el.tagName.toLowerCase()) && kept.some((k) => within(c.r, k.r))) continue;
+      if (kept.some((k) => within(k.r, c.r))) continue;
+      kept.push(c);
+    }
+    const atoms = [];
+    const paintedRoot = (el) => {
+      try {
+        const cs = win.getComputedStyle(el);
+        return cs.backgroundColor && cs.backgroundColor !== "rgba(0, 0, 0, 0)" && cs.backgroundColor !== "transparent" || !!(cs.backgroundImage && cs.backgroundImage !== "none");
+      } catch {
+        return false;
+      }
+    };
+    rootCand = rootCands.find(paintedRoot) || rootCands[0] || null;
+    if (rootCand) {
+      try {
+        rootCand.setAttribute("data-ink-atom", "bg");
+      } catch {
+      }
+      const cs = win.getComputedStyle(rootCand);
+      const r = rootCand.getBoundingClientRect();
+      const bgm2 = (cs.backgroundColor || "").match(/rgba?\(([^)]+)\)/);
+      let bg2 = "transparent";
+      let al2 = 0;
+      if (bgm2) {
+        const p = bgm2[1].split(",").map((x) => parseFloat(x.trim()));
+        al2 = p.length > 3 ? p[3] : 1;
+        bg2 = "rgb(" + Math.round(p[0]) + "," + Math.round(p[1]) + "," + Math.round(p[2]) + ")";
+      }
+      atoms.push({
+        id: "bg",
+        x: Math.round(r.left),
+        y: Math.round(r.top),
+        w: Math.round(r.width),
+        h: Math.round(r.height),
+        kind: "box",
+        tag: (rootCand.tagName || "div").toLowerCase(),
+        text: "",
+        bg: bg2,
+        bgAlpha: al2,
+        gradient: !!(cs.backgroundImage && cs.backgroundImage !== "none"),
+        color: cs.color,
+        radius: 0,
+        stroke: "transparent",
+        strokeW: 0,
+        fontSize: 0,
+        fontWeight: "",
+        fontFamily: "",
+        opacity: parseFloat(cs.opacity) || 1
+      });
+    }
+    kept.forEach((c, i) => {
+      const id = "a" + i;
+      try {
+        c.el.setAttribute("data-ink-atom", id);
+      } catch {
+      }
+      const tag = c.el.tagName.toLowerCase();
+      const cs = win.getComputedStyle(c.el);
+      const bgRaw = cs.backgroundColor;
+      const bgm = bgRaw.match(/rgba?\(([^)]+)\)/);
+      let bg = "transparent";
+      let bgAlpha = 0;
+      if (bgm) {
+        const parts = bgm[1].split(",").map((s) => parseFloat(s.trim()));
+        bgAlpha = parts.length > 3 ? parts[3] : 1;
+        bg = "rgb(" + Math.round(parts[0]) + "," + Math.round(parts[1]) + "," + Math.round(parts[2]) + ")";
+      }
+      const bgImage = cs.backgroundImage;
+      const gradient = !!bgImage && bgImage !== "none";
+      const strokeW = parseFloat(cs.borderTopWidth) || 0;
+      const radius = Math.min(...[cs.borderTopLeftRadius, cs.borderTopRightRadius, cs.borderBottomRightRadius, cs.borderBottomLeftRadius].map((v) => parseFloat(v) || 0));
+      const text = (c.el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 140);
+      let kind = "box";
+      let src;
+      if (tag === "img") {
+        kind = "image";
+        const raw = c.el.getAttribute("src") || c.el.getAttribute("data-src") || "";
+        try {
+          src = raw ? new URL(raw, baseHref).href : void 0;
+        } catch {
+          src = raw || void 0;
+        }
+      } else if (!text) {
+        const svgEl = tag === "svg" ? c.el : c.el.querySelector("svg");
+        if (svgEl) kind = "icon";
+      } else if (TEXTY.has(tag) || tag === "svg" || c.textRun) {
+        kind = "text";
+      }
+      const atom = {
+        id,
+        x: Math.round(c.r.left),
+        y: Math.round(c.r.top),
+        w: Math.round(c.r.width),
+        h: Math.round(c.r.height),
+        kind,
+        tag,
+        text,
+        bg,
+        bgAlpha,
+        gradient,
+        color: cs.color,
+        radius,
+        stroke: strokeW > 0.5 ? cs.borderTopColor : "transparent",
+        strokeW,
+        fontSize: parseFloat(cs.fontSize) || 12,
+        fontWeight: cs.fontWeight,
+        fontFamily: (cs.fontFamily.split(",")[0] || "sans-serif").replace(/["']/g, ""),
+        opacity: parseFloat(cs.opacity) || 1,
+        src
+      };
+      let tr = null;
+      c.el.querySelectorAll("*").forEach((d) => {
+        if (d.childElementCount === 0 && (d.textContent || "").trim()) {
+          const dr = d.getBoundingClientRect();
+          tr = tr ? new DOMRect(Math.min(tr.left, dr.left), Math.min(tr.top, dr.top), Math.max(tr.right, dr.right) - Math.min(tr.left, dr.left), Math.max(tr.bottom, dr.bottom) - Math.min(tr.top, dr.top)) : dr;
+        }
+      });
+      const t = tr;
+      if (t) {
+        atom.trx = Math.round(t.left);
+        atom.tryy = Math.round(t.top);
+        atom.trw = Math.round(t.width);
+        atom.trh = Math.round(t.height);
+      }
+      atoms.push(atom);
+    });
+    return atoms;
+  }
+  function editsToCssRules(edits, scopePrefix) {
+    if (!edits) return "";
+    const out = [];
+    for (const [id, e] of Object.entries(edits)) {
+      if (!e.css) continue;
+      const decls = Object.entries(e.css).map(([k, v]) => `${k}: ${v} !important;`).join(" ");
+      if (decls) out.push(`${scopePrefix} [data-ink-atom="${id}"] { ${decls} }`);
+    }
+    return out.join("\n");
+  }
+  function remapEdits(edits, atoms) {
+    if (!edits || !atoms || !atoms.length) return { eff: edits || {}, skip: /* @__PURE__ */ new Set() };
+    const norm = (t) => (t || "").replace(/\s+/g, " ").trim();
+    const eff = {};
+    const skip = /* @__PURE__ */ new Set();
+    for (const [id, e] of Object.entries(edits)) {
+      let targetId = id;
+      if (e.fp && e.fp.text) {
+        const key = (a) => a.tag + "|" + norm(a.text);
+        const fk = e.fp.tag + "|" + norm(e.fp.text);
+        const cur = atoms.find((a) => a.id === id);
+        if (!cur || key(cur) !== fk) {
+          const match = atoms.find((a) => key(a) === fk) || atoms.find((a) => norm(a.text) === norm(e.fp.text));
+          if (match) targetId = match.id;
+          else if (e.text !== void 0 && atoms.some((a) => norm(a.text) === norm(e.text))) {
+            const landed = (e.fp ? atoms.find((a) => a.tag === e.fp.tag && norm(a.text) === norm(e.text)) : void 0) || atoms.find((a) => norm(a.text) === norm(e.text));
+            if (landed && (e.css || e.icon || e.src)) eff[landed.id] = { css: e.css, icon: e.icon, src: e.src };
+            skip.add(id);
+            continue;
+          }
+        }
+      }
+      eff[targetId] = e;
+    }
+    return { eff, skip };
+  }
+  function applyDirectEdits(root, edits, iconPaths) {
+    if (!edits) return;
+    for (const [id, e] of Object.entries(edits)) {
+      const el = root.querySelector(`[data-ink-atom="${id}"]`);
+      if (!el) continue;
+      const iconVal = e.icon && iconPaths ? iconPaths[e.icon] : void 0;
+      if (e.icon && iconVal) {
+        const svg = el.tagName.toLowerCase() === "svg" ? el : el.querySelector("svg");
+        if (svg) {
+          if (typeof iconVal === "object" && iconVal.body) {
+            const b = iconVal;
+            svg.innerHTML = b.body;
+            if (b.vb) svg.setAttribute("viewBox", b.vb);
+          } else {
+            svg.setAttribute("viewBox", "0 0 96 96");
+            svg.innerHTML = `<path d="${iconVal}" fill="none" stroke="currentColor" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>`;
+          }
+        }
+      }
+      if (e.src && el.tagName.toLowerCase() === "img") {
+        el.src = e.src;
+      }
+      if (e.text !== void 0) {
+        const first = el.children.length ? el.children[0] : null;
+        const target = first && first.tagName.toLowerCase() === "span" && (first.textContent || "").trim() ? first : el;
+        const norm = (t) => (t || "").replace(/\s+/g, " ").trim();
+        if (norm(target.textContent) !== norm(e.text)) {
+          const walker = target.ownerDocument.createTreeWalker(target, NodeFilter.SHOW_TEXT);
+          const tns = [];
+          let tn;
+          while (tn = walker.nextNode()) {
+            if ((tn.nodeValue || "").trim()) tns.push(tn);
+          }
+          if (tns.length) {
+            tns[0].nodeValue = e.text;
+            tns.slice(1).forEach((t) => {
+              t.nodeValue = "";
+            });
+          } else if (!target.children.length) target.textContent = e.text;
+        }
+      }
+    }
+  }
+
+  // atom-agent.ts
+  var NAT_W = 520;
+  var NAT_H = 325;
+  var STRIP_CSS = [
+    '[data-hook="pane.window"] .rim > div:first-child{display:none!important}',
+    '[data-hook="pane.window"] .rim{aspect-ratio:auto!important;border-radius:0!important;border-width:0!important;box-shadow:none!important}'
+  ].join("");
+  var BG_STRIP_CSS = [
+    "html{color-scheme:light!important}",
+    "html,body{background:transparent!important}",
+    '[data-hook="pane.window"]{background:transparent!important}',
+    '[data-hook="pane.window"] .rim{background:transparent!important}',
+    '[data-hook="pane.window"] .rim > *{background:transparent!important}',
+    '[data-hook="pane.window"] .rim [data-style]{background:transparent!important}',
+    '[data-hook="pane.window"] .rim [data-ready]{background:transparent!important}'
+  ].join("");
+  var collectAtomInfos = (win, root, baseHref) => {
+    const inlineish = (el) => {
+      const cs = win.getComputedStyle(el);
+      return cs.display.startsWith("inline");
+    };
+    const cands = [];
+    root.querySelectorAll("*").forEach((el) => {
+      const tag = el.tagName.toLowerCase();
+      const kids = el.childElementCount;
+      let keep = false;
+      if (kids === 0) keep = true;
+      else if (tag === "svg" || tag === "button" || tag === "a" || tag === "input" || tag === "select" || tag === "textarea" || tag === "label" || tag === "img") {
+        keep = Array.prototype.every.call(el.children, (c) => inlineish(c) || c.tagName.toLowerCase() === "svg");
+      }
+      if (!keep) return;
+      const cs = win.getComputedStyle(el);
+      if (cs.display === "none" || cs.visibility === "hidden") return;
+      const r = el.getBoundingClientRect();
+      if (r.width < 10 || r.height < 8) return;
+      if (r.width > NAT_W * 0.96 && r.height > NAT_H * 0.8) return;
+      cands.push({ el, r });
+    });
+    const infos = [];
+    for (const c of cands) {
+      const inside = cands.some((o) => o !== c && o.r.left <= c.r.left + 1 && o.r.top <= c.r.top + 1 && o.r.right >= c.r.right - 1 && o.r.bottom >= c.r.bottom - 1);
+      if (inside) continue;
+      if (infos.some((q) => Math.abs(q.x - c.r.left) < 2 && Math.abs(q.y - c.r.top) < 2 && Math.abs(q.w - c.r.width) < 2 && Math.abs(q.h - c.r.height) < 2)) continue;
+      const tag = c.el.tagName.toLowerCase();
+      const cs = win.getComputedStyle(c.el);
+      const bgRaw = cs.backgroundColor;
+      const bgm = bgRaw.match(/rgba?\(([^)]+)\)/);
+      let bg = "transparent";
+      let bgAlpha = 0;
+      if (bgm) {
+        const parts = bgm[1].split(",").map((s) => parseFloat(s.trim()));
+        bgAlpha = parts.length > 3 ? parts[3] : 1;
+        bg = "rgb(" + Math.round(parts[0]) + "," + Math.round(parts[1]) + "," + Math.round(parts[2]) + ")";
+      }
+      const strokeW = parseFloat(cs.borderTopWidth) || 0;
+      const radius = Math.min(...[cs.borderTopLeftRadius, cs.borderTopRightRadius, cs.borderBottomRightRadius, cs.borderBottomLeftRadius].map((v) => parseFloat(v) || 0));
+      const text = (c.el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 120);
+      let kind = "box";
+      let src;
+      if (tag === "img") {
+        kind = "img";
+        const raw = c.el.getAttribute("src") || c.el.getAttribute("data-src") || "";
+        try {
+          src = raw ? new URL(raw, baseHref).href : void 0;
+        } catch {
+          src = raw || void 0;
+        }
+      } else if (!text) {
+        const svgEl = tag === "svg" ? c.el : c.el.querySelector("svg");
+        if (svgEl) {
+          kind = "svg";
+          try {
+            src = "data:image/svg+xml;utf8," + encodeURIComponent(svgEl.outerHTML);
+          } catch {
+          }
+        }
+      }
+      if (kind === "box" && bgAlpha < 0.06 && strokeW <= 0.5 && !text) continue;
+      let tr = null;
+      c.el.querySelectorAll("*").forEach((d) => {
+        if (d.childElementCount === 0 && (d.textContent || "").trim()) {
+          const dr = d.getBoundingClientRect();
+          tr = tr ? new DOMRect(Math.min(tr.left, dr.left), Math.min(tr.top, dr.top), Math.max(tr.right, dr.right) - Math.min(tr.left, dr.left), Math.max(tr.bottom, dr.bottom) - Math.min(tr.top, dr.top)) : dr;
+        }
+      });
+      infos.push({
+        x: Math.round(c.r.left),
+        y: Math.round(c.r.top),
+        w: Math.round(c.r.width),
+        h: Math.round(c.r.height),
+        kind,
+        bg,
+        bgAlpha,
+        color: cs.color,
+        radius,
+        stroke: strokeW > 0.5 ? cs.borderTopColor : "transparent",
+        strokeW,
+        text,
+        fontSize: parseFloat(cs.fontSize) || 12,
+        fontWeight: cs.fontWeight,
+        fontFamily: (cs.fontFamily.split(",")[0] || "sans-serif").replace(/["']/g, ""),
+        src,
+        trx: tr ? Math.round(tr.left) : void 0,
+        tryy: tr ? Math.round(tr.top) : void 0,
+        trw: tr ? Math.round(tr.width) : void 0,
+        trh: tr ? Math.round(tr.height) : void 0
+      });
+    }
+    return infos;
+  };
+  if (window.parent !== window) {
+    const post = (payload) => {
+      try {
+        window.parent.postMessage(payload, "*");
+      } catch {
+      }
+    };
+    const injectStrips = () => {
+      try {
+        const doc = document;
+        if (!doc.getElementById("lk-strip")) {
+          const st = doc.createElement("style");
+          st.id = "lk-strip";
+          st.textContent = STRIP_CSS;
+          (doc.head || doc.documentElement).appendChild(st);
+        }
+        if (!doc.getElementById("lk-strip-bg")) {
+          const st2 = doc.createElement("style");
+          st2.id = "lk-strip-bg";
+          st2.textContent = BG_STRIP_CSS;
+          (doc.head || doc.documentElement).appendChild(st2);
+        }
+      } catch {
+      }
+    };
+    const natHeight = () => Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0);
+    const rootEl = () => {
+      const pane = document.querySelector('[data-hook="pane.window"]');
+      const rim = pane && pane.querySelector(".rim");
+      return rim && rim.lastElementChild || pane || document.body;
+    };
+    const pendingEdits = [];
+    const applyEdits = (edits, iconPaths) => {
+      if (!document.body) {
+        pendingEdits.push({ edits, iconPaths });
+        return;
+      }
+      try {
+        const doc = document;
+        const atoms = collectBlockAtoms(window, rootEl() || document.body, doc.baseURI || location.href, NAT_W, natHeight());
+        const { eff, skip } = remapEdits(edits, atoms);
+        let st = doc.getElementById("ink-edits");
+        if (!st) {
+          st = doc.createElement("style");
+          st.id = "ink-edits";
+          (doc.head || doc.documentElement).appendChild(st);
+        }
+        st.textContent = editsToCssRules(eff, "");
+        const live = {};
+        for (const [k, v] of Object.entries(eff)) {
+          if (!skip.has(k)) live[k] = v;
+        }
+        applyDirectEdits(doc.body, live, iconPaths);
+        const w = window;
+        const allSet = Object.keys(eff).every((id) => skip.has(id) || doc.querySelector(`[data-ink-atom="${id}"]`));
+        if (!allSet && (w.__inkRetry || 0) < 3) {
+          w.__inkRetry = (w.__inkRetry || 0) + 1;
+          window.setTimeout(() => {
+            try {
+              applyEdits(edits, iconPaths);
+            } catch {
+            }
+          }, 1200);
+        } else w.__inkRetry = 0;
+        post({ inkAtom: { type: "editsAck" } });
+      } catch {
+      }
+    };
+    injectStrips();
+    window.addEventListener("message", (e) => {
+      const d = e.data;
+      if (!d || typeof d !== "object") return;
+      if (d.inkAtomPing) {
+        injectStrips();
+        post({ inkAtom: { type: "natH", token: d.inkAtomPing.token, natH: natHeight() } });
+        return;
+      }
+      if (d.inkAtomCollect) {
+        injectStrips();
+        const root = rootEl();
+        if (!root) return;
+        try {
+          if (d.inkAtomCollect.wantInfo) {
+            post({ inkAtom: { type: "infos", token: d.inkAtomCollect.token, infos: collectAtomInfos(window, root, document.baseURI || location.href) } });
+          } else {
+            post({ inkAtom: { type: "atoms", token: d.inkAtomCollect.token, natH: natHeight(), atoms: collectBlockAtoms(window, root, document.baseURI || location.href, NAT_W, natHeight()) } });
+          }
+        } catch {
+        }
+        return;
+      }
+      if (d.inkEdits) applyEdits(d.inkEdits.edits || {}, d.inkEdits.iconPaths);
+    });
+    const drain = window.setInterval(() => {
+      if (pendingEdits.length && document.body) {
+        const p = pendingEdits.shift();
+        if (p) applyEdits(p.edits, p.iconPaths);
+      }
+      if (!pendingEdits.length) window.clearInterval(drain);
+    }, 250);
+    window.setTimeout(() => window.clearInterval(drain), 15e3);
+  }
+})();
 /**
  * blockAtoms: the shared engine that makes every block brand fully editable.
  *

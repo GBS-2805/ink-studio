@@ -223,7 +223,7 @@ interface StudioSheetProps {
   onSwapBlockIcon?: (nodeId: string, iconName: string) => void;
   onOpenIconSearch?: (nodeId: string, atomId: string, iconName: string) => void;
   atomPick?: { nodeId: string; atomId: string; atom: BlockAtom } | null;
-  onAtomEdit?: (nodeId: string, atomId: string, patch: { css?: Record<string, string>; text?: string; icon?: string; src?: string }) => void;
+  onAtomEdit?: (nodeId: string, atomId: string, patch: { css?: Record<string, string>; text?: string; icon?: string; src?: string; fp?: { tag: string; text: string; kind?: string } }) => void;
   onClearAtom?: () => void;
   iconPaths?: Record<string, string>;
 }
@@ -728,7 +728,7 @@ const RB_COUNT = BENCHO_BLOCKS.filter((b) => b.source === 'reactbits').length;
             if (value === undefined) delete next[prop]; else next[prop] = value;
             onAtomEdit?.(atomPick.nodeId, atomPick.atomId, { css: Object.keys(next).length ? next : undefined });
           };
-          const setText = (v: string) => onAtomEdit?.(atomPick.nodeId, atomPick.atomId, { text: v || undefined });
+          const setText = (v: string) => onAtomEdit?.(atomPick.nodeId, atomPick.atomId, { text: v || undefined, fp: { tag: atom.tag, text: atom.text, kind: atom.kind } });
           const hexRow = (label: string, cur: string, onHex: (v: string) => void) => (
             <div className="flex items-center gap-2">
               <span className="w-16 text-[10px] font-mono-tabular uppercase tracking-wider text-slate-400 dark:text-zinc-500">{label}</span>
@@ -797,7 +797,7 @@ const RB_COUNT = BENCHO_BLOCKS.filter((b) => b.source === 'reactbits').length;
                     {popularIcons.map((name) => {
                       const active = saved?.icon === name;
                       return (
-                        <button key={name} type="button" title={name} onClick={() => onAtomEdit?.(atomPick.nodeId, atomPick.atomId, { icon: active ? undefined : name })} className={'flex h-8 w-8 items-center justify-center rounded-md ' + (active ? 'bg-[#E3B4F5] text-zinc-900' : 'bg-black/5 text-slate-600 dark:bg-white/10 dark:text-zinc-300')}>
+                        <button key={name} type="button" title={name} onClick={() => onAtomEdit?.(atomPick.nodeId, atomPick.atomId, { icon: active ? undefined : name, fp: { tag: atom.tag, text: atom.text, kind: atom.kind } })} className={'flex h-8 w-8 items-center justify-center rounded-md ' + (active ? 'bg-[#E3B4F5] text-zinc-900' : 'bg-black/5 text-slate-600 dark:bg-white/10 dark:text-zinc-300')}>
                           {iconPaths && iconPaths[name] ? (
                             <svg viewBox="0 0 96 96" className="h-4 w-4"><path d={iconPaths[name]} fill="none" stroke="currentColor" strokeWidth={6} strokeLinecap="round" strokeLinejoin="round" /></svg>
                           ) : <span className="text-[9px]">{name.slice(0, 2)}</span>}

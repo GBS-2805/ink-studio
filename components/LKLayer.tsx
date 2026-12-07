@@ -11,7 +11,7 @@
  * up dashed and a tap selects one.
  */
 import React from 'react';
-import { collectBlockAtoms, applyDirectEdits, editsToCssRules, type BlockAtom } from '../services/blockAtoms';
+import { collectBlockAtoms, applyDirectEdits, editsToCssRules, remapEdits, type BlockAtom } from '../services/blockAtoms';
 import type { Artboard, AtomInfo, SceneNode } from '../types';
 
 const NAT_W = 520;
@@ -291,6 +291,7 @@ const LkFrame: React.FC<{
   // overrides, direct writes for text/icon/image swaps. Runs on load and
   // whenever the edits change.
   const editsKey = JSON.stringify((node as { atomEdits?: Record<string, unknown> }).atomEdits || {});
+  const retryRef = React.useRef(0);
   React.useEffect(() => {
     if (srcSource) {
       // source-rail nodes: edits rewrite the block's public source in the
@@ -319,24 +320,35 @@ const LkFrame: React.FC<{
         const doc = f.contentDocument;
         if (!doc || !doc.body) return;
         // tag atoms so edits can find their elements
-        collectBlockAtoms(f.contentWindow as Window, doc.body, doc.baseURI || f.src, NAT_W, natH || NAT_H);
+        const atoms = collectBlockAtoms(f.contentWindow as Window, doc.body, doc.baseURI || f.src, NAT_W, natH || NAT_H);
+        const { eff, skip } = remapEdits(edits, atoms);
         let st = doc.getElementById('ink-edits') as HTMLStyleElement | null;
         if (!st) {
           st = doc.createElement('style');
           st.id = 'ink-edits';
           (doc.head || doc.documentElement).appendChild(st);
         }
-        st.textContent = editsToCssRules(edits, '');
+        st.textContent = editsToCssRules(eff, '');
         const overrideMap: Record<string, unknown> = { ...(iconPaths as Record<string, unknown>) };
         for (const [k, v] of Object.entries(((node as { iconOverrides?: Record<string, unknown> }).iconOverrides || {}))) {
           if (v && typeof v === 'object') overrideMap[k] = v;
         }
-        applyDirectEdits(doc.body, edits, overrideMap as Record<string, string>);
+        const live: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(eff)) { if (!skip.has(k)) live[k] = v; }
+        applyDirectEdits(doc.body, live as Parameters<typeof applyDirectEdits>[1], overrideMap as Record<string, string>);
+        // If an edit's target element does not exist yet (block page still
+        // laying out when this pass ran), retry so the edit actually lands.
+        const allSet = Object.keys(eff).every((id) => skip.has(id) || doc.querySelector(`[data-ink-atom="${id}"]`));
+        if (!allSet && retryRef.current < 4) {
+          retryRef.current += 1;
+          window.setTimeout(run, 1500);
+        } else retryRef.current = 0;
       } catch { /* ignore */ }
     };
     const t1 = window.setTimeout(run, 300);
+    const t2 = window.setTimeout(run, 1800);
     f.addEventListener('load', run);
-    return () => { window.clearTimeout(t1); f.removeEventListener('load', run); };
+    return () => { window.clearTimeout(t1); window.clearTimeout(t2); f.removeEventListener('load', run); };
   }, [editsKey, kit, slug, natH, iconPaths]);
 
   // Source-rail icon swaps ride the harness: overrides re-apply after every
@@ -518,7 +530,6 @@ export const LKLayer: React.FC<LKLayerProps> = ({
       lastTapRef.current = { t: 0, id: '' };
       return;
     }
-    lastTapRef.current = { t: now, id: node.id };
     const el = e.currentTarget as HTMLElement;
     const r = el.getBoundingClientRect();
     const lx = ((e.clientX - r.left) / r.width) * NAT_W;
@@ -533,12 +544,20 @@ export const LKLayer: React.FC<LKLayerProps> = ({
       if (ux >= q.x - 6 && ux <= q.x + q.w + 6 && uy >= q.y - 6 && uy <= q.y + q.h + 6) { hit = q; break; }
     }
     if (hit) {
+      // a hit always selects; fast second taps must not kill the selection
+      lastTapRef.current = { t: 0, id: '' };
       setAtomSel(`${node.id}:${hit.id}`);
       if (onAtomPick) onAtomPick(node.id, hit.id, hit);
-    } else {
+      return;
+    }
+    // a miss inside the block stays in atoms mode; only a quick second miss exits
+    if (now - lt.t < 380 && lt.id === node.id) {
       exitAtoms();
       if (onAtomPick) onAtomPick(node.id, null, null);
+      lastTapRef.current = { t: 0, id: '' };
+      return;
     }
+    lastTapRef.current = { t: now, id: node.id };
   };
 
   if (lkNodes.length === 0) return null;

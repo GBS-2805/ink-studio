@@ -21,8 +21,9 @@ interface BoardsScreenProps {
   theme: 'dark' | 'light';
 }
 
-/* Visible deploy tag: tells at a glance which build the phone is running. */
-const BUILD_TAG = 'DEC 6 - 9:25P';
+/* Visible deploy tag: tells at a glance which build the phone is running. Stamped at build time. */
+declare const __BUILD_TAG__: string;
+const BUILD_TAG = __BUILD_TAG__;
 
 function relTime(ts: number): string {
   const now = Date.now();

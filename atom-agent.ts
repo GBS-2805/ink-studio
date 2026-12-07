@@ -12,7 +12,7 @@
  *
  * @license SPDX-License-Identifier: Apache-2.0
  */
-import { collectBlockAtoms, editsToCssRules, applyDirectEdits, type AtomEdits } from './services/blockAtoms';
+import { collectBlockAtoms, editsToCssRules, applyDirectEdits, remapEdits, type AtomEdits } from './services/blockAtoms';
 
 const NAT_W = 520;
 const NAT_H = 325;
@@ -155,15 +155,24 @@ if ((window.parent as Window) !== window) {
     if (!document.body) { pendingEdits.push({ edits, iconPaths }); return; }
     try {
       const doc = document;
-      collectBlockAtoms(window, rootEl() || document.body, doc.baseURI || location.href, NAT_W, natHeight());
+      const atoms = collectBlockAtoms(window, rootEl() || document.body, doc.baseURI || location.href, NAT_W, natHeight());
+      const { eff, skip } = remapEdits(edits, atoms);
       let st = doc.getElementById('ink-edits') as HTMLStyleElement | null;
       if (!st) {
         st = doc.createElement('style');
         st.id = 'ink-edits';
         (doc.head || doc.documentElement).appendChild(st);
       }
-      st.textContent = editsToCssRules(edits, '');
-      applyDirectEdits(doc.body, edits, iconPaths);
+      st.textContent = editsToCssRules(eff, '');
+      const live: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(eff)) { if (!skip.has(k)) live[k] = v; }
+      applyDirectEdits(doc.body, live as Parameters<typeof applyDirectEdits>[1], iconPaths);
+      const w = window as unknown as { __inkRetry?: number };
+      const allSet = Object.keys(eff).every((id) => skip.has(id) || doc.querySelector(`[data-ink-atom="${id}"]`));
+      if (!allSet && (w.__inkRetry || 0) < 3) {
+        w.__inkRetry = (w.__inkRetry || 0) + 1;
+        window.setTimeout(() => { try { applyEdits(edits, iconPaths); } catch { /* ignore */ } }, 1200);
+      } else w.__inkRetry = 0;
       post({ inkAtom: { type: 'editsAck' } });
     } catch { /* ignore */ }
   };
