@@ -139,7 +139,7 @@ export function collectBlockAtoms(win: Window, root: Element, baseHref: string, 
       return (cs.backgroundColor && cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== 'transparent') || !!(cs.backgroundImage && cs.backgroundImage !== 'none');
     } catch { return false; }
   };
-  rootCand = rootCands.find(paintedRoot) || rootCands[0] || (root.ownerDocument ? root.ownerDocument.body : null) || null;
+  rootCand = rootCands.find(paintedRoot) || rootCands[0] || null;
   if (rootCand) {
     try { rootCand.setAttribute('data-ink-atom', 'bg'); } catch { /* ignore */ }
     const cs = win.getComputedStyle(rootCand);

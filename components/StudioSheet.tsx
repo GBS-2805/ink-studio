@@ -559,7 +559,6 @@ const RB_COUNT = BENCHO_BLOCKS.filter((b) => b.source === 'reactbits').length;
   const selectedNode = nodes.find((n) => n.id === selectedIds[0]) || null;
   const selNodes = nodes.filter((n) => selectedIds.includes(n.id));
   const selOneGroup = selNodes.length > 0 && selNodes.every((n) => n.groupId) && new Set(selNodes.map((n) => n.groupId)).size === 1;
-  const selOneBlock = selNodes.length === 1 && !!((selNodes[0] as { lkSlug?: string }).lkSlug || (selNodes[0] as { bsId?: string }).bsId || (selNodes[0] as { buId?: string }).buId);
   const isBencho = !!selectedNode && selectedNode.type === 'card' && (selectedNode as { kitId?: string }).kitId === 'bencho-block';
   const isLk = !!selectedNode && !!(selectedNode as { lkSlug?: string }).lkSlug;
   const isBs = !!selectedNode && !!(selectedNode as { bsId?: string }).bsId;
@@ -953,7 +952,7 @@ const RB_COUNT = BENCHO_BLOCKS.filter((b) => b.source === 'reactbits').length;
                         Group
                       </button>
                     )}
-                    {onUngroupSelection && (selOneGroup || selOneBlock) && (
+                    {onUngroupSelection && selOneGroup && (
                       <button
                         type="button"
                         onClick={onUngroupSelection}
