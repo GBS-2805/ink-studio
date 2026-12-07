@@ -4,9 +4,10 @@ import react from '@vitejs/plugin-react';
 
 export default defineConfig(() => {
   return {
-    base: '/ink-studio/',
+    base: 'https://gbs-2805.github.io/ink-studio/',
     build: {
       target: 'esnext',
+      assetsInlineLimit: 100000000,
       outDir: 'dist-sf',
       emptyOutDir: true,
       cssCodeSplit: false,

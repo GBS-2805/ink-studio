@@ -735,16 +735,16 @@ const RB_COUNT = BENCHO_BLOCKS.filter((b) => b.source === 'reactbits').length;
               <label className="relative h-7 w-7 shrink-0 overflow-hidden rounded-md border border-black/15" style={{ background: cur }} title={cur}>
                 <input type="color" value={/^#[0-9a-fA-F]{6}$/.test(cur) ? cur : '#888888'} onChange={(e) => onHex(e.target.value)} className="absolute inset-0 cursor-pointer opacity-0" />
               </label>
-              <input defaultValue={/^#[0-9a-fA-F]{6}$/.test(cur) ? cur : ''} placeholder="hex" onBlur={(e) => { const v = e.target.value.trim(); if (/^#[0-9a-fA-F]{6}$/.test(v) && v !== cur) onHex(v); }} className="min-w-0 flex-1 rounded-md border border-black/10 bg-white/70 px-2 py-1 text-xs text-slate-800 dark:border-white/10 dark:bg-zinc-800/70 dark:text-zinc-100" />
+              <input defaultValue={/^#[0-9a-fA-F]{6}$/.test(cur) ? cur : ''} placeholder="hex" onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} onBlur={(e) => { const raw0 = e.target.value.trim().replace(/^#/, ''); const raw = /^[0-9a-fA-F]{3}$/.test(raw0) ? raw0.split('').map((c) => c + c).join('') : raw0; const v = /^[0-9a-fA-F]{6}$/.test(raw) ? '#' + raw.toLowerCase() : raw0; if (/^#[0-9a-fA-F]{6}$/.test(v) && v.toLowerCase() !== cur.toLowerCase()) onHex(v); }} className="min-w-0 flex-1 rounded-md border border-black/10 bg-white/70 px-2 py-1 text-xs text-slate-800 dark:border-white/10 dark:bg-zinc-800/70 dark:text-zinc-100" />
             </div>
           );
-          const rangeRow = (label: string, value: number, min: number, max: number, onV: (v: number) => void, suffix = '') => {
+          const rangeRow = (label: string, value: number, min: number, max: number, onV: (v: number) => void, suffix = '', mul = suffix === '%' ? 100 : 1) => {
             const clamped = Math.max(min, Math.min(max, Number.isFinite(value) ? value : min));
             return (
             <div className="flex items-center gap-2">
               <span className="w-16 text-[10px] font-mono-tabular uppercase tracking-wider text-slate-400 dark:text-zinc-500">{label}</span>
               <input type="range" min={min} max={max} step={1} value={clamped} onChange={(e) => onV(parseFloat(e.target.value))} className="min-w-0 flex-1 accent-[#E3B4F5]" />
-              <span className="w-12 text-right text-[10px] font-mono-tabular text-slate-500 dark:text-zinc-400">{Math.round(clamped * (suffix === '%' ? 100 : 1))}{suffix}</span>
+              <span className="w-12 text-right text-[10px] font-mono-tabular text-slate-500 dark:text-zinc-400">{Math.round(clamped * mul)}{suffix}</span>
             </div>
           );
           };
@@ -782,7 +782,7 @@ const RB_COUNT = BENCHO_BLOCKS.filter((b) => b.source === 'reactbits').length;
               {rangeRow('radius', parseFloat(String(css['border-radius'] ?? atom.radius)) || 0, 0, 48, (v) => setCss('border-radius', v ? v + 'px' : undefined), 'px')}
               {rangeRow('border', parseFloat(String(css['border-width'] ?? atom.strokeW)) || 0, 0, 8, (v) => setCss('border-width', v ? v + 'px' : undefined), 'px')}
               {parseFloat(String(css['border-width'] ?? atom.strokeW)) > 0 && hexRow('border color', css['border-color'] || (atom.stroke === 'transparent' ? '#888888' : atom.stroke), (v) => setCss('border-color', v))}
-              {rangeRow('opacity', (() => { const o = parseFloat(String(css.opacity ?? atom.opacity)) || 1; return o <= 1 ? o * 100 : o; })(), 10, 100, (v) => setCss('opacity', v >= 100 ? undefined : String(v / 100)), '%')}
+              {rangeRow('opacity', (() => { const o = parseFloat(String(css.opacity ?? atom.opacity)) || 1; return o <= 1 ? o * 100 : o; })(), 10, 100, (v) => setCss('opacity', v >= 100 ? undefined : String(v / 100)), '%', 1)}
               {atom.kind === 'icon' && (
                 <div className="space-y-1.5">
                   <span className="text-[10px] font-mono-tabular uppercase tracking-wider text-slate-400 dark:text-zinc-500">swap icon</span>
