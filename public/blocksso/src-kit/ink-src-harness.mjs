@@ -8,6 +8,7 @@ window.__inkModuleBase = import.meta.url;
 const el = document.getElementById('root');
 let manifest = null;
 let relmap = {};
+let beuiMeta = null;
 let slug = '';
 let root = null;
 
@@ -43,7 +44,7 @@ function showErr(e) {
 async function mount(src) {
   try {
     const clean = src.replace(/\s(with|assert)\s*\{\s*type:\s*['"]json['"]\s*\}/g, '');
-    const specs = [...new Set([...clean.matchAll(/(?:from|import)\s+'([^']+)'/g)].map((m) => m[1]))];
+    const specs = [...new Set([...clean.matchAll(/(?:from|import)\s+['\"]([^'\"]+)['\"]/g)].map((m) => m[1]))];
     specs.push('react/jsx-runtime');
     await prime(specs);
     const out = transform(clean, { transforms: ['imports', 'typescript', 'jsx'], jsxRuntime: 'automatic', production: true });
@@ -55,7 +56,7 @@ async function mount(src) {
       return loaded.get(url);
     }, mod, mod.exports, '/' + slug + '.tsx');
     const ex = mod.exports;
-    let Comp = ex.default || Object.values(ex).find((v) => typeof v === 'function' || (v && typeof v === 'object' && (typeof v.render === 'function' || !!v.$$typeof)));
+    let Comp = (beuiMeta && beuiMeta.exports && beuiMeta.exports[slug] && ex[beuiMeta.exports[slug]]) || ex.default || Object.values(ex).find((v) => typeof v === 'function' || (v && typeof v === 'object' && (typeof v.render === 'function' || !!v.$$typeof)));
     if (!Comp) throw new Error('ink-src: no component found in source');
     if (root) { try { root.unmount(); } catch { /* ignore */ } root = null; }
     await prime(['react', 'react-dom/client']);
@@ -78,8 +79,15 @@ window.addEventListener('message', (ev) => {
 
 try {
   const base = new URL('.', import.meta.url).href;
-  manifest = await (await fetch(base + 'importmap.json', { cache: 'no-store' })).json();
-  try { relmap = await (await fetch(base + 'relmap.json', { cache: 'no-store' })).json(); } catch { relmap = {}; }
+  const kit = new URLSearchParams(location.search).get('kit') || 'blocksso';
+  const kitDir = kit === 'beui' ? 'beui/' : '';
+  manifest = await (await fetch(base + kitDir + 'importmap.json', { cache: 'no-store' })).json();
+  if (kitDir) {
+    for (const k in manifest.imports) manifest.imports[k] = './' + kitDir + manifest.imports[k].slice(2);
+    try { beuiMeta = await (await fetch(base + kitDir + 'beui-meta.json', { cache: 'no-store' })).json(); } catch { beuiMeta = {}; }
+  } else {
+    try { relmap = await (await fetch(base + 'relmap.json', { cache: 'no-store' })).json(); } catch { relmap = {}; }
+  }
   slug = new URLSearchParams(location.search).get('slug') || '';
   window.__inkHarnessReady = true;
   if (pendingSrc) { const s = pendingSrc; pendingSrc = null; mount(s); }

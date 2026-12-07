@@ -1764,14 +1764,15 @@ export const App: React.FC = () => {
       {sourceFor ? (() => {
         const srcNode = nodes.find((x) => x.id === sourceFor);
         if (!srcNode) return null;
-        const srcSlug = (srcNode as { bsId?: string }).bsId || '';
+        const srcSlug = (srcNode as { bsId?: string }).bsId || (srcNode as { buId?: string }).buId || '';
         if (!srcSlug) return null;
+        const srcIsBeui = !(srcNode as { bsId?: string }).bsId;
         return (
           <SourcePanel
             slug={srcSlug}
-            kit="blocks.so"
+            kit={srcIsBeui ? 'beUI' : 'blocks.so'}
             initialSource={(srcNode as { srcSource?: string }).srcSource ?? null}
-            originalUrl={`${import.meta.env.BASE_URL}blocksso/src/${srcSlug}.txt`}
+            originalUrl={`${import.meta.env.BASE_URL}${srcIsBeui ? 'beui-src' : 'blocksso/src'}/${srcSlug}.txt`}
             onApply={(t) => handleApplySource(srcNode.id, t)}
             onReset={() => handleResetSource(srcNode.id)}
             onClose={() => setSourceFor(null)}

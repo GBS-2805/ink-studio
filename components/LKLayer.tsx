@@ -313,7 +313,7 @@ const LkFrame: React.FC<{
       ref={ref}
       onLoad={() => { loaded.current = true; }}
       title={node.name}
-      src={buId ? `${import.meta.env.BASE_URL}beui/${buId}.html` : bsId ? (srcSource ? `${import.meta.env.BASE_URL}blocksso/src.html?slug=${bsId}` : `${import.meta.env.BASE_URL}blocksso/${bsId}.html`) : `${import.meta.env.BASE_URL}lk/${kit}/${slug}.html`}
+      src={buId ? (srcSource ? `${import.meta.env.BASE_URL}blocksso/src.html?kit=beui&slug=${buId}` : `${import.meta.env.BASE_URL}beui/${buId}.html`) : bsId ? (srcSource ? `${import.meta.env.BASE_URL}blocksso/src.html?slug=${bsId}` : `${import.meta.env.BASE_URL}blocksso/${bsId}.html`) : `${import.meta.env.BASE_URL}lk/${kit}/${slug}.html`}
       loading="lazy"
       style={{
         width: NAT_W,
