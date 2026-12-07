@@ -288,7 +288,9 @@ async function applyEdits(edits) {
   let changed = false;
   for (const [id, e] of Object.entries(edits || {})) {
     const mp = mappings.get(id);
-    if (!mp) continue;
+    if (!mp) { post({ type: 'editErr', id, reason: 'atom not mapped to source' }); continue; }
+    if (e.text !== undefined && mp.kind !== 'text') { post({ type: 'editErr', id, reason: 'atom kind ' + mp.kind + ' does not take text' }); continue; }
+    if (e.src !== undefined && mp.kind !== 'image') { post({ type: 'editErr', id, reason: 'atom kind ' + mp.kind + ' does not take an image' }); continue; }
     if (e.text !== undefined && mp.kind === 'text') {
       ranges.push({ start: mp.range.start, end: mp.range.end, text: quoteFor(mp.rawKind, mp.q, String(e.text)) });
       changed = true;
