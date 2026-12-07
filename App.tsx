@@ -618,38 +618,62 @@ export const App: React.FC = () => {
     [nodes, commitNodes]
   );
 
+  /* Kit drops land where the user is looking: the center of the VISIBLE
+     board area (phone chrome excluded), not the artboard's geometric
+     center, which at phone widths maps off-screen. Uses the same
+     screen-to-board mapping the canvas hit-test does. */
+  const dropZone = useCallback(() => {
+    const svg = typeof document !== 'undefined' ? document.getElementById('board-svg') : null;
+    const r = svg ? svg.getBoundingClientRect() : null;
+    const cw = r && r.width > 0 ? r.width : window.innerWidth;
+    const ch = r && r.height > 0 ? r.height : window.innerHeight;
+    const ox = r ? r.left : 0;
+    const oy = r ? r.top : 0;
+    const toBoard = (sx: number, sy: number) => ({
+      x: (sx - ox - cw / 2 - viewport.panX) / viewport.zoom + artboard.x + artboard.width / 2,
+      y: (sy - oy - ch / 2 - viewport.panY) / viewport.zoom + artboard.y + artboard.height / 2,
+    });
+    const margin = 34;
+    const yTop = Math.min(128, ch * 0.2);
+    const yBottom = Math.max(ch - 206, ch * 0.6);
+    const tl = toBoard(ox + margin, oy + yTop);
+    const br = toBoard(ox + cw - margin, oy + yBottom);
+    const center = toBoard(ox + cw / 2, oy + (yTop + yBottom) / 2);
+    return { center, keepVisible: { x1: tl.x, y1: tl.y, x2: br.x, y2: br.y } };
+  }, [viewport.panX, viewport.panY, viewport.zoom, artboard.x, artboard.y, artboard.width, artboard.height]);
+
   const handleDropBencho = useCallback(
     (blockId: string) => {
       const block = BENCHO_BLOCKS.find((b) => b.id === blockId);
       if (!block) return;
-      const center = { x: artboard.x + artboard.width / 2, y: artboard.y + artboard.height / 2 };
+      const { center, keepVisible } = dropZone();
       if (block.kind === 'bs') {
-        const createdBs = placeClearOf(nodes, buildBlockssoNodes(tokens, center, block));
+        const createdBs = placeClearOf(nodes, buildBlockssoNodes(tokens, center, block), keepVisible);
         commitNodes([...nodes, ...createdBs], `Added ${block.name} to board`);
         setSelectedIds(createdBs.map((c) => c.id));
         if (window.innerWidth < 768) setActiveSheet(null);
         return;
       }
       if (block.kind === 'be') {
-        const createdBu = placeClearOf(nodes, buildBeuiNodes(tokens, center, block));
+        const createdBu = placeClearOf(nodes, buildBeuiNodes(tokens, center, block), keepVisible);
         commitNodes([...nodes, ...createdBu], `Added ${block.name} to board`);
         setSelectedIds(createdBu.map((c) => c.id));
         if (window.innerWidth < 768) setActiveSheet(null);
         return;
       }
-      const created = placeClearOf(nodes, buildBenchoNodes(tokens, center, block));
+      const created = placeClearOf(nodes, buildBenchoNodes(tokens, center, block), keepVisible);
       commitNodes([...nodes, ...created], `Added ${block.name} to board`);
       setSelectedIds(created.map((c) => c.id));
       if (window.innerWidth < 768) {
         setActiveSheet(null);
       }
     },
-    [artboard, tokens, nodes, commitNodes]
+    [artboard, tokens, nodes, commitNodes, dropZone]
   );
 
 
   const placeClearOf = useCallback(
-    (existing: SceneNode[], created: SceneNode[]): SceneNode[] => {
+    (existing: SceneNode[], created: SceneNode[], keepVisible?: { x1: number; y1: number; x2: number; y2: number }): SceneNode[] => {
       if (!created.length) return created;
       const box = (ns: SceneNode[]) => {
         const x1 = Math.min(...ns.map((n) => n.x));
@@ -661,31 +685,44 @@ export const App: React.FC = () => {
       const hit = (b: { x1: number; y1: number; x2: number; y2: number }) =>
         existing.some((n) => n.x < b.x2 - 8 && n.x + n.width > b.x1 + 8 && n.y < b.y2 - 8 && n.y + n.height > b.y1 + 8);
       const step = 64;
-      for (let row = 0; row < 40; row++) {
-        for (let col = 0; col < 12; col++) {
-          const dx = col * step;
-          const dy = row * step;
-          const moved = created.map((n) => ({ ...n, x: n.x + dx, y: n.y + dy }));
-          const b = box(moved);
-          if (!hit(b)) return moved;
-        }
+      const fits = (b: { x1: number; y1: number; x2: number; y2: number }) =>
+        !keepVisible ||
+        (b.x1 >= keepVisible.x1 + 2 && b.y1 >= keepVisible.y1 + 2 && b.x2 <= keepVisible.x2 - 2 && b.y2 <= keepVisible.y2 - 2);
+      const offs: Array<{ dx: number; dy: number }> = [];
+      for (let c = -12; c <= 12; c++) {
+        for (let rw = -16; rw <= 16; rw++) offs.push({ dx: c * step, dy: rw * step });
       }
-      return created;
+      offs.sort(
+        (a, b) =>
+          Math.max(Math.abs(a.dx), Math.abs(a.dy)) - Math.max(Math.abs(b.dx), Math.abs(b.dy)) ||
+          a.dx * a.dx + a.dy * a.dy - (b.dx * b.dx + b.dy * b.dy) ||
+          a.dy - b.dy ||
+          a.dx - b.dx
+      );
+      let fallback: SceneNode[] | null = null;
+      for (const o of offs) {
+        const moved = created.map((n) => ({ ...n, x: n.x + o.dx, y: n.y + o.dy }));
+        const b = box(moved);
+        if (hit(b)) continue;
+        if (fits(b)) return moved;
+        if (!fallback) fallback = moved;
+      }
+      return fallback ?? created;
     },
     []
   );
 
   const handleDropCatalogue = useCallback(
     (kitId: CatalogueKitId, item: CatalogueItem) => {
-      const center = { x: artboard.x + artboard.width / 2, y: artboard.y + artboard.height / 2 };
-      const created = placeClearOf(nodes, buildCatalogueNodes(tokens, center, kitId, item));
+      const { center, keepVisible } = dropZone();
+      const created = placeClearOf(nodes, buildCatalogueNodes(tokens, center, kitId, item), keepVisible);
       commitNodes([...nodes, ...created], `Added ${item.name} to board`);
       setSelectedIds(created.map((c) => c.id));
       if (window.innerWidth < 768) {
         setActiveSheet(null);
       }
     },
-    [artboard, tokens, nodes, commitNodes]
+    [artboard, tokens, nodes, commitNodes, dropZone]
   );
 
   /* Live mirror of the nodes array: the mounted LandingKit page reports its
@@ -796,8 +833,8 @@ export const App: React.FC = () => {
     (kitId: string) => {
       const kit = KIT_CATALOG.find((k) => k.id === kitId);
       if (!kit) return;
-      const center = { x: artboard.x + artboard.width / 2, y: artboard.y + artboard.height / 2 };
-      const created = placeClearOf(nodes, kit.buildNodes(tokens, center));
+      const { center, keepVisible } = dropZone();
+      const created = placeClearOf(nodes, kit.buildNodes(tokens, center), keepVisible);
       commitNodes([...nodes, ...created], `Added ${kit.name} to board`);
       setSelectedIds(created.map((c) => c.id));
       // blocks.so / beUI blocks drop straight onto the source rail so every
@@ -820,7 +857,7 @@ export const App: React.FC = () => {
         setActiveSheet(null);
       }
     },
-    [artboard, tokens, nodes, commitNodes]
+    [artboard, tokens, nodes, commitNodes, dropZone]
   );
 
   const handleZoomToFit = useCallback(() => {
