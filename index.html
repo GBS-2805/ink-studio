@@ -36,8 +36,8 @@
         overscroll-behavior: none;
       }
     </style>
-    <script type="module" crossorigin src="/ink-studio/assets/main-INocKXs7.js"></script>
-    <link rel="modulepreload" crossorigin href="/ink-studio/assets/WakeSlider-BAToS6sr.js">
+    <script type="module" crossorigin src="/ink-studio/assets/main-CggA0RDX.js"></script>
+    <link rel="modulepreload" crossorigin href="/ink-studio/assets/WakeSlider-CFjPu2_u.js">
     <link rel="stylesheet" crossorigin href="/ink-studio/assets/WakeSlider-DvJe5OOk.css">
     <link rel="stylesheet" crossorigin href="/ink-studio/assets/main-B-yoU7dC.css">
   </head>
@@ -47,13 +47,6 @@
       if ("serviceWorker" in navigator) {
         window.addEventListener("load", function () {
           navigator.serviceWorker.register("/ink-studio/sw.js").catch(function () {});
-          var reloaded = sessionStorage.getItem("ink-sw-reload");
-          navigator.serviceWorker.addEventListener("controllerchange", function () {
-            if (reloaded) return;
-            reloaded = true;
-            sessionStorage.setItem("ink-sw-reload", "1");
-            location.reload();
-          });
         });
       }
     </script>
