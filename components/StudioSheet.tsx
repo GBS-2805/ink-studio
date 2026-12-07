@@ -201,6 +201,7 @@ interface StudioSheetProps {
   onChangeTab: (tab: SheetTab) => void;
   onSelectTool: (tool: ToolId) => void;
   onUpdateNode: (id: string, patch: Partial<SceneNode>, commit?: boolean) => void;
+  onOpenSource?: (id: string) => void;
   onCommitNodes: (nodes: SceneNode[], label?: string, baselineNodes?: SceneNode[]) => void;
   onSelectIds: (ids: string[]) => void;
   onBooleanOp: (op: BooleanOp) => void;
@@ -341,6 +342,7 @@ export const StudioSheet: React.FC<StudioSheetProps> = ({
   onChangeTab,
   onSelectTool,
   onUpdateNode,
+  onOpenSource,
   onCommitNodes,
   onSelectIds,
   onBooleanOp,
@@ -557,6 +559,7 @@ const RB_COUNT = BENCHO_BLOCKS.filter((b) => b.source === 'reactbits').length;
   const selOneGroup = selNodes.length > 0 && selNodes.every((n) => n.groupId) && new Set(selNodes.map((n) => n.groupId)).size === 1;
   const isBencho = !!selectedNode && selectedNode.type === 'card' && (selectedNode as { kitId?: string }).kitId === 'bencho-block';
   const isLk = !!selectedNode && !!(selectedNode as { lkSlug?: string }).lkSlug;
+  const isBs = !!selectedNode && !!(selectedNode as { bsId?: string }).bsId;
 
   const benchoSpec = (() => {
     if (!isBencho) return null;
@@ -698,6 +701,19 @@ const RB_COUNT = BENCHO_BLOCKS.filter((b) => b.source === 'reactbits').length;
 
       {/* Scrollable Sheet Body */}
       <div className="flex-1 overflow-y-auto studio-scroll p-4 space-y-5">
+        {/* ================= TRUE SOURCE (blocks.so) ================= */}
+        {isBs && activeTab === 'inspector' ? (
+          <section className="space-y-2 rounded-xl border border-[#EB631B]/30 bg-[#EB631B]/5 p-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-semibold text-slate-600 dark:text-zinc-300">True source</h3>
+              <span className="rounded-full bg-black/5 px-2 py-0.5 font-mono-tabular text-[10px] uppercase tracking-wider text-slate-500 dark:bg-white/10 dark:text-zinc-400">blocks.so</span>
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-zinc-400">This is the block's own public code. Editing it re-renders the block from it.</p>
+            <button type="button" onClick={() => onOpenSource?.(selectedNode.id)} className="h-10 w-full rounded-lg bg-[#EB631B] text-[11px] font-semibold uppercase tracking-wider text-white">
+              {(selectedNode as { srcSource?: string }).srcSource ? 'Edit source' : 'Open source'}
+            </button>
+          </section>
+        ) : null}
         {/* ================= PER-ITEM CONTEXTUAL EDITOR TAB ================= */}
         {atomPick && activeTab === 'inspector' && (() => {
           const atom = atomPick.atom;

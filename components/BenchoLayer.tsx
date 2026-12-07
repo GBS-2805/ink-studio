@@ -174,8 +174,10 @@ const BenchoMount: React.FC<{
       } catch { /* ignore */ }
     };
     run();
-    const t = window.setTimeout(run, 420);
-    return () => window.clearTimeout(t);
+    /* animated blocks (reactbits staggers) are invisible at mount; keep
+       re-collecting until they settle so the atoms list is never empty */
+    const ts = [420, 1500, 3500, 7000].map((ms) => window.setTimeout(run, ms));
+    return () => ts.forEach((t) => window.clearTimeout(t));
   }, [nat, editsKey, iconPaths, dir, blockText]);
 
   /* measure the block's natural size and fit the scene node to it once */
@@ -344,9 +346,14 @@ const BenchoMount: React.FC<{
         <button
           type="button"
           onPointerDown={(e) => { e.stopPropagation(); if (onOpenAtoms) onOpenAtoms(); }}
+          onPointerUp={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+          onTouchStart={(e) => { e.stopPropagation(); if (onOpenAtoms) onOpenAtoms(); }}
+          onTouchEnd={(e) => e.stopPropagation()}
+          onTouchMove={(e) => e.stopPropagation()}
           style={{
             position: 'absolute',
-            top: -30,
+            bottom: -36,
             left: 30,
             minHeight: 24,
             padding: '2px 9px',

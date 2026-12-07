@@ -57,6 +57,7 @@ import { WheelSettingsSheet } from './components/WheelSettingsSheet';
 import { exportPoster, exportPosterBlob, exportSvg } from './services/posterExport';
 import { TopBar } from './components/TopBar';
 import { StudioSheet } from './components/StudioSheet';
+import { SourcePanel } from './components/SourcePanel';
 import { TimelinePocket } from './components/TimelinePocket';
 import { loadWheelSettings, subscribeWheelSettings, WHEEL_ACCENTS } from './services/wheelSettings';
 import { ArtboardPanel } from './components/ArtboardPanel';
@@ -133,6 +134,7 @@ export const App: React.FC = () => {
   const [activeTool, setActiveTool] = useState<ToolId>('select');
   const [activeAsset, setActiveAsset] = useState<'shapes' | 'kits' | 'images' | 'icons' | 'figma'>('shapes');
   const [activeSheet, setActiveSheet] = useState<SheetTab>(null);
+  const [sourceFor, setSourceFor] = useState<string | null>(null);
   const [wheelSettingsOpen, setWheelSettingsOpen] = useState(false);
   const [wheelPalette, setWheelPalette] = useState<'goo' | 'heat'>(() => loadWheelSettings().palette);
   useEffect(() => subscribeWheelSettings(() => setWheelPalette(loadWheelSettings().palette)), []);
@@ -543,6 +545,23 @@ export const App: React.FC = () => {
     },
     [nodes, commitNodes]
   );
+
+  const handleOpenSource = useCallback((id: string) => {
+    setActiveSheet(null);
+    setSourceFor(id);
+  }, []);
+
+  const handleApplySource = useCallback((id: string, text: string) => {
+    handleUpdateNode(id, { srcSource: text }, true);
+    setSourceFor(null);
+    announce('Applied: the block re-rendered from its own source');
+  }, [handleUpdateNode, announce]);
+
+  const handleResetSource = useCallback((id: string) => {
+    handleUpdateNode(id, { srcSource: undefined }, true);
+    setSourceFor(null);
+    announce("Source reset to the block's original");
+  }, [handleUpdateNode, announce]);
 
   const handleBooleanOp = useCallback(
     (op: BooleanOp) => {
@@ -1742,6 +1761,24 @@ export const App: React.FC = () => {
         onPick={handleSwapIconPick}
       />
 
+      {sourceFor ? (() => {
+        const srcNode = nodes.find((x) => x.id === sourceFor);
+        if (!srcNode) return null;
+        const srcSlug = (srcNode as { bsId?: string }).bsId || '';
+        if (!srcSlug) return null;
+        return (
+          <SourcePanel
+            slug={srcSlug}
+            kit="blocks.so"
+            initialSource={(srcNode as { srcSource?: string }).srcSource ?? null}
+            originalUrl={`${import.meta.env.BASE_URL}blocksso/src/${srcSlug}.txt`}
+            onApply={(t) => handleApplySource(srcNode.id, t)}
+            onReset={() => handleResetSource(srcNode.id)}
+            onClose={() => setSourceFor(null)}
+          />
+        );
+      })() : null}
+
       {/* Responsive Slide-Up Bottom Sheet / Desktop Drawer (Contextual per item + Asset browsers) */}
       <StudioSheet
         activeTab={activeSheet}
@@ -1761,6 +1798,7 @@ export const App: React.FC = () => {
           setActiveTool(t);
         }}
         onUpdateNode={handleUpdateNode}
+        onOpenSource={handleOpenSource}
         onCommitNodes={commitNodes}
         onSelectIds={setSelectedIds}
         onBooleanOp={handleBooleanOp}

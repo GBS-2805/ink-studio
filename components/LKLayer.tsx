@@ -153,6 +153,7 @@ const LkFrame: React.FC<{
   const slug = (node as { lkSlug?: string }).lkSlug;
   const bsId = (node as { bsId?: string }).bsId;
   const buId = (node as { buId?: string }).buId;
+  const srcSource = (node as { srcSource?: string }).srcSource;
   React.useEffect(() => {
     const f = ref.current;
     if (!f) return;
@@ -163,6 +164,19 @@ const LkFrame: React.FC<{
     f.addEventListener('load', send);
     return () => f.removeEventListener('load', send);
   }, [lkAccent, lkStyle, kit, slug]);
+  // True-source harness: a node edited at the source level renders its own
+  // public code in src.html. Send the current source on load and on change.
+  React.useEffect(() => {
+    if (!srcSource || !bsId) return;
+    const f = ref.current;
+    if (!f) return;
+    const send = () => {
+      try { f.contentWindow?.postMessage({ inkSource: { src: srcSource } }, '*'); } catch { /* ignore */ }
+    };
+    if (loaded.current) send();
+    f.addEventListener('load', send);
+    return () => f.removeEventListener('load', send);
+  }, [srcSource, bsId]);
   // Strip the browser chrome from the mounted page (same-origin iframe).
   React.useEffect(() => {
     const f = ref.current;
@@ -219,6 +233,7 @@ const LkFrame: React.FC<{
   // whenever the edits change.
   const editsKey = JSON.stringify((node as { atomEdits?: Record<string, unknown> }).atomEdits || {});
   React.useEffect(() => {
+    if (srcSource) return;
     const f = ref.current;
     if (!f) return;
     const edits = (node as { atomEdits?: Record<string, unknown> }).atomEdits as Record<string, { css?: Record<string, string>; text?: string; icon?: string; src?: string }> | undefined;
@@ -250,6 +265,7 @@ const LkFrame: React.FC<{
   React.useEffect(() => {
     const wantRects = !!atomMode && !!onAtoms;
     const wantInfo = !!(node as { lkExplode?: boolean }).lkExplode && !!onAtomInfo;
+    if (srcSource) return;
     if (!wantRects && !wantInfo) return;
     const f = ref.current;
     if (!f) return;
@@ -297,7 +313,7 @@ const LkFrame: React.FC<{
       ref={ref}
       onLoad={() => { loaded.current = true; }}
       title={node.name}
-      src={buId ? `${import.meta.env.BASE_URL}beui/${buId}.html` : bsId ? `${import.meta.env.BASE_URL}blocksso/${bsId}.html` : `${import.meta.env.BASE_URL}lk/${kit}/${slug}.html`}
+      src={buId ? `${import.meta.env.BASE_URL}beui/${buId}.html` : bsId ? (srcSource ? `${import.meta.env.BASE_URL}blocksso/src.html?slug=${bsId}` : `${import.meta.env.BASE_URL}blocksso/${bsId}.html`) : `${import.meta.env.BASE_URL}lk/${kit}/${slug}.html`}
       loading="lazy"
       style={{
         width: NAT_W,

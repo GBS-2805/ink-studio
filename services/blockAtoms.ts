@@ -60,32 +60,48 @@ const TEXTY = new Set(['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'span', 'a', 'bu
  * is dropped, so buttons and headlines surface instead of their wrappers.
  */
 export function collectBlockAtoms(win: Window, root: Element, baseHref: string, natW: number, natH: number): BlockAtom[] {
-  const cands: { el: Element; r: DOMRect }[] = [];
-  root.querySelectorAll('*').forEach((el) => {
-    const tag = el.tagName.toLowerCase();
-    const cs = win.getComputedStyle(el);
-    if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) === 0) return;
-    const r = el.getBoundingClientRect();
-    if (r.width < 8 || r.height < 6) return;
-    if (r.width > natW * 0.98 && r.height > natH * 0.9) return; // page root
-    if (tag === 'script' || tag === 'style' || tag === 'noscript' || tag === 'br' || tag === 'path' || tag === 'circle' || tag === 'rect' || tag === 'line' || tag === 'g') return;
-    const kids = el.childElementCount;
-    let keep = false;
-    if (tag === 'img' || tag === 'input' || tag === 'textarea' || tag === 'select') keep = true;
-    else if (tag === 'svg') keep = r.width >= 10 && r.height >= 10;
-    else if (kids === 0) keep = (el.textContent || '').trim().length > 0 || cs.backgroundColor !== 'rgba(0, 0, 0, 0)' || (parseFloat(cs.borderTopWidth) || 0) > 0.5;
-    else if (TEXTY.has(tag)) {
-      // keep containers whose children are all inline/text/svg (a styled
-      // heading, pill or link) but not layout wrappers
-      const all = Array.prototype.every.call(el.children, (c: Element) => {
-        const ccs = win.getComputedStyle(c);
-        return ccs.display.startsWith('inline') || c.tagName.toLowerCase() === 'svg' || c.tagName.toLowerCase() === 'br';
-      });
-      keep = all;
-    }
-    if (!keep) return;
-    cands.push({ el, r });
-  });
+  const inlineKids = (el: Element) =>
+    Array.prototype.every.call(el.children, (c: Element) => {
+      const ccs = win.getComputedStyle(c);
+      return ccs.display.startsWith('inline') || c.tagName.toLowerCase() === 'svg' || c.tagName.toLowerCase() === 'br';
+    });
+  /* pass 1 keeps the strict, long-standing gates. pass 2 (only when pass 1
+     finds nothing, e.g. animated split-text blocks whose per-char spans are
+     too small to stand alone) relaxes the page-root gate for full-bleed text
+     runs and lets inline-block char wrappers count as one text atom */
+  const scan = (relaxed: boolean) => {
+    const cands: { el: Element; r: DOMRect; textRun?: boolean }[] = [];
+    root.querySelectorAll('*').forEach((el) => {
+      const tag = el.tagName.toLowerCase();
+      const cs = win.getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) === 0) return;
+      const r = el.getBoundingClientRect();
+      if (r.width < 8 || r.height < 6) return;
+      const isTextRun = (el.textContent || '').trim().length > 0 && el.childElementCount > 0 && inlineKids(el);
+      if (r.width > natW * 0.98 && r.height > natH * 0.9 && !(relaxed && isTextRun)) return; // page root
+      if (tag === 'script' || tag === 'style' || tag === 'noscript' || tag === 'br' || tag === 'path' || tag === 'circle' || tag === 'rect' || tag === 'line' || tag === 'g') return;
+      if (tag === 'button' && (el.textContent || '').trim().toLowerCase() === 'atoms') return; // the app's own badge
+      const kids = el.childElementCount;
+      let keep = false;
+      let textRun = false;
+      if (tag === 'img' || tag === 'input' || tag === 'textarea' || tag === 'select') keep = true;
+      else if (tag === 'svg') keep = r.width >= 10 && r.height >= 10;
+      else if (kids === 0) keep = (el.textContent || '').trim().length > 0 || cs.backgroundColor !== 'rgba(0, 0, 0, 0)' || (parseFloat(cs.borderTopWidth) || 0) > 0.5;
+      else if (TEXTY.has(tag)) {
+        // keep containers whose children are all inline/text/svg (a styled
+        // heading, pill or link) but not layout wrappers
+        keep = inlineKids(el);
+      } else if (relaxed && kids >= 2 && isTextRun) {
+        keep = true;
+        textRun = true;
+      }
+      if (!keep) return;
+      cands.push({ el, r, textRun });
+    });
+    return cands;
+  };
+  let cands = scan(false);
+  if (!cands.length) cands = scan(true);
   // inner-most wins
   cands.sort((a, b) => b.r.width * b.r.height - a.r.width * a.r.height);
   const kept: typeof cands = [];
@@ -123,7 +139,7 @@ export function collectBlockAtoms(win: Window, root: Element, baseHref: string, 
     } else if (!text) {
       const svgEl = tag === 'svg' ? c.el : (c.el.querySelector('svg') as SVGSVGElement | null);
       if (svgEl) kind = 'icon';
-    } else if (TEXTY.has(tag) || tag === 'svg') {
+    } else if (TEXTY.has(tag) || tag === 'svg' || c.textRun) {
       kind = 'text';
     }
     const atom: BlockAtom = {

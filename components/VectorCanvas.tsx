@@ -1925,7 +1925,7 @@ export const VectorCanvas: React.FC<VectorCanvasProps> = ({
                   );
                 })()}
 
-                {node.type === 'card' && !node.benchoBlock && (() => {
+                {node.type === 'card' && !node.benchoBlock && !(node as { lkSlug?: string }).lkSlug && (() => {
                   const isDarkCard =
                     paintFill === '#18181B' ||
                     paintFill === '#0F172A' ||
