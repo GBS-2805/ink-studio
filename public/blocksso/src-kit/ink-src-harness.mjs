@@ -66,9 +66,14 @@ async function mount(src) {
   } catch (e) { showErr(e); }
 }
 
+/* Messages can arrive before the import map finishes loading (the parent
+   posts on the iframe's load event), so park them and mount once ready. */
+let pendingSrc = null;
 window.addEventListener('message', (ev) => {
   const d = ev.data;
-  if (d && d.inkSource && typeof d.inkSource.src === 'string') mount(d.inkSource.src);
+  if (d && d.inkSource && typeof d.inkSource.src === 'string') {
+    if (manifest) mount(d.inkSource.src); else pendingSrc = d.inkSource.src;
+  }
 });
 
 try {
@@ -77,6 +82,7 @@ try {
   try { relmap = await (await fetch(base + 'relmap.json', { cache: 'no-store' })).json(); } catch { relmap = {}; }
   slug = new URLSearchParams(location.search).get('slug') || '';
   window.__inkHarnessReady = true;
+  if (pendingSrc) { const s = pendingSrc; pendingSrc = null; mount(s); }
 } catch (e) {
   window.__inkHarnessErr = String((e && e.message) || e);
   showErr(e);
