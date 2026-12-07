@@ -357,10 +357,13 @@ export function buildBenchoNodes(_tokens: DesignTokens, c: { x: number; y: numbe
       kitId: 'bencho-block',
       cardTitle: BENCHO_TEXT[block.id],
       benchoBlock: BENCHO_DIRS[block.id] || block.id,
-      x: Math.round(c.x - 120),
-      y: Math.round(c.y - 65),
-      width: 240,
-      height: 130,
+      /* Store the block's real board size (the layer renders bencho blocks at
+         300x320 and re-fits the node on mount); an honest box lets placement
+         clamp the true footprint into the visible band. */
+      x: Math.round(c.x - 150),
+      y: Math.round(c.y - 160),
+      width: 300,
+      height: 320,
       rotation: 0,
       scaleX: 1,
       scaleY: 1,
