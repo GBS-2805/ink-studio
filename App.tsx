@@ -927,6 +927,36 @@ export const App: React.FC = () => {
     setPhoneNav(nav);
   }, [hydrateBoard]);
 
+  const handleSaveNow = useCallback(() => {
+    const cur = latestRef.current;
+    const id = activeBoardIdRef.current;
+    boardCloud.save(id, {
+      nodes: JSON.parse(JSON.stringify(cur.nodes)),
+      artboard: { ...cur.artboard },
+      artboards: JSON.parse(JSON.stringify(cur.artboards)),
+      tokens: { ...cur.tokens },
+      motion: { durationMs: cur.motion.durationMs, loop: cur.motion.loop, cutOnMotion: cur.motion.cutOnMotion },
+    });
+    boardCloud.saveNow();
+    announce('Board saved');
+  }, [announce]);
+
+  const handleSaveAs = useCallback((name: string) => {
+    const cur = latestRef.current;
+    const id = `b${Date.now().toString(36)}${Math.floor(Math.random() * 46656).toString(36)}`;
+    boardCloud.save(id, {
+      nodes: JSON.parse(JSON.stringify(cur.nodes)),
+      artboard: { ...cur.artboard },
+      artboards: JSON.parse(JSON.stringify(cur.artboards)),
+      tokens: { ...cur.tokens },
+      motion: { durationMs: cur.motion.durationMs, loop: cur.motion.loop, cutOnMotion: cur.motion.cutOnMotion },
+    });
+    boardCloud.upsertBoard({ id, name, createdAt: Date.now(), savedAt: Date.now(), w: cur.artboard.width, h: cur.artboard.height, boards: cur.artboards.length });
+    setBoards(boardCloud.listBoards());
+    hydrateBoard(id);
+    announce(`Saved a copy as ${name}`);
+  }, [announce, hydrateBoard]);
+
   const handleCreateBoard = useCallback(() => {
     const id = `b${Date.now().toString(36)}${Math.floor(Math.random() * 46656).toString(36)}`;
     const taken = new Set(boardCloud.listBoards().map((b) => b.name));
@@ -1444,6 +1474,8 @@ export const App: React.FC = () => {
         onOpenWheelSettings={() => setWheelSettingsOpen(true)}
         onExportPoster={handleExportPoster}
         onExportSvg={() => { void exportSvg(artboard); }}
+        onSave={handleSaveNow}
+        onSaveAs={handleSaveAs}
         variant={isPhone ? 'phone' : 'desktop'}
         onBack={() => { setAnnouncement(null); setPhoneNav('boards'); }}
         onImportImage={() => importImageRef.current?.click()}

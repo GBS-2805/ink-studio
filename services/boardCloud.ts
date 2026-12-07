@@ -680,9 +680,19 @@ export async function uploadPoster(
   }
 }
 
+/** Save pressed: flush any pending cloud write immediately. */
+export function saveNow(): void {
+  if (saveTimer !== null) {
+    window.clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+  void flush();
+}
+
 export const boardCloud = {
   load,
   save,
+  saveNow,
   localSnapshot,
   listBoards,
   upsertBoard,

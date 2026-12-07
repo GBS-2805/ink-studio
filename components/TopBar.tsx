@@ -21,6 +21,10 @@ import {
   Shapes,
   Sun,
   Trash2,
+  Save as SaveIcon,
+  FilePlus2,
+  Check,
+  X,
 } from 'lucide-react';
 import { Artboard, GridMode, SheetTab } from '../types';
 import { ARTBOARD_PRESETS } from '../services/kitsData';
@@ -49,6 +53,8 @@ interface TopBarProps {
   onBack?: () => void;
   onShare?: () => void;
   onImportImage?: () => void;
+  onSave?: () => void;
+  onSaveAs?: (name: string) => void;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
@@ -74,9 +80,14 @@ export const TopBar: React.FC<TopBarProps> = ({
   onBack,
   onShare,
   onImportImage,
+  onSave,
+  onSaveAs,
 }) => {
   const [boardMenuOpen, setBoardMenuOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [savedFlash, setSavedFlash] = useState(false);
+  const [saveAsOpen, setSaveAsOpen] = useState(false);
+  const [saveAsName, setSaveAsName] = useState('');
   const [importMode, setImportMode] = useState(false);
   const [wheelPal, setWheelPal] = useState<WheelPalette>(loadWheelSettings().palette);
   useEffect(() => subscribeWheelSettings(() => setWheelPal(loadWheelSettings().palette)), []);
@@ -163,6 +174,28 @@ export const TopBar: React.FC<TopBarProps> = ({
             </button>
             {moreMenuOpen && (
               <div className={`absolute right-0 top-10 w-56 rounded-2xl p-1.5 z-50 space-y-1 ${pillSurface}`}>
+                <button type="button" onClick={() => { onSave?.(); setSavedFlash(true); window.setTimeout(() => setSavedFlash(false), 1400); }} className="w-full min-h-[40px] px-3 rounded-xl text-left text-xs font-semibold flex items-center gap-2.5 hover:bg-white/10 focus-ring">
+                  {savedFlash ? <Check size={15} /> : <SaveIcon size={15} />} {savedFlash ? 'Saved' : 'Save'}
+                </button>
+                {saveAsOpen ? (
+                  <div className="flex items-center gap-1.5 px-2 min-h-[42px]">
+                    <input
+                      autoFocus
+                      value={saveAsName}
+                      onChange={(e) => setSaveAsName(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === 'Enter') { onSaveAs?.(saveAsName.trim() || `${artboard.name} copy`); setSaveAsOpen(false); setMoreMenuOpen(false); } }}
+                      placeholder="Copy name"
+                      className="min-w-0 flex-1 rounded-lg border border-black/10 bg-white/70 px-2 py-1.5 text-xs text-slate-800 dark:border-white/10 dark:bg-zinc-800/70 dark:text-zinc-100"
+                    />
+                    <button type="button" aria-label="Save copy" onClick={() => { onSaveAs?.(saveAsName.trim() || `${artboard.name} copy`); setSaveAsOpen(false); setMoreMenuOpen(false); }} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-white/10 focus-ring"><Check size={15} /></button>
+                    <button type="button" aria-label="Cancel" onClick={() => setSaveAsOpen(false)} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-white/10 focus-ring"><X size={15} /></button>
+                  </div>
+                ) : (
+                  <button type="button" onClick={() => { setSaveAsName(`${artboard.name} copy`); setSaveAsOpen(true); }} className="w-full min-h-[40px] px-3 rounded-xl text-left text-xs font-semibold flex items-center gap-2.5 hover:bg-white/10 focus-ring">
+                    <FilePlus2 size={15} /> Save as…
+                  </button>
+                )}
+
                 <button type="button" onClick={() => { onZoomFit(); setMoreMenuOpen(false); }} className="w-full min-h-[42px] px-3 rounded-xl text-left text-xs font-semibold flex items-center justify-between hover:bg-white/10 focus-ring">
                   <span className="flex items-center gap-2.5"><Maximize2 size={15} /> Fit Board</span>
                   <span className="font-mono-tabular opacity-70">{Math.round(zoom * 100)}%</span>
@@ -312,6 +345,28 @@ export const TopBar: React.FC<TopBarProps> = ({
 
           {moreMenuOpen && (
             <div className={`absolute right-0 top-12 w-56 rounded-2xl p-1.5 z-50 space-y-1 ${pillSurface}`}>
+              <button type="button" onClick={() => { onSave?.(); setSavedFlash(true); window.setTimeout(() => setSavedFlash(false), 1400); }} className="w-full min-h-[40px] px-3 rounded-xl text-left text-xs font-semibold flex items-center gap-2.5 hover:bg-white/10 focus-ring">
+                {savedFlash ? <Check size={15} /> : <SaveIcon size={15} />} {savedFlash ? 'Saved' : 'Save'}
+              </button>
+              {saveAsOpen ? (
+                <div className="flex items-center gap-1.5 px-2 min-h-[42px]">
+                  <input
+                    autoFocus
+                    value={saveAsName}
+                    onChange={(e) => setSaveAsName(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') { onSaveAs?.(saveAsName.trim() || `${artboard.name} copy`); setSaveAsOpen(false); setMoreMenuOpen(false); } }}
+                    placeholder="Copy name"
+                    className="min-w-0 flex-1 rounded-lg border border-black/10 bg-white/70 px-2 py-1.5 text-xs text-slate-800 dark:border-white/10 dark:bg-zinc-800/70 dark:text-zinc-100"
+                  />
+                  <button type="button" aria-label="Save copy" onClick={() => { onSaveAs?.(saveAsName.trim() || `${artboard.name} copy`); setSaveAsOpen(false); setMoreMenuOpen(false); }} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-white/10 focus-ring"><Check size={15} /></button>
+                  <button type="button" aria-label="Cancel" onClick={() => setSaveAsOpen(false)} className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-white/10 focus-ring"><X size={15} /></button>
+                </div>
+              ) : (
+                <button type="button" onClick={() => { setSaveAsName(`${artboard.name} copy`); setSaveAsOpen(true); }} className="w-full min-h-[40px] px-3 rounded-xl text-left text-xs font-semibold flex items-center gap-2.5 hover:bg-white/10 focus-ring">
+                  <FilePlus2 size={15} /> Save as…
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() => {
