@@ -718,8 +718,16 @@ export const App: React.FC = () => {
       const clampInto = (ns: SceneNode[]) => {
         if (!keepVisible) return ns;
         const b = box(ns);
-        const sx = b.x1 < keepVisible.x1 ? keepVisible.x1 - b.x1 : b.x2 > keepVisible.x2 ? keepVisible.x2 - b.x2 : 0;
-        const sy = b.y1 < keepVisible.y1 ? keepVisible.y1 - b.y1 : b.y2 > keepVisible.y2 ? keepVisible.y2 - b.y2 : 0;
+        const bw = keepVisible.x2 - keepVisible.x1;
+        const bh = keepVisible.y2 - keepVisible.y1;
+        /* A block wider or taller than the band can't be pushed inside; center
+           its overflow on the band instead of pinning one edge off-screen. */
+        const sx = b.x2 - b.x1 > bw
+          ? (keepVisible.x1 + keepVisible.x2) / 2 - (b.x1 + b.x2) / 2
+          : b.x1 < keepVisible.x1 ? keepVisible.x1 - b.x1 : b.x2 > keepVisible.x2 ? keepVisible.x2 - b.x2 : 0;
+        const sy = b.y2 - b.y1 > bh
+          ? (keepVisible.y1 + keepVisible.y2) / 2 - (b.y1 + b.y2) / 2
+          : b.y1 < keepVisible.y1 ? keepVisible.y1 - b.y1 : b.y2 > keepVisible.y2 ? keepVisible.y2 - b.y2 : 0;
         return sx || sy ? ns.map((n) => ({ ...n, x: n.x + sx, y: n.y + sy })) : ns;
       };
       return clampInto(fallback ?? created);

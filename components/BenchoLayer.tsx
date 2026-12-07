@@ -190,10 +190,21 @@ const BenchoMount: React.FC<{
       appliedRef.current = true;
       setNat({ w, h });
       if (Math.abs(w - node.width) > 1 || Math.abs(h - node.height) > 1) {
+        /* grow/shrink around the center, then keep the fitted block on the
+           artboard so a fresh kit drop never pops half off-canvas */
         onCommitNodes(
-          nodesRef.current.map((n) =>
-            n.id === node.id ? { ...n, x: Math.round(n.x + (n.width - w) / 2), y: Math.round(n.y + (n.height - h) / 2), width: w, height: h } : n
-          ),
+          nodesRef.current.map((n) => {
+            if (n.id !== node.id) return n;
+            let nx = Math.round(n.x + (n.width - w) / 2);
+            let ny = Math.round(n.y + (n.height - h) / 2);
+            const ax = artboard.x;
+            const ay = artboard.y;
+            const ax2 = artboard.x + artboard.width;
+            const ay2 = artboard.y + artboard.height;
+            nx = Math.min(Math.max(nx, ax), Math.max(ax, ax2 - w));
+            ny = Math.min(Math.max(ny, ay), Math.max(ay, ay2 - h));
+            return { ...n, x: nx, y: ny, width: w, height: h };
+          }),
           'Fit bencho block'
         );
       }
