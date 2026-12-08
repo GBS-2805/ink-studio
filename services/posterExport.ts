@@ -20,7 +20,7 @@ function slug(s: string): string {
  * cannot fetch external resources). Best effort: failures fall back silently.
  */
 async function inlineFontCss(): Promise<string> {
-  const links = Array.from(document.querySelectorAll<HTMLLinkElement>('link[href*="fonts.googleapis.com"]'));
+  const links = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"][href*="fonts.googleapis.com"]'));
   const sheets = await Promise.all(
     links.map(async (link) => {
       try {
