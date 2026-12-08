@@ -185,15 +185,38 @@ function restHeaders(u: CloudUser, json: boolean): Record<string, string> {
   return headers;
 }
 
-/** GET a document. Returns its plain fields, or null when it does not exist. */
-async function fsGet(u: CloudUser, path: string): Promise<Record<string, unknown> | null> {
-  const res = await fetch(`${FS_BASE}/${path}`, { headers: restHeaders(u, false) });
-  if (res.status === 404) return null;
+/**
+ * GET a document the quiet way. A runQuery against the same path returns an
+ * empty result over HTTP 200 when the document does not exist, while a direct
+ * document GET answers HTTP 404 and the browser logs that as a console error
+ * on every fresh guest load. Queries never 404, so first visits stay clean.
+ */
+async function fsQueryDoc(u: CloudUser, path: string): Promise<Record<string, unknown> | null> {
+  const segs = path.split('/');
+  const res = await fetch(`${FS_BASE}/users/${u.uid}:runQuery`, {
+    method: 'POST',
+    headers: restHeaders(u, false),
+    body: JSON.stringify({
+      structuredQuery: {
+        from: [{ collectionId: segs[segs.length - 2], allDescendants: false }],
+        where: {
+          fieldFilter: {
+            field: { fieldPath: '__name__' },
+            op: 'EQUAL',
+            value: { referenceValue: `${FS_BASE}/${path}` },
+          },
+        },
+        limit: 1,
+      },
+    }),
+  });
   if (!res.ok) {
     const body = await res.text().catch(() => '');
-    throw new Error(`fs-get-${res.status}: ${body.slice(0, 300)}`);
+    throw new Error(`fs-query-${res.status}: ${body.slice(0, 300)}`);
   }
-  return fieldsFrom(await res.json());
+  const rows = (await res.json()) as Array<{ document?: Record<string, unknown> }>;
+  const doc = rows && rows[0] && rows[0].document;
+  return doc ? fieldsFrom(doc) : null;
 }
 
 /** setDoc semantics: create or fully overwrite the document. */
@@ -341,7 +364,7 @@ async function migrateLocal(newUid: string): Promise<void> {
     if (!local) return;
     const u = await cloudUser();
     if (u.uid !== newUid) return;
-    const cloud = await fsGet(u, `users/${u.uid}/boards/default`);
+    const cloud = await fsQueryDoc(u, `users/${u.uid}/boards/default`);
     if (!cloud || ((cloud.savedAt as number) ?? 0) < (local.savedAt ?? 0)) {
       await fsSet(u, `users/${u.uid}/boards/default`, local as unknown as Record<string, unknown>);
     }
@@ -380,7 +403,7 @@ export async function load(id: string = 'default'): Promise<BoardSnapshot | null
   try {
     await boot();
     const u = await cloudUser();
-    const cloud = (await fsGet(u, `users/${u.uid}/boards/${id}`)) as BoardSnapshot | null;
+    const cloud = (await fsQueryDoc(u, `users/${u.uid}/boards/${id}`)) as BoardSnapshot | null;
     if (cloud && ((cloud.savedAt as number) ?? 0) > (local?.savedAt ?? 0)) {
       writeLocal(cloud, id);
       return cloud;
