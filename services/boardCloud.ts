@@ -195,7 +195,7 @@ async function fsQueryDoc(u: CloudUser, path: string): Promise<Record<string, un
   const segs = path.split('/');
   const res = await fetch(`${FS_BASE}/users/${u.uid}:runQuery`, {
     method: 'POST',
-    headers: restHeaders(u, false),
+    headers: restHeaders(u, true),
     body: JSON.stringify({
       structuredQuery: {
         from: [{ collectionId: segs[segs.length - 2], allDescendants: false }],
