@@ -50,6 +50,10 @@ const firebaseConfig = {
 const FS_BASE =
   'https://firestore.googleapis.com/v1/projects/ink-studio-boards-c7f2/databases/(default)/documents';
 
+/* The same resource path WITHOUT the host prefix: referenceValue fields in a
+ * structuredQuery must be bare resource paths, never URLs. */
+const FS_RES = 'projects/ink-studio-boards-c7f2/databases/(default)/documents';
+
 const LS_KEY = 'ink-studio-board-v1';
 const LS_INDEX_KEY = 'ink-studio-boards-index-v1';
 const LS_LAST_KEY = 'ink-studio-last-board-v1';
@@ -203,7 +207,7 @@ async function fsQueryDoc(u: CloudUser, path: string): Promise<Record<string, un
           fieldFilter: {
             field: { fieldPath: '__name__' },
             op: 'EQUAL',
-            value: { referenceValue: `${FS_BASE}/${path}` },
+            value: { referenceValue: `${FS_RES}/${path}` },
           },
         },
         limit: 1,
